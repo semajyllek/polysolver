@@ -45,15 +45,16 @@ def run_cli(*args):
     return r.returncode, r.stdout.strip(), r.stderr.strip()
 
 
-def to_sympy(text):
+def to_sympy(text, extra=None):
     """Parse CLI output syntax (implicit products, ^) into SymPy.
 
     ln(abs(u)) becomes log((u)): d/dx ln|u| = u'/u = d/dx log(u) on every branch, and SymPy
-    cannot simplify the sign(u) terms that differentiating Abs would introduce."""
+    cannot simplify the sign(u) terms that differentiating Abs would introduce. extra adds names
+    (kept whole, not split into letters)."""
     text = text.replace("ln(abs(", "log((").replace("^", "**")
     return parse_expr(text, local_dict={"x": x, "t": t, "atan": sp.atan, "sqrt": sp.sqrt,
                                         "log": sp.log, "ln": sp.log, "Abs": sp.Abs, "pi": sp.pi, "cos": sp.cos,
-                                        "sin": sp.sin, "tan": sp.tan, "cot": sp.cot, "csc": sp.csc, "exp": sp.exp},
+                                        "sin": sp.sin, "tan": sp.tan, "cot": sp.cot, "csc": sp.csc, "exp": sp.exp, **(extra or {})},
                       transformations=TRANSFORMS)
 
 

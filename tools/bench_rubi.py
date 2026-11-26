@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Integration benchmark on Rubi's published test suite (72,678 integrals with known answers).
+
+    python3 tools/bench_rubi.py --fetch            # clone the suite at the pinned commit into ~/.cache
+    python3 tools/bench_rubi.py                    # run every problem in our input language, write bench/RUBI.md
+    python3 tools/bench_rubi.py --only Hearn -j 2  # one file (substring of its path), 2 workers
+    python3 tools/bench_rubi.py --sympy 200        # also SymPy's integrate on a seeded sample (this file's numbers)
+    python3 tools/bench_rubi.py --check-conversion # our integrands against SymPy's Mathematica parser
+
+The suite stays outside git; only the summary (bench/RUBI.md) is committed. A problem is in our
+language when its variable is x and its integrand has no symbolic parameters (a, b, n, ...),
+floats, I or functions beyond exp, ln, sqrt and the trig/hyperbolic ones (rewritten in sin, cos
+and exp). Each answer is checked: d/dx of it must equal the integrand to 30 digits at sample
+points. A "non-elementary" claim is wrong when Rubi's own answer is elementary, since Rubi's
+answer then proves the opposite. Needs SymPy (the 3.9 Python here) for the checks.
+"""
+import argparse
+import glob
+import json
+import os
+import random
+import re
+import resource
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from functools import partial
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import crosscheck_sympy as cs  # noqa: E402  (to_sympy, split_rootsums)
+import mpmath as mp  # noqa: E402
+import sympy as sp  # noqa: E402
+
+SUITE_URL = "https://github.com/RuleBasedIntegration/MathematicaSyntaxTestSuite"
+SUITE_COMMIT = "32b79cedb8a5a80e82e6db9f67e9cdf88cf11217"
+CACHE = os.path.expanduser("~/.cache/polysolver")
+SUITE = os.path.join(CACHE, "rubi")
+CPU_LIMIT = 10  # seconds of CPU per CLI call
+
+# Mathematica head -> CLI text around the converted argument u
+TEMPLATES = {
+    "Sqrt": "sqrt({u})", "Log": "ln({u})", "Exp": "exp({u})",
+    "Sin": "sin({u})", "Cos": "cos({u})", "Tan": "tan({u})",
+    "Sec": "(1/cos({u}))", "Csc": "(1/sin({u}))", "Cot": "(cos({u})/sin({u}))",
+    "Sinh": "((exp({u})-exp(-({u})))/2)", "Cosh": "((exp({u})+exp(-({u})))/2)",
+    "Tanh": "((exp({u})-exp(-({u})))/(exp({u})+exp(-({u}))))",
+    "Coth": "((exp({u})+exp(-({u})))/(exp({u})-exp(-({u}))))",
+    "Sech": "(2/(exp({u})+exp(-({u}))))", "Csch": "(2/(exp({u})-exp(-({u}))))",
+}
+CLI_NAMES = {"x", "exp", "ln", "sin", "cos", "tan", "sqrt"}
+# heads that keep a Rubi answer elementary; any other head (Erf, EllipticF, PolyLog, Int, ...) does not
+ELEMENTARY = {"x", "E", "Pi", "I", "Rt", "Log", "Sqrt", "Exp", "Sin", "Cos", "Tan", "Cot", "Sec", "Csc",
+              "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch", "ArcTan", "ArcTanh", "ArcCot", "ArcCoth",
+              "ArcSin", "ArcCos", "ArcSinh", "ArcCosh", "ArcSec", "ArcCsc", "ArcSech", "ArcCsch"}
+POINTS = ["0.37", "1.23", "2.07", "0.81", "3.31", "0.13", "1.71", "2.93", "4.17", "-0.58", "-1.41", "-2.29"]
+
+
+def fetch():
+    """Clone the suite at the pinned commit (about 27 MB) into the cache."""
+    if not os.path.isdir(SUITE):
+        subprocess.run(["git", "clone", "-q", SUITE_URL, SUITE], check=True)
+    subprocess.run(["git", "-C", SUITE, "checkout", "-q", SUITE_COMMIT], check=True)
+
+
+def top_split(s):
+    """Split on commas outside brackets."""
+    parts, depth, cur = [], 0, ""
+    for ch in s:
+        depth += (ch in "([{") - (ch in ")]}")
+        if ch == "," and depth == 0:
+            parts.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return parts + [cur.strip()]
+
+
+def problems(path):
+    """The {integrand, var, steps, answer} entries of one .m file (an entry may span lines)."""
+    out, buf = [], ""
+    for line in open(path, encoding="utf-8", errors="replace"):
+        if not buf and not line.startswith("{"):
+            continue
+        buf += line.strip()
+        if buf.count("{") - buf.count("}") <= 0 and buf.count("[") == buf.count("]"):
+            parts = top_split(buf[1:-1])
+            if len(parts) >= 4:
+                out.append({"integrand": parts[0], "var": parts[1], "answer": parts[3]})
+            buf = ""
+    return out
+
+
+def close_of(s, i):
+    """Index of the ']' matching the '[' at s[i]."""
+    depth = 0
+    for j in range(i, len(s)):
+        depth += (s[j] == "[") - (s[j] == "]")
+        if depth == 0:
+            return j
+    raise ValueError("unbalanced")
+
+
+def operand_end(s, i):
+    """End of the power operand starting at s[i]: an atom, a call or a (...) group, then any ^operand
+    (Mathematica's ^ is right-associative: E^x^2 is E^(x^2))."""
+    j = i + (s[i] == "-")
+    while j < len(s) and s[j].isalnum():
+        j += 1                                              # an atom, or the name of a call
+    if s[j:j + 1] == "(":                                   # a group, or the call's arguments
+        depth = 0
+        while True:
+            depth += (s[j] == "(") - (s[j] == ")")
+            j += 1
+            if depth == 0:
+                break
+    return operand_end(s, j + 1) if s[j:j + 1] == "^" else j
+
+
+def exp_powers(s):
+    """E^u -> exp(u) for every power of E."""
+    while (m := re.search(r"\bE\^", s)):
+        j = operand_end(s, m.end())
+        s = s[:m.start()] + "exp(" + s[m.end():j] + ")" + s[j:]
+    return s
+
+
+def convert(s):
+    """Mathematica integrand -> CLI syntax, or None when it is outside our language."""
+    out, i = "", 0
+    while i < len(s):
+        m = re.match(r"[A-Za-z][A-Za-z0-9]*\[", s[i:])
+        if m:
+            head, j = m.group()[:-1], close_of(s, i + m.end() - 1)
+            inner = convert(s[i + m.end():j])
+            if head not in TEMPLATES or inner is None or "," in inner:
+                return None
+            out += TEMPLATES[head].format(u=inner)
+            i = j + 1
+        else:
+            out += s[i]
+            i += 1
+    out = exp_powers(out)
+    names = set(re.findall(r"[A-Za-z][A-Za-z0-9]*", out))
+    if not names <= CLI_NAMES or re.search(r"\d\.\d|\d\.(?!\d)", out):
+        return None
+    return out
+
+
+def in_language(p):
+    """The CLI integrand of a problem, or None."""
+    return convert(p["integrand"]) if p["var"] == "x" else None
+
+
+UNSOLVED = {"Int", "Unintegrable", "CannotIntegrate"}  # Rubi's own failures: no evidence either way
+
+
+def rubi_kind(answer):
+    """elementary, special (in Erf, Ei, PolyLog, ...: supports a non-elementary proof) or unsolved."""
+    heads = set(re.findall(r"([A-Z][A-Za-z0-9]*)\[", answer))
+    return "unsolved" if heads & UNSOLVED else "elementary" if heads <= ELEMENTARY else "special"
+
+
+def run_cli(cli, integrand):
+    """(exit code, stdout, first stderr line, CPU seconds) of one integrate call, CPU-limited."""
+    limit = lambda: resource.setrlimit(resource.RLIMIT_CPU, (CPU_LIMIT, CPU_LIMIT + 1))
+    p = subprocess.Popen([cli, "integrate", integrand], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, preexec_fn=limit)
+    out, err = p.stdout.read(), p.stderr.read()            # small outputs: no pipe deadlock
+    _, status, ru = os.wait4(p.pid, 0)                      # reap it ourselves for its own rusage
+    p.returncode = -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)
+    p.stdout.close(), p.stderr.close()
+    return p.returncode, out.strip(), (err.strip().splitlines() or [""])[0], ru.ru_utime + ru.ru_stime
+
+
+RECIPROCALS = [(sp.sec, lambda a: 1 / sp.cos(a)), (sp.csc, lambda a: 1 / sp.sin(a)), (sp.cot, lambda a: sp.cos(a) / sp.sin(a)),
+               (sp.sech, lambda a: 1 / sp.cosh(a)), (sp.csch, lambda a: 1 / sp.sinh(a)), (sp.coth, lambda a: sp.cosh(a) / sp.sinh(a))]
+
+
+def numeric(args, e):
+    """lambdify to mpmath, with sec/csc/cot and their hyperbolic forms written as quotients first:
+    SymPy 1.11 prints sec(x)**2/cot(x) as 1/cos(x)**2/1/tan(x)."""
+    for f, g in RECIPROCALS:
+        e = e.replace(f, g)
+    return sp.lambdify(args, e, "mpmath")
+
+
+def mp_value(fn, x0):
+    """fn(x0) as an mpmath number, or None off its domain."""
+    try:
+        v = mp.mpc(fn(mp.mpf(x0)))
+    except (ZeroDivisionError, ValueError, OverflowError, TypeError):
+        return None
+    return v if mp.isfinite(v.real) and mp.isfinite(v.imag) else None
+
+
+def rootsum_spans(answer):
+    """(start, end, q, S) of each RootSum(q, t -> t * ln(S)) in the answer, parentheses matched."""
+    spans, i = [], 0
+    while (j := answer.find("RootSum(", i)) >= 0:
+        depth, k = 0, j + len("RootSum")
+        while True:                                        # k ends on the closing parenthesis
+            depth += {"(": 1, ")": -1}.get(answer[k], 0)
+            if depth == 0:
+                break
+            k += 1
+        q, body = answer[j + len("RootSum("):k].split(", t -> t * ln(", 1)
+        spans.append((j, k + 1, q, body[:-1]))
+        i = k + 1
+    return spans
+
+
+def rootsum_derivative(answer):
+    """x0 -> d/dx of an answer with RootSum terms: each RootSum becomes a symbol R_i (the answer is
+    linear in them, as in sqrt(3) * RootSum(...)), and R_i' = Σ_t t·S'/S over the roots of q."""
+    spans, text, R, terms = rootsum_spans(answer), answer, [], []
+    for n, (j, k, q, body) in reversed(list(enumerate(rootsum_spans(answer)))):
+        text = text[:j] + f"R{n}" + text[k:]
+    for n, (_, _, q, body) in enumerate(spans):
+        S, Rn = cs.to_sympy(body), sp.Symbol(f"R{n}")
+        roots = sp.Poly(cs.to_sympy(q), cs.t).nroots(n=40, maxsteps=500)
+        R.append(Rn)
+        terms.append((numeric((cs.x, cs.t), cs.t * sp.diff(S, cs.x) / S), roots))
+    F = cs.to_sympy(text, {str(r): r for r in R})
+    dF = numeric(cs.x, sp.diff(F, cs.x).subs({r: 0 for r in R}))
+    coeffs = [numeric(cs.x, sp.diff(F, r)) for r in R]
+    return lambda x0: dF(x0) + sum(c(x0) * sum(g(x0, mp.mpc(r)) for r in roots)
+                                   for c, (g, roots) in zip(coeffs, terms))
+
+
+def is_real(v):
+    """v is finite and real to 30 digits."""
+    return v is not None and abs(v.imag) <= mp.mpf(10)**-30 * (1 + abs(v))
+
+
+def sample_points(f):
+    """Up to 6 points where f is real and finite: the fixed ones, then a fine grid on [-6, 6] (for
+    narrow domains such as sqrt(3x - 4x^2)); none when f is real nowhere, such as sqrt(-9 - 4x^2),
+    where an answer can hold on one side of a branch point only."""
+    real = [x0 for x0 in POINTS if is_real(mp_value(f, x0))]
+    if len(real) < 3:
+        grid = [str(mp.mpf(k) / 64 + mp.mpf("0.0071")) for k in range(-384, 385)]
+        real += [x0 for x0 in grid if is_real(mp_value(f, x0))]
+        real = real[::max(1, len(real) // 6)]                # spread over the domain
+    return real[:6] if len(real) >= 3 else []
+
+
+def derivative_ok(integrand, answer):
+    """d/dx answer == integrand to 30 digits (relative) at sample points."""
+    f = numeric(cs.x, cs.to_sympy(integrand))
+    dF = rootsum_derivative(answer) if "RootSum" in answer else \
+        numeric(cs.x, sp.diff(cs.to_sympy(answer), cs.x))
+    return matches(f, dF)
+
+
+def matches(f, dF):
+    """dF == f to 30 digits (relative) at >= 3 sample points; None when f is real nowhere."""
+    checked = 0
+    with mp.workdps(80):                             # room for cancellation (x^20·e^x has 20!-sized terms)
+        points = sample_points(f)
+        if not points:
+            return None
+        for x0 in points:
+            fx, dx = mp_value(f, x0), mp_value(dF, x0)
+            if fx is None:
+                continue
+            if dx is None or abs(dx - fx) > mp.mpf(10)**-30 * (1 + abs(fx)):
+                return False
+            checked += 1
+    return checked >= 3
+
+
+JUDGED = {True: "solved", False: "wrong", None: "real-nowhere"}
+
+
+def verdict(prob, code, out, err):
+    """One outcome: solved, wrong, nonelementary, wrong-nonelementary, unsupported, rejected, timeout."""
+    if code is not None and code < 0:
+        return "timeout"                                   # killed at the CPU limit
+    if code != 0:
+        return "unsupported" if "not supported" in err or "could not" in err else "rejected"
+    if out.startswith("no elementary antiderivative"):
+        kind = rubi_kind(prob["answer"])               # Rubi elementary refutes the proof
+        return {"elementary": "wrong-nonelementary", "special": "nonelementary"}.get(kind, "nonelementary-unconfirmed")
+    try:
+        return JUDGED[derivative_ok(prob["cli"], out)]
+    except Exception:                                      # an answer the checker cannot read
+        return "unchecked"
+
+
+def solve_one(cli, prob):
+    """Run and judge one problem."""
+    code, out, err, cpu = run_cli(cli, prob["cli"])
+    return dict(prob, code=code, out=out, err=err, cpu=cpu, verdict=verdict(prob, code, out, err))
+
+
+def load(only):
+    """Every problem in the suite, tagged with its file and CLI integrand (None outside our language)."""
+    probs = []
+    for path in sorted(glob.glob(os.path.join(SUITE, "**", "*.m"), recursive=True)):
+        rel = os.path.relpath(path, SUITE)
+        if only and only not in rel:
+            continue
+        for p in problems(path):
+            probs.append(dict(p, file=rel, cli=in_language(p)))
+    return probs
+
+
+def sympy_verdict(integrand):
+    """SymPy's integrate on one problem, judged like ours: solved (elementary), special (an answer
+    in special functions), wrong or failed."""
+    f = cs.to_sympy(integrand)
+    F = sp.integrate(f, cs.x)
+    if F.has(sp.Integral):
+        return "failed"
+    ok = matches(numeric(cs.x, f), numeric(cs.x, sp.diff(F, cs.x)))
+    special = any(not isinstance(a.func, sp.FunctionClass) or a.func.__module__.startswith("sympy.functions.special")
+                  for a in F.atoms(sp.Function))       # erf, Ei, li, Si, polylog, hyper, elliptic, ...
+    return JUDGED[ok] if ok is not True or not special else "special"
+
+
+def child_cpu(code):
+    """(stdout, killed, CPU s) of one Python child running code."""
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    out = p.stdout.read().strip()
+    _, status, ru = os.wait4(p.pid, 0)                      # its own rusage, as in run_cli
+    p.stdout.close()
+    return out, os.WIFSIGNALED(status), ru.ru_utime + ru.ru_stime
+
+
+def startup_cpu():
+    """CPU of a child that only imports what sympy_one's children import (subtracted from SymPy's time)."""
+    return child_cpu("import sys; sys.path.insert(0,%r); import bench_rubi" % os.path.join(ROOT, "tools"))[2]
+
+
+def sympy_one(prob):
+    """(verdict, CPU s) of sympy_verdict in a CPU-limited child (SymPy can run for hours); timeout when killed."""
+    code = ("import sys,resource; sys.path.insert(0,%r); resource.setrlimit(resource.RLIMIT_CPU,(%d,%d));"
+            "import bench_rubi as b; print(b.sympy_verdict(%r))"
+            % (os.path.join(ROOT, "tools"), 2 * CPU_LIMIT, 2 * CPU_LIMIT + 1, prob["cli"]))
+    out, killed, cpu = child_cpu(code)
+    return (out.splitlines()[-1] if out else "timeout" if killed else "failed"), cpu
+
+
+def conversion_ok(prob):
+    """Our CLI integrand equals SymPy's own parse of Rubi's Mathematica text, to 30 digits at sample
+    points (complex values allowed); None when SymPy's parser cannot read it."""
+    from sympy.parsing.mathematica import parse_mathematica
+    try:
+        theirs = numeric(cs.x, parse_mathematica(prob["integrand"]).subs(sp.Symbol("x"), cs.x))
+    except Exception:
+        return None
+    ours = numeric(cs.x, cs.to_sympy(prob["cli"]))
+    with mp.workdps(40):
+        pairs = [(mp_value(ours, x0), mp_value(theirs, x0)) for x0 in POINTS]
+    pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+    return len(pairs) >= 3 and all(abs(a - b) <= mp.mpf(10)**-30 * (1 + abs(a)) for a, b in pairs)
+
+
+def conversion_limited(prob):
+    """conversion_ok with 5 s of CPU (SymPy's parser can hang on a large input); None past it."""
+    try:
+        return cs.cpu_limited(5, conversion_ok, prob)
+    except TimeoutError:
+        return None
+
+
+def check_conversion(probs, jobs):
+    """Print every in-language problem whose conversion disagrees with SymPy's parser."""
+    ours = [p for p in probs if p["cli"]]
+    with ProcessPoolExecutor(jobs) as ex:
+        oks = list(ex.map(conversion_limited, ours, chunksize=32))
+    for p, ok in zip(ours, oks):
+        if ok is False:
+            print("MISMATCH", p["integrand"], "->", p["cli"])
+    print(f"conversion: {oks.count(True)} agree, {oks.count(False)} disagree, {oks.count(None)} unreadable by SymPy or past 5 s")
+
+
+def section(rel):
+    """Group label: the top-level directory, with the file for the independent suites."""
+    top = rel.split(os.sep)[0]
+    return os.path.splitext(rel)[0].replace(os.sep, " / ") if top.startswith("0 ") else top
+
+
+VERDICTS = ["solved", "nonelementary", "nonelementary-unconfirmed", "unsupported", "rejected", "timeout", "wrong", "wrong-nonelementary", "real-nowhere", "unchecked"]
+
+
+def answered(c):
+    """Answers and proofs: solved plus both non-elementary verdicts."""
+    return c["solved"] + c["nonelementary"] + c["nonelementary-unconfirmed"]
+
+
+def table(rows, total_by_group):
+    """Markdown table per group: suite size, in-language count, each verdict and CPU."""
+    groups = defaultdict(list)
+    for r in rows:
+        groups[section(r["file"])].append(r)
+    head = "| group | problems | ours | " + " | ".join(VERDICTS) + " | answered % | CPU s |"
+    lines = [head, "|" + "---|" * (head.count("|") - 1)]
+    for g in sorted(total_by_group):
+        rs, c = groups.get(g, []), Counter(r["verdict"] for r in groups.get(g, []))
+        rate = f"{100 * answered(c) / len(rs):.0f}" if rs else "-"
+        lines.append(f"| {g} | {total_by_group[g]} | {len(rs)} | " + " | ".join(str(c[v]) for v in VERDICTS)
+                     + f" | {rate} | {sum(r['cpu'] for r in rs):.1f} |")
+    c, n = Counter(r["verdict"] for r in rows), len(rows)
+    lines.append(f"| **all** | {sum(total_by_group.values())} | {n} | " + " | ".join(str(c[v]) for v in VERDICTS)
+                 + f" | {100 * answered(c) / max(n, 1):.0f} | {sum(r['cpu'] for r in rows):.1f} |")
+    return "\n".join(lines)
+
+
+def summary(rows, total_by_group, sympy_lines):
+    """bench/RUBI.md: how the run was made, then the table."""
+    version = open(os.path.join(ROOT, "VERSION")).read().strip()
+    commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    return "\n".join([
+        "# Rubi benchmark", "",
+        f"polysolver {version} ({commit}) on Rubi's MathematicaSyntaxTestSuite at {SUITE_COMMIT[:7]}, "
+        f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 200`.", "",
+        "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). "
+        "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
+        "answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is "
+        "an honest refusal; *rejected* is input the parser or simplifier does not take (such as x^(1/3)). "
+        "*real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a "
+        "branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both "
+        "non-elementary verdicts.", "",
+        table(rows, total_by_group), "", *sympy_lines])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fetch", action="store_true")
+    ap.add_argument("--only", help="run only files whose path contains this")
+    ap.add_argument("--cli", default=os.path.join(ROOT, "polysolver"))
+    ap.add_argument("-j", "--jobs", type=int, default=4)
+    ap.add_argument("--sympy", type=int, default=0, help="also run SymPy on a seeded sample of this many")
+    ap.add_argument("--out", default=os.path.join(ROOT, "bench", "RUBI.md"))
+    ap.add_argument("--check-conversion", action="store_true", help="compare our integrands with SymPy's Mathematica parser")
+    a = ap.parse_args()
+    if a.fetch:
+        return fetch()
+    probs = load(a.only)
+    if a.check_conversion:
+        return check_conversion(probs, a.jobs)
+    total = Counter(section(p["file"]) for p in probs)
+    ours = [p for p in probs if p["cli"]]
+    with ProcessPoolExecutor(a.jobs) as ex:     # processes: mpmath's precision is global, not per thread
+        rows = list(ex.map(partial(solve_one, a.cli), ours, chunksize=16))
+    os.makedirs(CACHE, exist_ok=True)
+    tag = "-only" if a.only else ""                       # a partial run keeps the full run's files
+    with open(os.path.join(CACHE, f"rubi-results{tag}.jsonl"), "w") as f:   # every row, for reading the misses
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+    sympy_lines = compare_sympy(rows, a.sympy, a.jobs, tag) if a.sympy else []
+    md = summary(rows, total, sympy_lines)
+    if not a.only:
+        os.makedirs(os.path.dirname(a.out), exist_ok=True)
+        open(a.out, "w").write(md + "\n")
+    print(md)
+
+
+def compare_sympy(rows, n, jobs, tag):
+    """Both engines on the same seeded sample: solved counts and wrong answers."""
+    sample = random.Random(1).sample(rows, min(n, len(rows)))
+    with ThreadPoolExecutor(jobs) as ex:
+        theirs = list(ex.map(sympy_one, sample))
+    with open(os.path.join(CACHE, f"rubi-sympy{tag}.jsonl"), "w") as f:   # both verdicts per sampled problem
+        f.writelines(json.dumps({"cli": r["cli"], "ours": r["verdict"], "sympy": v, "sympy_cpu": c}) + "\n"
+                     for r, (v, c) in zip(sample, theirs))
+    ours = Counter(r["verdict"] for r in sample)
+    sym, base = Counter(v for v, _ in theirs), startup_cpu()
+    wrong = [f"`{r['cli']}`" for r, (v, _) in zip(sample, theirs) if v == "wrong"]
+    return [f"## Beside SymPy {sp.__version__} (seeded sample of {len(sample)}, {2 * CPU_LIMIT} s CPU each for SymPy)", "",
+            "| engine | solved | answer in special functions | proved non-elementary | wrong | real nowhere (not judged) | no answer |",
+            "|---|---|---|---|---|---|---|",
+            f"| polysolver | {ours['solved']} | - | {ours['nonelementary'] + ours['nonelementary-unconfirmed']} | "
+            f"{ours['wrong'] + ours['wrong-nonelementary']} | {ours['real-nowhere']} | "
+            f"{len(sample) - answered(ours) - ours['wrong'] - ours['wrong-nonelementary'] - ours['real-nowhere']} |",
+            f"| SymPy | {sym['solved']} | {sym['special']} | - | {sym['wrong']} | {sym['real-nowhere']} | {sym['failed'] + sym['timeout']} |",
+            "", f"CPU on the sample: polysolver {sum(r['cpu'] for r in sample):.1f} s, "
+            f"SymPy {sum(max(c - base, 0) for _, c in theirs):.0f} s (less {base:.2f} s of Python start-up a call)."] + \
+        (["", "SymPy's wrong answers: " + ", ".join(wrong)] if wrong else [])
+
+
+if __name__ == "__main__":
+    main()

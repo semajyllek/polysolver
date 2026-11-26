@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Benchmark:** `tools/bench_rubi.py` runs Rubi's test suite (72,678 integrals) and checks every
+  answer by differentiation and every non-elementary proof against Rubi's answer; results in
+  `bench/RUBI.md`.
+
 ## 0.1.0
 
 The first packaged release.

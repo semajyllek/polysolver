@@ -5,15 +5,18 @@ done. Sizes are relative scope, not calendar time: **S** is a contained change, 
 component with its own tests, **L** spans several components or needs a new algorithmic layer.
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
+Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
+problems in our input language each item would unblock, out of 3,450 not answered today.
+
 ## First: reach and trust
 
 These do the most for people other than us: an honest public comparison, a stable release to
 depend on, the languages most users work in, and integrals they can actually state.
 
-1. **Integration benchmark (S).** Run a standard corpus, such as Rubi's published test suite of
-   tens of thousands of integrals with known answers. Record the solve rate, wrong answers
-   (there should be none) and time per family, beside SymPy (and FriCAS where available). This
-   gives the "how good is it" claim a number and reorders the rest of this list.
+1. **Radicands that are negative for every real x (S)** [36], such as `sqrt(-9-4x^2)/x` and
+   `sqrt(-(3x+2)^2)`. 20 trip the self-checks ("internal check failed"), which is honest but
+   reads like a bug, and 16 are answered as complex functions that the benchmark does not judge.
+   To decide: refuse the whole class with that reason, or make the self-checks complex-aware.
 2. **Confirm the public names, then tag v0.1.0 (S)** to publish the first release.
 3. **Python bindings (M),** a thin package on PyPI. This is where most potential users are.
 4. **WebAssembly build (M):** compile the library to WASM (Emscripten) with a small JavaScript
@@ -21,31 +24,35 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 5. **Symbolic parameters and several variables (L).** `∫ 1/(x^2+a^2)`, with case splits where
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
-    the largest single gap.
+    the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and 641 more are
+    outside our language for other reasons: inverse trig functions, floats, I). Until then the
+    benchmark could also run them with small integers substituted for the parameters.
 
 ## Measurement
 
 6. **Polynomial benchmark against FLINT (S).** Multiplication, gcd, factoring (including
    Swinnerton-Dyer and other hard recombination cases) and real-root isolation, at degrees
    10–1000 and coefficient sizes up to thousands of bits, to know the real gap at each size.
-7. **Track both benchmarks per release (S),** as numbers to compare, not pass/fail (run locally while CI
+7. **Track both benchmarks per release (S):** Rubi's runs in about a minute, as numbers to compare, not pass/fail (run locally while CI
    minutes are scarce).
 
 ## Square roots
 
-8. **Non-elementarity proofs by Chebyshev's theorem (S–M).** ∫ xᵐ·(a + b·xⁿ)ᵖ is elementary
+8. **Non-elementarity proofs by Chebyshev's theorem (S–M)** [part of 755 with radicands of degree 3 or more]. ∫ xᵐ·(a + b·xⁿ)ᵖ is elementary
    exactly when p, (m+1)/n or (m+1)/n + p is an integer. `1/sqrt(x^3+1)` gets a proof instead of
    "not supported", and the elementary cases (`x^2/sqrt(x^3+1)`, `x^3*sqrt(x^4+1)`) integrate
    through their rational substitution.
-9. **Square roots of rational functions (M),** such as `sqrt(1/x)` and `sqrt((x+1)/(x-1))`.
-10. **Two different square roots (L),** such as `sqrt(x)*sqrt(x+1)` and `1/(sqrt(x)+sqrt(x+1))`.
-11. **Square roots combined with exp, ln, sin or cos (L).**
+9. **Square roots of rational functions (M)** [144], such as `sqrt(1/x)` and `sqrt((x+1)/(x-1))`.
+10. **Two different square roots (L)** [1,289, the largest group], such as `sqrt(x)*sqrt(x+1)` and `1/(sqrt(x)+sqrt(x+1))`.
+11. **Square roots combined with exp, ln, sin or cos (L)** [569].
 12. **Definite integrals with square roots at multiples of π (S).**
 13. **Poles whose residues generate only part of the roots' field (M),** such as
    `1/((x^4+1)*sqrt(3-x^2))`.
-14. **`sqrt(x^2)` as |x| (M),** handled piecewise.
+14. **`sqrt(x^2)` as |x| (M)** [32], handled piecewise.
 15. **General algebraic functions (L):** Trager–Bronstein integration of any radical or
-    algebraic function, the step that would match FriCAS's breadth.
+    algebraic function, the step that would match FriCAS's breadth. This includes other
+    fractional powers such as `x^(1/3)` and `(8x^3+27)^(2/3)` [about 430] and the elliptic
+    cases of degree 3 or more [755].
 
 ## RootSums and exact constants
 
@@ -60,11 +67,11 @@ depend on, the languages most users work in, and integrals they can actually sta
 
 ## Exp, ln, sin and cos (Risch)
 
-20. **Residues of degree 7 or more (M),** such as `exp(x)/(exp(7x)+2)` and `1/(sin(x)^7+2)`.
-21. **exp or ln together with a sin/cos denominator (M),** such as `exp(x)/(1+cos(x))`; also ln
+20. **Residues of degree 7 or more (M)** [16], such as `exp(x)/(exp(7x)+2)` and `1/(sin(x)^7+2)`.
+21. **exp or ln together with a sin/cos denominator (M)** [16, and 49 for ln with sin/cos], such as `exp(x)/(1+cos(x))`; also ln
     with sin or cos.
 22. **Independent exponentials in a denominator (L),** such as `exp(x)/(exp(x)+exp(x^2))`.
-23. **Non-polynomial arguments (L),** such as `exp(1/x)`, `sin(1/x)` and `exp(exp(x))`; also
+23. **Non-polynomial arguments (L)** [64], such as `exp(1/x)`, `sin(1/x)` and `exp(exp(x))`; also
     constants like `exp(3)` and `cos(1)`.
 24. **An outer ln that lies in the inner tower (M),** such as `ln(2x)·ln(x)` and
     `exp(x)·ln(exp(x))`.

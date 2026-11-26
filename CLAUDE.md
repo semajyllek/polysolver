@@ -23,6 +23,7 @@ python3 tools/golden.py                     # replay tools/golden.jsonl: exact C
 python3 tools/golden.py --cli PATH          # replay against another binary (CI: the CMake -O3 build)
 python3 tools/golden.py --record            # re-record it, only for an intended output change (needs sympy)
 python3 tools/crosscheck_sympy.py --trials 40   # optional differential test vs SymPy (needs sympy, make cli)
+python3 tools/bench_rubi.py --fetch; python3 tools/bench_rubi.py   # Rubi's 72,678 integrals (suite in ~/.cache, needs sympy): bench/RUBI.md
 ./test_symbolic_solver  # Run all tests (assert-based, exits on first failure)
                         # unit tests: tests/test_symbolic_solver.c; regression + property tests: tests/test_properties.c
 ```

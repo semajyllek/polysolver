@@ -1225,7 +1225,19 @@ A differential check against SymPy is also available. It is optional and needs `
 make cli && python3 tools/crosscheck_sympy.py --trials 40   # a few minutes; --seed N for others
 ```
 
-It confirms each factorization multiplies back, each root and root count (every exactly printed root is substituted back at 50 digits), each antiderivative by differentiating it, and each definite integral against `mpmath.quad` at 40 digits. A separate stream uses infinite bounds and also checks that divergence is reported exactly when there is a real pole in range or the degree gap is below 2. Answers containing `RootSum`, radicals or trig constants are checked at 60 significant digits, including on a separate stream of binomial and cyclotomic denominators. The Risch streams compare every verdict with SymPy's `risch_integrate`.
+The integration benchmark runs Rubi's published test suite (72,678 integrals with known
+answers) and needs SymPy for its checks. The suite is cloned into `~/.cache/polysolver`, not
+the repository. The results are in [bench/RUBI.md](bench/RUBI.md):
+
+```bash
+make cli && python3 tools/bench_rubi.py --fetch && python3 tools/bench_rubi.py   # about a minute on 4 workers
+python3 tools/bench_rubi.py --sympy 200                                         # also SymPy on a seeded sample
+```
+
+Every answer must differentiate back to the integrand at 30 digits. A "no elementary
+antiderivative" verdict counts as wrong when Rubi's own answer is elementary.
+
+The cross-check confirms each factorization multiplies back, each root and root count (every exactly printed root is substituted back at 50 digits), each antiderivative by differentiating it, and each definite integral against `mpmath.quad` at 40 digits. A separate stream uses infinite bounds and also checks that divergence is reported exactly when there is a real pole in range or the degree gap is below 2. Answers containing `RootSum`, radicals or trig constants are checked at 60 significant digits, including on a separate stream of binomial and cyclotomic denominators. The Risch streams compare every verdict with SymPy's `risch_integrate`.
 
 ## Architecture
 
