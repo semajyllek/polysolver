@@ -42,16 +42,6 @@ typedef struct {
     const Bounds* ab;    // the bounds it was made from (for the bands around q·π)
 } Span;
 
-// P / gcd(P, P'): the same roots, all simple
-static Polynomial* square_free_part(const Polynomial* P) {
-    Polynomial* dp = poly_derivative(P);
-    Polynomial* g = poly_gcd(P, dp);
-    Polynomial* s = poly_divide(P, g);
-    free_polynomial(dp);
-    free_polynomial(g);
-    return s;
-}
-
 static bool zero_at(const Polynomial* P, const Rational* x) {
     Rational v;
     rat_init(&v);
@@ -99,7 +89,7 @@ static bool root_inside(RootInterval* r, const Polynomial* P, const Span* s) {
 static RootIntervalList roots_in(const Polynomial* P, const Span* s) {
     RootIntervalList in = { NULL, 0 };
     if (polynomial_degree(P) <= 0) return in;
-    Polynomial* sf = square_free_part(P);                 // a root at a finite end is not inside,
+    Polynomial* sf = poly_square_free_part(P);                 // a root at a finite end is not inside,
     if (!s->lo_inf) sf = drop_root(sf, &s->lo);           // and bisection may never separate it
     if (!s->hi_inf) sf = drop_root(sf, &s->hi);
     RootIntervalList all = isolate_real_roots(sf);

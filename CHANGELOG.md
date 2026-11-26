@@ -5,6 +5,8 @@
 - **Benchmark:** `tools/bench_rubi.py` runs Rubi's test suite (72,678 integrals) and checks every
   answer by differentiation and every non-elementary proof against Rubi's answer; results in
   `bench/RUBI.md`.
+- **Square roots:** a radicand that is never positive (`sqrt(-9-4x^2)`, `sqrt(-(3x+2)^2)`) is refused
+  with that reason; such integrals used to fail a self-check or get a complex-valued answer.
 
 ## 0.1.0
 

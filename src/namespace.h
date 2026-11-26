@@ -248,6 +248,7 @@
 #define poly_primitive_part psi_poly_primitive_part
 #define poly_quad_roots psi_poly_quad_roots
 #define poly_scale ps_poly_scale
+#define poly_square_free_part psi_poly_square_free_part
 #define poly_subtract ps_poly_sub
 #define poly_to_string ps_poly_to_string
 #define poly_to_string_var psi_poly_to_string_var

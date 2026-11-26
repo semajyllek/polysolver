@@ -2575,6 +2575,14 @@ static void test_reg_integrate_sqrt(void) {
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
         free_expr(f);
     }
+    const char* never_real[] = { "sqrt(-9-4x^2)/x", "1/(x*sqrt(-2+4x-3x^2))",   // real on no interval: refused
+                                 "1/sqrt(-(3x+2)^2)", "x*sqrt(-x^4-1)" };          // (zero at one point; degree 4)
+    for (size_t i = 0; i < sizeof never_real / sizeof never_real[0]; i++) {
+        Expr* f = parse_input(never_real[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason && strstr(r.reason, "never positive"));
+        free_expr(f);
+    }
     const char* forms[][3] = {                                     // simplify, differentiate
         { "(sqrt(x)+1)^2 - 2sqrt(x)", "x + 1", NULL },
         { "1/(1+sqrt(x+1))", "(-1 + sqrt(x + 1)) / x", NULL },
@@ -2588,8 +2596,9 @@ static void test_reg_integrate_sqrt(void) {
         if (forms[i][2]) expect_str(expr_to_string_free(differentiate_sqrt(f, &why)), forms[i][2]);
         free_expr(f);
     }
-    printf("  test_reg_integrate_sqrt PASSED (%zu exact, %zu unsupported, %zu forms)\n",
-           sizeof ok / sizeof ok[0], sizeof outside / sizeof outside[0], sizeof forms / sizeof forms[0]);
+    printf("  test_reg_integrate_sqrt PASSED (%zu exact, %zu unsupported, %zu never real, %zu forms)\n",
+           sizeof ok / sizeof ok[0], sizeof outside / sizeof outside[0], sizeof never_real / sizeof never_real[0],
+           sizeof forms / sizeof forms[0]);
 }
 
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),

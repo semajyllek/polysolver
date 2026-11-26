@@ -46,6 +46,8 @@ PolyDivResult poly_divmod(const Polynomial* dividend, const Polynomial* divisor)
 Polynomial* poly_divide(const Polynomial* dividend, const Polynomial* divisor);
 Polynomial* poly_mod(const Polynomial* dividend, const Polynomial* divisor);
 Polynomial* poly_gcd(const Polynomial* poly1, const Polynomial* poly2);
+// p / gcd(p, p'): the same roots, all simple
+Polynomial* poly_square_free_part(const Polynomial* p);
 Polynomial* poly_lcm(const Polynomial* poly1, const Polynomial* poly2);
 Polynomial* poly_pow(const Polynomial* base, unsigned exp); // binary exponentiation
 Polynomial* poly_scale(const Polynomial* p, const Rational* c);

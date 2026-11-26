@@ -6,6 +6,7 @@
 #include "factor.h"
 #include "residue.h"
 #include "sqrtlog.h"
+#include "roots.h"
 #include "partial_frac.h"
 #include <math.h>
 #include <stdlib.h>
@@ -1009,11 +1010,35 @@ static Expr* integrate_constant_root(const SqCtx* c, const QFn* b, const char** 
     return r;
 }
 
+// U > 0 somewhere on the line: a positive leading coefficient, odd degree, or a sign change,
+// which happens exactly at a real root of odd multiplicity (the parts U_i with i + 1 odd)
+static bool positive_somewhere(const Polynomial* U) {
+    Rational lc;
+    rat_init(&lc);
+    poly_coeff(&lc, U, polynomial_degree(U));
+    bool pos = !rat_is_negative(&lc) || polynomial_degree(U) % 2 == 1;
+    rat_clear(&lc);
+    SquareFreeDecomp d = square_free_decompose(U);
+    for (int i = 0; i < d.count && !pos; i += 2) {
+        if (polynomial_degree(d.parts[i]) <= 0) continue;
+        RootIntervalList L = isolate_real_roots(d.parts[i]);
+        pos = L.count > 0;
+        root_interval_list_free(&L);
+    }
+    free_square_free(&d);
+    return pos;
+}
+
 RischResult integrate_sqrt(const Expr* f) {
     SqCtx c;
     SqFn g;
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
     if (!form_of(f, &c, &g)) { r.reason = c.why; free_polynomial(c.U); return r; }
+    if (c.U && polynomial_degree(c.U) > 0 && !positive_somewhere(c.U)) {   // sqrt(-9 - 4x^2), sqrt(-(3x + 2)^2)
+        r.reason = "the square root is real on no interval (its radicand is never positive)";
+        sq_free(&g); free_polynomial(c.U);
+        return r;
+    }
     const char* why = NULL;
     int deg = c.U ? polynomial_degree(c.U) : -1;
     Expr *A = qfn_is_zero(&g.a) ? NULL : integrate_rational_part(&g.a, &why), *Bp = NULL;

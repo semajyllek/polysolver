@@ -522,3 +522,10 @@ QuadRoots poly_quad_roots(const Polynomial* f) {
 void quad_roots_clear(QuadRoots* q) {
     rat_clear(&q->p); rat_clear(&q->r); mpz_clear(q->m);
 }
+
+// p / gcd(p, p'): the same roots, all simple
+Polynomial* poly_square_free_part(const Polynomial* p) {
+    Polynomial *dp = poly_derivative(p), *g = poly_gcd(p, dp), *s = poly_divide(p, g);
+    free_polynomial(dp); free_polynomial(g);
+    return s;
+}

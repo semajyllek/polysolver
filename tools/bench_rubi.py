@@ -4,7 +4,8 @@
     python3 tools/bench_rubi.py --fetch            # clone the suite at the pinned commit into ~/.cache
     python3 tools/bench_rubi.py                    # run every problem in our input language, write bench/RUBI.md
     python3 tools/bench_rubi.py --only Hearn -j 2  # one file (substring of its path), 2 workers
-    python3 tools/bench_rubi.py --sympy 200        # also SymPy's integrate on a seeded sample (this file's numbers)
+    python3 tools/bench_rubi.py --sympy 200        # also SymPy's integrate on a seeded sample (this file's numbers;
+                                                   # SymPy's verdicts are reused from ~/.cache when the sample is unchanged)
     python3 tools/bench_rubi.py --check-conversion # our integrands against SymPy's Mathematica parser
 
 The suite stays outside git; only the summary (bench/RUBI.md) is committed. A problem is in our
@@ -54,6 +55,7 @@ CLI_NAMES = {"x", "exp", "ln", "sin", "cos", "tan", "sqrt"}
 ELEMENTARY = {"x", "E", "Pi", "I", "Rt", "Log", "Sqrt", "Exp", "Sin", "Cos", "Tan", "Cot", "Sec", "Csc",
               "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch", "ArcTan", "ArcTanh", "ArcCot", "ArcCoth",
               "ArcSin", "ArcCos", "ArcSinh", "ArcCosh", "ArcSec", "ArcCsc", "ArcSech", "ArcCsch"}
+WIDE = ["7.13", "9.37", "12.71", "13.7", "17.3", "27.3", "53.9", "101.3", "-7.13", "-13.7", "-27.3", "-101.3"]
 POINTS = ["0.37", "1.23", "2.07", "0.81", "3.31", "0.13", "1.71", "2.93", "4.17", "-0.58", "-1.41", "-2.29"]
 
 
@@ -236,11 +238,11 @@ def is_real(v):
 
 def sample_points(f):
     """Up to 6 points where f is real and finite: the fixed ones, then a fine grid on [-6, 6] (for
-    narrow domains such as sqrt(3x - 4x^2)); none when f is real nowhere, such as sqrt(-9 - 4x^2),
+    narrow domains such as sqrt(3x - 4x^2)) and wider points out to ±100 (sqrt(2x - 25)); none when f is real nowhere, such as sqrt(-9 - 4x^2),
     where an answer can hold on one side of a branch point only."""
     real = [x0 for x0 in POINTS if is_real(mp_value(f, x0))]
     if len(real) < 3:
-        grid = [str(mp.mpf(k) / 64 + mp.mpf("0.0071")) for k in range(-384, 385)]
+        grid = [str(mp.mpf(k) / 64 + mp.mpf("0.0071")) for k in range(-384, 385)] + WIDE
         real += [x0 for x0 in grid if is_real(mp_value(f, x0))]
         real = real[::max(1, len(real) // 6)]                # spread over the domain
     return real[:6] if len(real) >= 3 else []
@@ -458,14 +460,32 @@ def main():
     print(md)
 
 
+def cached_sympy(path, sample):
+    """SymPy's (verdict, CPU) for the sample from the last run, when it covered the same problems
+    with this SymPy (an engine change leaves them valid; unjudged ones are run again, in case the
+    checker has learnt to judge them); None otherwise."""
+    try:
+        old = {r["cli"]: r for r in map(json.loads, open(path))}
+    except OSError:
+        return None
+    hit = [old.get(p["cli"]) for p in sample]
+    if any(r is None or r.get("sympy_version", sp.__version__) != sp.__version__ for r in hit):
+        return None
+    return [sympy_one(p) if r["sympy"] == "real-nowhere" else (r["sympy"], r["sympy_cpu"])   # re-judged
+            for p, r in zip(sample, hit)]
+
+
 def compare_sympy(rows, n, jobs, tag):
     """Both engines on the same seeded sample: solved counts and wrong answers."""
     sample = random.Random(1).sample(rows, min(n, len(rows)))
-    with ThreadPoolExecutor(jobs) as ex:
-        theirs = list(ex.map(sympy_one, sample))
-    with open(os.path.join(CACHE, f"rubi-sympy{tag}.jsonl"), "w") as f:   # both verdicts per sampled problem
-        f.writelines(json.dumps({"cli": r["cli"], "ours": r["verdict"], "sympy": v, "sympy_cpu": c}) + "\n"
-                     for r, (v, c) in zip(sample, theirs))
+    path = os.path.join(CACHE, f"rubi-sympy{tag}.jsonl")
+    theirs = cached_sympy(path, sample)
+    if theirs is None:
+        with ThreadPoolExecutor(jobs) as ex:
+            theirs = list(ex.map(sympy_one, sample))
+    with open(path, "w") as f:                                      # both verdicts per sampled problem
+        f.writelines(json.dumps({"cli": r["cli"], "ours": r["verdict"], "sympy": v, "sympy_cpu": c,
+                                 "sympy_version": sp.__version__}) + "\n" for r, (v, c) in zip(sample, theirs))
     ours = Counter(r["verdict"] for r in sample)
     sym, base = Counter(v for v, _ in theirs), startup_cpu()
     wrong = [f"`{r['cli']}`" for r, (v, _) in zip(sample, theirs) if v == "wrong"]

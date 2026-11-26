@@ -16,13 +16,6 @@
 
 // --- exact checks on [lo, hi] ---
 
-// the square-free part of p
-static Polynomial* square_free(const Polynomial* p) {
-    Polynomial *dp = poly_derivative(p), *g = poly_gcd(p, dp), *s = poly_divide(p, g);
-    free_polynomial(dp); free_polynomial(g);
-    return s;
-}
-
 typedef struct {
     const Rational *lo, *hi;
     bool closed;            // [lo, hi] or (lo, hi)
@@ -37,7 +30,7 @@ static bool in_range(const Rational* r, const Range* R) {
 // clear of the range or inside it; a root at an end is found by evaluation)
 static bool root_in(const Polynomial* p, const Range* R) {
     if (polynomial_degree(p) <= 0) return false;
-    Polynomial* s = square_free(p);
+    Polynomial* s = poly_square_free_part(p);
     RootIntervalList L = isolate_real_roots(s);
     Rational v, w;
     rat_init(&v); rat_init(&w);
@@ -351,7 +344,7 @@ static int sign_at(const Expr* arg, double x) {
 static int atan_jumps(const Expr* arg, const Rational* lo, const Rational* hi_or_inf) {
     const Polynomial* W = atan_pole_poly(arg);
     if (!W) return 0;
-    Polynomial* sw = square_free(W);
+    Polynomial* sw = poly_square_free_part(W);
     Rational B;                                                  // ∞: Cauchy's bound 1 + max |w_i/w_n| on the roots
     rat_init(&B);
     if (!hi_or_inf) {
