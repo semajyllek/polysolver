@@ -353,6 +353,12 @@ bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f) {
     return conv(e, c, f);
 }
 
+SqfCtx sqf_ctx_copy(const SqfCtx* c) {
+    SqfCtx d = { .n = c->n };
+    for (int i = 0; i < c->n; i++) d.U[i] = poly_copy(c->U[i]);
+    return d;
+}
+
 void sqf_ctx_free(SqfCtx* c) {
     for (int i = 0; i < c->n; i++) free_polynomial(c->U[i]);
     c->n = 0;

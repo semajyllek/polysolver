@@ -13,6 +13,7 @@
 #include <complex.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 // a + b·y
 typedef struct {
@@ -970,6 +971,59 @@ static RootSplit split_square(const Polynomial* W) {
     return R;
 }
 
+// --- answers in canonical form ---
+
+// e an element of Q(x)(y_1, ..., y_n) as written: no ln, atan, RootSum, exp/sin/cos or trig constant
+static bool algebraic(const Expr* e) {
+    switch (e->type) {
+        case EXPR_CONST: case EXPR_VAR: case EXPR_POLY: case EXPR_RATIONAL_FN: return true;
+        case EXPR_SQRT: return algebraic(e->fn_arg);
+        case EXPR_NEG: return algebraic(e->operand);
+        case EXPR_BINOP: return algebraic(e->binop.left) && algebraic(e->binop.right);
+        default: return false;
+    }
+}
+
+// e (algebraic) in its canonical form over m's roots (more join a copy: sqrt(3) from an atan's
+// coefficient) when that is no longer: rationalizing can grow an ln argument ((A - √3)/(A + √3)),
+// and a copy of e then, or when e has no root or does not convert. Idempotent: the canonical form
+// of a canonical form is itself.
+static Expr* canonical(const SqfCtx* m, const Expr* e) {
+    if (!expr_has_sqrt(e)) return expr_copy(e);
+    SqfCtx c = sqf_ctx_copy(m);
+    Sqf g;
+    Expr* r = sqf_form(e, &c, &g) ? sqf_expr(&c, &g) : NULL;
+    if (r) sqf_free(&g);
+    sqf_ctx_free(&c);
+    if (r) {
+        char *a = expr_to_string(e), *b = expr_to_string(r);
+        if (strlen(b) > strlen(a)) { free_expr(r); r = NULL; }
+        free(a); free(b);
+    }
+    return r ? r : expr_copy(e);
+}
+
+// F with each maximal algebraic subtree (a coefficient, a summand, an ln or atan argument) in
+// canonical form, so a second pass changes nothing: sqrt(3)·sqrt(x)/sqrt(3) -> sqrt(x) after the
+// roots are put back
+static Expr* tidy(const SqfCtx* m, const Expr* F) {
+    if (algebraic(F)) return canonical(m, F);
+    switch (F->type) {
+        case EXPR_BINOP: return binop_of(F->binop.op, tidy(m, F->binop.left), tidy(m, F->binop.right));
+        case EXPR_NEG: return create_neg(tidy(m, F->operand));
+        case EXPR_LN: return create_ln(tidy(m, F->ln_arg));
+        case EXPR_ATAN: return create_atan(tidy(m, F->fn_arg));
+        case EXPR_ROOTSUM: {
+            if (!F->rootsum.c) return expr_copy(F);
+            int n = polynomial_degree(F->rootsum.q);
+            Expr** c = malloc((size_t)n * sizeof(Expr*));
+            for (int i = 0; i < n; i++) c[i] = F->rootsum.c[i] ? tidy(m, F->rootsum.c[i]) : NULL;
+            return create_rootsum_terms(poly_copy(F->rootsum.q), c);
+        }
+        default: return expr_copy(F);
+    }
+}
+
 // one piece of the integrand: the roots S of m
 typedef struct {
     const SqfCtx* m;
@@ -988,7 +1042,8 @@ static Expr* integrate_product(const Piece* p, const QFn* b, const char** why) {
         Expr* y = sqf_root_expr(p->m, p->S);
         Expr* G = swap_root(F, &(Swap){ R.N, y, &R.k });
         free_expr(F); free_expr(y);
-        F = G;
+        F = tidy(p->m, G);                                   // the swap leaves folds such as sqrt(3)/sqrt(3)
+        free_expr(G);
     }
     qfn_free(&qb); qfn_free(&R.qh); qfn_free(&R.k);
     free_polynomial(W); free_polynomial(R.N);

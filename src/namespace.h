@@ -345,6 +345,7 @@
 #define solve_log_levels psi_solve_log_levels
 #define solve_polynomial ps_solve
 #define sqf_constant_of psi_sqf_constant_of
+#define sqf_ctx_copy psi_sqf_ctx_copy
 #define sqf_ctx_free psi_sqf_ctx_free
 #define sqf_deriv psi_sqf_deriv
 #define sqf_expr psi_sqf_expr

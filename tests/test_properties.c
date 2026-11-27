@@ -2614,6 +2614,9 @@ static void test_reg_integrate_two_roots(void) {
         { "1/sqrt(x^2-1)+10/sqrt(x^2-4)", "ln(abs(x + sqrt(x^2 - 1))) + 10 * ln(abs(x + sqrt(x^2 - 4)))" },
         { "sqrt(-1 + x^2)/sqrt(-1 + x^4)",                            // the product is (x² - 1)²·(x² + 1)
           "ln(abs(x + sqrt(x^2 - 1) * sqrt(x^4 - 1) / (x^2 - 1)))" },
+        { "sqrt(3)*sqrt(x)/(x+1)", "2 * sqrt(3) * sqrt(x) - 2 * sqrt(3) * atan(sqrt(x))" },   // canonical after the swap
+        { "(x + 1/x)/sqrt((x + 1)^3*(x - 2))",
+          "-4/3 * sqrt(x^4 + x^3 - 3x^2 - 5x - 2) / (x^2 + 2x + 1) + ln(abs(2x - 1 + 2 * sqrt(x^4 + x^3 - 3x^2 - 5x - 2) / (x + 1))) + sqrt(2) * atan((x + sqrt(x^4 + x^3 - 3x^2 - 5x - 2) / (x + 1)) / sqrt(2))" },
         { "1/sqrt(x^3 - 5*x^2 + 3*x + 9)", "-1/2 * ln(abs(2 + sqrt(x^3 - 5x^2 + 3x + 9) / (x - 3))) + 1/2 * ln(abs(-2 + sqrt(x^3 - 5x^2 + 3x + 9) / (x - 3)))" },     // (x - 3)²·(x + 1): one root, a square out
         { "1/(sqrt(x)*sqrt(x*(3-3x+x^2)))",
           "1/3 * sqrt(3) * ln(abs((x + sqrt(x) * sqrt(x^3 - 3x^2 + 3x) / x - sqrt(3)) / (x + sqrt(x) * sqrt(x^3 - 3x^2 + 3x) / x + sqrt(3))))" },

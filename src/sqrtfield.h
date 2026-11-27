@@ -26,6 +26,7 @@ typedef struct {
 
 bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f);   // e's roots join c's (it may hold some); false with c->why
 void sqf_ctx_free(SqfCtx* c);
+SqfCtx sqf_ctx_copy(const SqfCtx* c);
 void sqf_free(Sqf* f);
 QFn sqf_take(Sqf* f, int S);                       // c[S] (0 beyond size), moved out: f keeps 0 there
 Sqf sqf_deriv(const SqfCtx* c, const Sqf* f);
