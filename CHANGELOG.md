@@ -33,6 +33,10 @@
   used to print as `ln(abs(x)) - x + 1`, which reads back differently (no golden or benchmark output
   had that shape). A leading minus on the right folds into the operator (`a - 2 * ln(...)`, not
   `a + -2 * ln(...)`), and a zero residue no longer leaves a `0 * ln(...)` term (90 golden outputs).
+- **exp under a square root:** integrands built from exp(k·x) and square roots (hyperbolic functions
+  included) are integrated in u = e^(g·x), over u > 0, where squares without a positive root leave the
+  root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`); proofs carry over (sqrt(sinh x)). Rubi benchmark: 5,537
+  solved (was 5,465), 303 proved (was 302), 0 wrong.
 
 ## 0.1.0
 

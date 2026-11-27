@@ -12,11 +12,13 @@
 #define SQF_ROOTS 4
 #define SQF_SLOTS (1 << SQF_ROOTS)
 
-// the radicands, each ±m·w (w primitive, lc(w) > 0, m a square-free integer), and why a conversion failed
+// the radicands, each ±m·w (w primitive, lc(w) > 0, m a square-free integer), and why a conversion failed;
+// positive: x > 0 only (x = e^(g·t)), where a square h² with no root x > 0 comes out of a root as ±h
 typedef struct {
     int n;
     Polynomial* U[SQF_ROOTS];
     const char* why;
+    bool positive;
 } SqfCtx;
 
 // Σ c[S]·y_S for S < size (a power of 2, at most 2^n); the coefficients beyond are 0

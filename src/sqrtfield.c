@@ -232,9 +232,80 @@ static int root_index(SqfCtx* c, const Polynomial* U) {
     return c->n++;
 }
 
-// sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r²
+// f (square-free) has a real root x > 0: its isolating intervals refined off 0
+static bool positive_root(const Polynomial* f) {
+    RootIntervalList L = isolate_real_roots(f);
+    Rational w, half;
+    rat_init(&w); rat_init(&half);
+    mpq_set_ui(half.val, 1, 2);
+    bool pos = false;
+    for (int i = 0; i < L.count && !pos; i++) {
+        RootInterval* r = &L.items[i];
+        for (int it = 0; it < 256 && mpq_sgn(r->lo.val) < 0 && mpq_sgn(r->hi.val) > 0; it++) {
+            rat_sub(&w, &r->hi, &r->lo); rat_mul(&w, &w, &half); refine_root(r, f, &w);
+        }
+        pos = rat_eq(&r->lo, &r->hi) ? mpq_sgn(r->lo.val) > 0 : mpq_sgn(r->lo.val) >= 0;
+    }
+    rat_clear(&w); rat_clear(&half);
+    root_interval_list_free(&L);
+    return pos;
+}
+
+// g = h²·w on x > 0, h the product of the square parts of g's factors with no root x > 0, made positive
+// there; h = 1 when there are none
+static Polynomial* positive_square(const Polynomial* g, Polynomial** w) {
+    Factorization* F = factorize(g);
+    Rational one = rat_one_val(), at1;
+    rat_init(&at1);
+    Polynomial *h = poly_constant(&one), *rest = poly_constant(&F->content);
+    for (int i = 0; i < F->count; i++) {
+        bool out = !positive_root(F->factors[i]);
+        Polynomial *ph = poly_pow(F->factors[i], out ? (unsigned)F->multiplicities[i] / 2 : 0),
+                   *pr = poly_pow(F->factors[i], out ? (unsigned)F->multiplicities[i] % 2 : (unsigned)F->multiplicities[i]);
+        Polynomial *nh = poly_multiply(h, ph), *nr = poly_multiply(rest, pr);
+        free_polynomial(h); free_polynomial(rest); free_polynomial(ph); free_polynomial(pr);
+        h = nh; rest = nr;
+    }
+    poly_eval_rat(&at1, h, &one);                            // h ≠ 0 on x > 0, so its sign at 1 is its sign there
+    if (rat_is_negative(&at1)) { Rational m1 = rat_from_int(-1); Polynomial* n = poly_scale(h, &m1); free_polynomial(h); h = n; rat_clear(&m1); }
+    rat_clear(&one); rat_clear(&at1);
+    free_factorization(F);
+    *w = rest;
+    return h;
+}
+
+// g has a repeated factor
+static bool has_square(const Polynomial* g) {
+    Polynomial *d = poly_derivative(g), *q = poly_gcd(g, d);
+    bool sq = polynomial_degree(q) > 0;
+    free_polynomial(d); free_polynomial(q);
+    return sq;
+}
+
+static bool radical_poly(SqfCtx* c, const Polynomial* g, Sqf* out);
+
+// sqrt(g) = h·sqrt(w) on x > 0 (positive_square); false when no h comes out
+static bool positive_radical(SqfCtx* c, const Polynomial* g, Sqf* out, bool* ok) {
+    Polynomial* w;
+    Polynomial* h = positive_square(g, &w);
+    bool taken = polynomial_degree(h) > 0;
+    if (taken) {
+        Sqf sw;
+        if ((*ok = radical_poly(c, w, &sw))) {
+            Sqf sh = sqf_rat(qfn_poly(h));
+            *out = sqf_mul(c, &sh, &sw);
+            sqf_free(&sh); sqf_free(&sw);
+        }
+    }
+    free_polynomial(h); free_polynomial(w);
+    return taken;
+}
+
+// sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r² (on x > 0, squares without a root there out)
 static bool radical_poly(SqfCtx* c, const Polynomial* g, Sqf* out) {
     if (poly_is_zero(g)) { *out = sqf_rat(qfn_zero()); return true; }
+    bool ok = true;
+    if (c->positive && polynomial_degree(g) > 1 && has_square(g) && positive_radical(c, g, out, &ok)) return ok;
     Rational r;
     rat_init(&r);
     Polynomial* U = sqf_normal_radicand(g, &r);
@@ -436,7 +507,7 @@ bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f) {
 }
 
 SqfCtx sqf_ctx_copy(const SqfCtx* c) {
-    SqfCtx d = { .n = c->n };
+    SqfCtx d = { .n = c->n, .positive = c->positive };
     for (int i = 0; i < c->n; i++) d.U[i] = poly_copy(c->U[i]);
     return d;
 }

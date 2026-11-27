@@ -1460,7 +1460,7 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
 - two radicands in a definite integral;
 - roots of roots, and of rational functions whose denominator has a square factor (sqrt(x²) = |x|);
-- roots together with exp, ln, sin or cos;
+- roots together with ln, sin or cos, or with exp when x appears outside it (§11.14);
 - definite integrals with roots at multiples of π, or over a RootSum (the number only).
 
 **Tests.**
@@ -1522,6 +1522,21 @@ A one-root piece b·sqrt(U) with deg U ≥ 3 first tries u = x^n, for the larges
 - `x/sqrt(x^6+x^2+1)` stays elliptic: u = x² gives the cubic u³ + u + 1.
 
 **Tests.** `test_reg_integrate_power` pins 8 answers, 2 proofs and 1 refusal. On the Rubi benchmark, 85 problems refused as elliptic before are solved, 0 wrong.
+
+### 11.14 exp under a root: u = e^(g·x) (`algsqrt.c`, `sqrtfield.c`)
+
+**When.** f has exp nodes, each exp(k·x) with k a nonzero integer, and x appears nowhere else (`exp_scan`: no ln, sin, cos, polynomial or rational function in x). g is the gcd of the k.
+
+**The substitution.** f becomes f(u)/(g·u) with exp(k·x) → u^(k/g) (`to_u`), an algebraic integrand in u, integrated as in §11.10–11.13. Then u = e^(g·x) is put back (`from_u`): polynomials and rational functions as sums Σ c·exp(k·g·x), ln|c·u^k| as k·g·x + ln|c|. This is exact, because d/dx F(e^(g·x)) = g·e^(g·x)·F'(e^(g·x)), and the answer is checked once more in x. An answer with a RootSum is not substituted back yet (unsupported).
+
+**Only u > 0.** Real x gives u > 0 only, so the integral runs with `SqfCtx.positive`:
+- **real somewhere** cuts the line also at 0 and samples only u > 0 (`sqrt(-exp(x))` is refused);
+- the u-level check samples only u > 0;
+- **squares come out.** A square factor h² of a radicand (or of its denominator) whose h has no root u > 0 (isolating intervals refined off 0) leaves the root as ±h, the sign of h on u > 0. `sqrt(1 + sinh²x)` is sqrt((u² + 1)²/(4u²)) = (u² + 1)/(2u) = cosh x. A factor with a root u > 0 stays and is refused as an absolute value: `1/sqrt(cosh²x − 1)` is 1/|sinh x|, (u − 1)² under the root.
+
+**Proofs.** Elementarity is the same in u and in x (G(ln(u)/g) is elementary when G is), so a proof in u is one in x, its part p(u) reported as p(e^(g·x))·g·e^(g·x): `exp(x)/sqrt(exp(3x) + 1)` is 1/sqrt(u³ + 1), and `sqrt(sinh x)` is elliptic.
+
+**Tests.** `test_reg_integrate_exp_root` pins 9 answers, 2 proofs and 4 refusals. On the Rubi benchmark, 72 of the 156 exp-only problems with linear exponents are solved and 1 proved, 0 wrong; of the rest, 25 need an absolute value, 21 are elliptic and 19 are imaginary for every real x (`(-1 - sinh²x)^(3/2)`).
 
 ## 12. CLI Pipeline
 

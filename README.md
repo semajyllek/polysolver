@@ -358,7 +358,9 @@ These are reported as not supported:
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
 - roots of other roots (`sqrt(1+sqrt(x))`), and roots of rational functions with a square in the denominator (`sqrt(1+1/x^2)` is sqrt(x^2+1)/|x|);
-- square roots mixed with exp, ln, sin or cos.
+- square roots mixed with ln, sin or cos, or with exp when x also appears outside it or an exponent is not k·x.
+
+**With exp.** An integrand built from `exp(k*x)` (k an integer, x nowhere else) and square roots, hyperbolic functions included, is integrated in u = exp(g·x): `exp(x)/sqrt(exp(2x)-3)` gives `ln(abs(exp(x) + sqrt(exp(2x) - 3)))`. Only u > 0 matters, so a square factor with no root u > 0 leaves its root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`), and proofs in u hold in x (sqrt(sinh x) is elliptic).
 
 **Several roots.** Up to four different radicands can appear together. The integrand is a sum of terms c·sqrt(U1)·sqrt(U2)·..., each integrated as one root of the product U1·U2·..., so it integrates when every product that occurs has degree 2 or less or is a binomial (`sqrt(x)*sqrt(x+1)` yes, `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))` no: its product is a cubic that is not a binomial). The answer keeps the roots apart, because `sqrt(x)*sqrt(x+1)` is `-sqrt(x^2+x)` for x < -1. A root that is a product of the others up to a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused.
 
@@ -1203,7 +1205,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 - Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
   - `1/((x+2)*sqrt(x^3+1))` (elliptic, not a binomial);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
-  - square roots with exp/ln/sin/cos, of other roots, or of rational functions with a square in the denominator;
+  - square roots with ln/sin/cos (or exp with x outside it), of other roots, or of rational functions with a square in the denominator;
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.

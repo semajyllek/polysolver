@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 2,412 not answered today.
+problems in our input language each item would unblock, out of 2,346 not answered today.
 
 ## First: reach and trust
 
@@ -34,7 +34,8 @@ depend on, the languages most users work in, and integrals they can actually sta
 
 ## Square roots
 
-7. **Square roots combined with exp, ln, sin or cos (L)** [569].
+7. **Square roots combined with sin, cos or ln (L)** [413: 283 with sin/cos/tan, 71 with ln, 57 with exp and x outside it
+   or other exponents]. Trig integrands could follow the exp path through t = tan(x) or tan(x/2).
 8. **Definite integrals with square roots at multiples of π, or with several square roots (S).**
 9. **Poles whose residues generate only part of the roots' field (M),** such as
    `1/((x^4+1)*sqrt(3-x^2))`.

@@ -2811,6 +2811,52 @@ static void test_reg_print_signs(void) {
     printf("  test_reg_print_signs PASSED (%zu forms)\n", sizeof cases / sizeof cases[0]);
 }
 
+// u = e^(g·x) for integrands algebraic in exp(k·x): ∫ f(u)/(g·u) du over u > 0, where a square without a
+// root u > 0 leaves its root (sqrt(1 + sinh²) = cosh); proofs carry over
+static void test_reg_integrate_exp_root(void) {
+    const char* ok[][2] = {
+        { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
+        { "exp(x)*sqrt(3 - 4*exp(2*x))", "1/2 * exp(x) * sqrt(-4 * exp(2x) + 3) + 3/4 * atan(2 * exp(x) / sqrt(-4 * exp(2x) + 3))" },
+        { "sqrt(exp(x)+1)", "2 * sqrt(exp(x) + 1) - ln(abs(1 + sqrt(exp(x) + 1))) + ln(abs(-1 + sqrt(exp(x) + 1)))" },
+        { "sqrt(exp(2x)-1)", "sqrt(exp(2x) - 1) - atan(sqrt(exp(2x) - 1))" },
+        { "1/(exp(x)*sqrt(1 - exp(-2*x)))", "2 * atan(exp(x) + sqrt(exp(2x) - 1))" },
+        { "exp(x)*sqrt(exp(2x)+exp(x)+1)", "(1/2 * exp(x) + 1/4) * sqrt(exp(2x) + exp(x) + 1) + 3/8 * ln(abs(2 * exp(x) + 1 + 2 * sqrt(exp(2x) + exp(x) + 1)))" },
+        { "sqrt(1 + ((exp(x)-exp(-x))/2)^2)", "1/2 * exp(x) - 1/2 / exp(x)" },
+        { "sqrt(exp(2x)+2exp(x)+1)", "exp(x) + x" },
+        { "1/sqrt(exp(x)^3+1)", "-1/3 * ln(abs(1 + sqrt(exp(3x) + 1))) + 1/3 * ln(abs(-1 + sqrt(exp(3x) + 1)))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "exp root: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "exp(x)/sqrt(exp(3x)+1)", "sqrt((exp(x)-exp(-x))/2)" };   // 1/sqrt(u³ + 1); sqrt(sinh(x))
+    for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
+        Expr* f = parse_input(proved[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_NONELEMENTARY && r.result && strstr(r.reason, "Chebyshev"));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[][2] = {
+        { "1/sqrt(-1 + ((exp(x)+exp(-x))/2)^2)", "absolute value" },   // 1/|sinh(x)|: u - 1 has the root 1
+        { "sqrt(-exp(x))", "real on no interval" },                    // real for u < 0 only
+        { "x*sqrt(exp(x))", "together with exp" },                     // x outside an exp
+        { "sqrt(exp(x^2))", "together with exp" },
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i][0]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason && strstr(r.reason, refused[i][1]));
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_exp_root PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+}
+
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
 // or with no rational point at all (the reduction): c - x², shifted or scaled
 static Expr* random_radicand(int kind) {
@@ -3041,6 +3087,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_rational_radicand);
     RUN(test_reg_integrate_power);
     RUN(test_reg_print_signs);
+    RUN(test_reg_integrate_exp_root);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");

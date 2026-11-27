@@ -1288,17 +1288,19 @@ static bool real_at(const SqfCtx* m, const Sqf* g, const Rational* pt) {
 }
 
 // g real on some interval: some interval between the real roots of the U_i where every root
-// product it uses is positive (sqrt(-9 - 4x^2) and sqrt(x - 2) + sqrt(1 - x) are real on none)
-static bool real_somewhere(const SqfCtx* m, const Sqf* g) {
-    Polynomial* W = sqf_root_product(m, (1 << m->n) - 1);
+// product it uses is positive (sqrt(-9 - 4x^2) and sqrt(x - 2) + sqrt(1 - x) are real on none); with
+// positive, an interval of x > 0 (x = e^(g·t) for a real t), the line also cut at 0
+static bool real_somewhere(const SqfCtx* m, const Sqf* g, bool positive) {
+    Polynomial *P = sqf_root_product(m, (1 << m->n) - 1), *x = poly_x(), *W = positive ? poly_multiply(P, x) : poly_copy(P);
     SqfCuts C = sqf_cuts(W);
     Rational pt;
     rat_init(&pt);
     bool found = false;
     for (int k = 0; k <= C.L.count && !found; k++) {
         sqf_cut_point(&C, k, &pt);
-        found = real_at(m, g, &pt);
+        found = (!positive || mpq_sgn(pt.val) > 0) && real_at(m, g, &pt);
     }
+    free_polynomial(P); free_polynomial(x);
     rat_clear(&pt);
     sqf_cuts_free(&C);
     free_polynomial(W);
@@ -1346,9 +1348,10 @@ static double complex eval_c(const Expr* e, double x, bool* ok) {
 // x < -1, where the merged root has the other sign); central differences with a loose tolerance
 // (terms of F can cancel far below their size): a guard against a wrong sign or factor in putting
 // the roots back, each piece having been checked on its own
-static bool agrees_where_real(const Expr* F, const Expr* f) {
+static bool agrees_where_real(const Expr* F, const Expr* f, bool positive) {
     static const double pts[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
     for (size_t i = 0; i < sizeof pts / sizeof pts[0]; i++) {
+        if (positive && pts[i] <= 0) continue;               // x > 0 only (x = e^(g·t))
         bool ok = true;
         double x0 = pts[i], s = 1e-4 * (1 + fabs(x0)), v = real_of(eval_c(f, x0, &ok), &ok);
         double complex F0 = eval_c(F, x0, &ok);
@@ -1394,15 +1397,16 @@ static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
     return F ? F : create_const(0);
 }
 
-RischResult integrate_sqrt(const Expr* f) {
-    SqfCtx m = { .n = 0 };
+// ∫ f for f algebraic in x, real for some x (> 0 with positive)
+static RischResult integrate_algebraic(const Expr* f, bool positive) {
+    SqfCtx m = { .n = 0, .positive = positive };
     Sqf g;
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
     if (!sqf_form(f, &m, &g)) { r.reason = m.why; sqf_ctx_free(&m); return r; }
     Failure fail = { NULL, NULL };
     Expr* F = NULL;
-    if (!real_somewhere(&m, &g)) fail.why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
-    else if ((F = integrate_pieces(&m, &g, &fail)) && !agrees_where_real(F, f)) {
+    if (!real_somewhere(&m, &g, positive)) fail.why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
+    else if ((F = integrate_pieces(&m, &g, &fail)) && !agrees_where_real(F, f, positive)) {
         fail.why = "internal check failed: the square-root integral does not differentiate back";
         free_expr(F);
         F = NULL;
@@ -1413,6 +1417,139 @@ RischResult integrate_sqrt(const Expr* f) {
     sqf_free(&g);
     sqf_ctx_free(&m);
     return r;
+}
+
+// --- exp(k·x) through u = e^(g·x) ---
+
+static long gcd_long(long a, long b) { return b ? gcd_long(b, a % b) : labs(a); }
+
+// k for an exponent k·x (k a nonzero integer); false otherwise
+static bool linear_exponent(const Expr* arg, long* k) {
+    Expr* c = canonicalize((Expr*)arg);
+    bool ok = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1;
+    if (ok) {
+        Rational a, b;
+        rat_init(&a); rat_init(&b);
+        poly_coeff(&a, c->poly, 1);
+        poly_coeff(&b, c->poly, 0);
+        ok = rat_is_zero(&b) && mpz_cmp_ui(mpq_denref(a.val), 1) == 0 && mpz_fits_slong_p(mpq_numref(a.val));
+        if (ok) *k = mpz_get_si(mpq_numref(a.val));
+        rat_clear(&a); rat_clear(&b);
+    }
+    free_expr(c);
+    return ok;
+}
+
+// the gcd *g of the k in every exp(k·x) of e (k integers); false when x appears outside them, an exponent
+// is not k·x, or e has ln, sin or cos
+static bool exp_scan(const Expr* e, long* g) {
+    long k;
+    switch (e->type) {
+        case EXPR_CONST: case EXPR_TRIG: return true;
+        case EXPR_POLY: return polynomial_degree(e->poly) <= 0;
+        case EXPR_EXP: if (!linear_exponent(e->fn_arg, &k)) return false; *g = gcd_long(*g, k); return true;
+        case EXPR_NEG: return exp_scan(e->operand, g);
+        case EXPR_SQRT: return exp_scan(e->fn_arg, g);
+        case EXPR_BINOP: return exp_scan(e->binop.left, g) && exp_scan(e->binop.right, g);
+        default: return false;                                 // x, rational functions, ln, sin, cos, ...
+    }
+}
+
+// e with every exp(k·x) replaced by u^(k/g) (u written as x)
+static Expr* to_u(const Expr* e, long g) {
+    long k;
+    switch (e->type) {
+        case EXPR_EXP: linear_exponent(e->fn_arg, &k); { QFn p = x_power((int)(k / g)); Expr* r = qfn_expr(&p); qfn_free(&p); return r; }
+        case EXPR_NEG: return create_neg(to_u(e->operand, g));
+        case EXPR_SQRT: return create_sqrt(to_u(e->fn_arg, g));
+        case EXPR_BINOP: return binop_of(e->binop.op, to_u(e->binop.left, g), to_u(e->binop.right, g));
+        default: return expr_copy(e);                          // constants
+    }
+}
+
+// Σ c_k·e^(k·g·x) for p = Σ c_k·u^k
+static Expr* poly_in_exp(const Polynomial* p, long g) {
+    Expr* sum = NULL;
+    for (const Term* t = p->head; t; t = t->next) {
+        Expr* c = create_const_rat(&t->coeff);
+        if (t->exponent == 0) { sum = expr_append_sum(sum, c); continue; }
+        Rational kg = rat_from_int(t->exponent * g);
+        Polynomial* arg = create_polynomial();
+        add_term(arg, &kg, 1);
+        Expr* e = create_exp(create_poly_expr(arg));
+        sum = expr_append_sum(sum, rat_is_one(&t->coeff) ? (free_expr(c), e) : create_mul(c, e));
+        rat_clear(&kg);
+    }
+    return sum ? sum : create_const(0);
+}
+
+// ln|c·u^k| = k·g·x + ln|c| for u = e^(g·x), when arg is a monomial c·u^k; false otherwise
+static bool monomial_log(const Expr* arg, long g, Expr** out) {
+    Expr* c = canonicalize((Expr*)arg);
+    bool ok = c && c->type == EXPR_POLY && c->poly->head && !c->poly->head->next;
+    if (ok) {
+        Rational kg = rat_from_int(c->poly->head->exponent * g), a;
+        rat_init(&a);
+        rat_abs(&a, &c->poly->head->coeff);
+        Polynomial* lin = create_polynomial();
+        add_term(lin, &kg, 1);
+        *out = create_poly_expr(lin);
+        if (!rat_is_one(&a)) *out = create_add(*out, create_ln(create_const_rat(&a)));
+        rat_clear(&kg); rat_clear(&a);
+    }
+    free_expr(c);
+    return ok;
+}
+
+// F(u) with u = e^(g·x); NULL for a RootSum (its terms are not substituted)
+static Expr* from_u(const Expr* F, long g) {
+    Expr *l, *r;
+    switch (F->type) {
+        case EXPR_VAR: { Polynomial* x = poly_x(); Expr* e = poly_in_exp(x, g); free_polynomial(x); return e; }
+        case EXPR_POLY: return poly_in_exp(F->poly, g);
+        case EXPR_RATIONAL_FN: return create_div(poly_in_exp(F->ratfn.num, g), poly_in_exp(F->ratfn.den, g));
+        case EXPR_NEG: return (l = from_u(F->operand, g)) ? create_neg(l) : NULL;
+        case EXPR_SQRT: return (l = from_u(F->fn_arg, g)) ? create_sqrt(l) : NULL;
+        case EXPR_LN: return monomial_log(F->ln_arg, g, &l) ? l : (l = from_u(F->ln_arg, g)) ? create_ln(l) : NULL;
+        case EXPR_ATAN: return (l = from_u(F->fn_arg, g)) ? create_atan(l) : NULL;
+        case EXPR_BINOP:
+            if (!(l = from_u(F->binop.left, g))) return NULL;
+            if (!(r = from_u(F->binop.right, g))) { free_expr(l); return NULL; }
+            return binop_of(F->binop.op, l, r);
+        case EXPR_ROOTSUM: return NULL;
+        default: return expr_copy(F);                          // constants
+    }
+}
+
+// ∫ f for f algebraic in e^(g·x): ∫ f(u)/(g·u) du over u > 0, then u = e^(g·x) (d/dx F(e^(g·x)) =
+// g·e^(g·x)·F'(e^(g·x))); elementary in u exactly when in x, so a proof carries over (its part
+// p(u) becomes p(e^(g·x))·g·e^(g·x)). Unsupported when the answer has a RootSum
+static RischResult integrate_exp_root(const Expr* f, long g) {
+    Expr* fu = to_u(f, g);
+    Polynomial* gu = create_polynomial();
+    Rational gr = rat_from_int(g);
+    add_term(gu, &gr, 1);
+    Expr* dudx = poly_in_exp(gu, g);                       // g·e^(g·x)
+    Expr* h = create_div(fu, create_poly_expr(gu));
+    RischResult r = integrate_algebraic(h, true), out = { r.status, NULL, r.reason };
+    if (r.status != RISCH_UNSUPPORTED) {
+        Expr* back = from_u(r.result, g);
+        if (back && r.status == RISCH_NONELEMENTARY) back = create_mul(back, expr_copy(dudx));
+        if (!back) out = (RischResult){ RISCH_UNSUPPORTED, NULL, "a RootSum in e^x is not substituted back yet" };
+        else if (r.status == RISCH_OK && !agrees_where_real(back, f, false)) {
+            free_expr(back);
+            out = (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the square-root integral does not differentiate back" };
+        } else out.result = back;
+    }
+    free_expr(r.result); free_expr(h); free_expr(dudx);
+    rat_clear(&gr);
+    return out;
+}
+
+RischResult integrate_sqrt(const Expr* f) {
+    long g = 0;
+    if (expr_has_exp(f) && exp_scan(f, &g) && g) return integrate_exp_root(f, g);
+    return integrate_algebraic(f, false);
 }
 
 // --- values at a point, for definite integrals ---
