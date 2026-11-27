@@ -126,6 +126,52 @@ static Expr* rootsum_term(const Expr* F, int i) {
     return create_poly_expr(p);
 }
 
+// Σ c_k·X^k
+static Expr* poly_of_expr(const Polynomial* p, const Expr* X) {
+    Expr* sum = NULL;
+    for (const Term* t = p->head; t; t = t->next) {
+        Expr* c = create_const_rat(&t->coeff);
+        if (t->exponent == 0) { sum = expr_append_sum(sum, c); continue; }
+        Expr* xk = t->exponent == 1 ? expr_copy(X) : create_pow(expr_copy(X), create_const(t->exponent));
+        sum = expr_append_sum(sum, rat_is_one(&t->coeff) ? (free_expr(c), xk) : create_mul(c, xk));
+    }
+    return sum ? sum : create_const(0);
+}
+
+// the polynomial mapper and its context, for RootSum terms
+typedef struct {
+    Expr* (*poly)(const Polynomial*, const void*);
+    const void* ctx;
+} PolyMap;
+
+static Expr* map_term(const Expr* c, const void* m) {
+    const PolyMap* pm = m;
+    return expr_map_polys(c, pm->poly, pm->ctx);
+}
+
+Expr* expr_map_polys(const Expr* e, Expr* (*poly)(const Polynomial*, const void*), const void* ctx) {
+    switch (e->type) {
+        case EXPR_VAR: { Polynomial* x = create_polynomial(); Rational one = rat_one_val(); add_term(x, &one, 1); rat_clear(&one);
+                         Expr* r = poly(x, ctx); free_polynomial(x); return r; }
+        case EXPR_POLY: return poly(e->poly, ctx);
+        case EXPR_RATIONAL_FN: return create_div(poly(e->ratfn.num, ctx), poly(e->ratfn.den, ctx));
+        case EXPR_NEG: return create_neg(expr_map_polys(e->operand, poly, ctx));
+        case EXPR_LN: return create_ln(expr_map_polys(e->ln_arg, poly, ctx));
+        case EXPR_ATAN: return create_atan(expr_map_polys(e->fn_arg, poly, ctx));
+        case EXPR_EXP: return create_exp(expr_map_polys(e->fn_arg, poly, ctx));
+        case EXPR_SIN: return create_sin(expr_map_polys(e->fn_arg, poly, ctx));
+        case EXPR_COS: return create_cos(expr_map_polys(e->fn_arg, poly, ctx));
+        case EXPR_SQRT: return create_sqrt(expr_map_polys(e->fn_arg, poly, ctx));
+        case EXPR_BINOP: return create_binop(e->binop.op, expr_map_polys(e->binop.left, poly, ctx), expr_map_polys(e->binop.right, poly, ctx));
+        case EXPR_ROOTSUM: return rootsum_map_terms(e, map_term, &(PolyMap){ poly, ctx });
+        default: return expr_copy(e);                          // constants
+    }
+}
+
+static Expr* poly_at(const Polynomial* p, const void* X) { return poly_of_expr(p, X); }
+
+Expr* expr_subst_x(const Expr* e, const Expr* X) { return expr_map_polys(e, poly_at, X); }
+
 Expr* rootsum_map_terms(const Expr* F, Expr* (*map)(const Expr*, const void*), const void* ctx) {
     int n = polynomial_degree(F->rootsum.q);
     Expr** c = calloc((size_t)n, sizeof(Expr*));

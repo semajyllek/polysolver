@@ -87,6 +87,9 @@ Expr* create_rootsum_terms(Polynomial* q, Expr** c);             // S = Σ t^i·
 // a RootSum's S = Σ t^i·c_i with each c_i(x) replaced by map(c_i, ctx) (the s form first written as terms);
 // NULL when map returns NULL for one
 Expr* rootsum_map_terms(const Expr* F, Expr* (*map)(const Expr*, const void*), const void* ctx);
+Expr* expr_subst_x(const Expr* e, const Expr* X);   // e with x replaced by X everywhere (RootSum terms too)
+// e with every polynomial p in x (x itself included) replaced by poly(p, ctx), rational functions as quotients
+Expr* expr_map_polys(const Expr* e, Expr* (*poly)(const Polynomial*, const void*), const void* ctx);
 Expr* create_trig(TrigKind kind, const Rational* angle);        // trig(angle·π)
 Expr* create_pi(void);                                          // π
 Expr* expr_copy(const Expr* e);                                 // deep copy

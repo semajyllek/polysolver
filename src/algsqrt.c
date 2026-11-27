@@ -1556,6 +1556,13 @@ static RischResult integrate_exp_root(const Expr* f, long g) {
 bool sqrt_agrees(const Expr* F, const Expr* f) { return agrees_where_real(F, f, SQF_LINE); }
 
 RischResult integrate_sqrt(const Expr* f) {
+    RischResult r = integrate_sqrt_plain(f);
+    if (r.status != RISCH_UNSUPPORTED || !r.reason || !(strstr(r.reason, "together with") || strstr(r.reason, "different or non-linear"))) return r;
+    RischResult s = integrate_sqrt_substituted(f);            // u = sqrt(a·x + b) or ln(x)
+    return s.status != RISCH_UNSUPPORTED ? s : r;
+}
+
+RischResult integrate_sqrt_plain(const Expr* f) {
     long g = 0;
     if (expr_has_exp(f) && exp_scan(f, &g) && g) return integrate_exp_root(f, g);
     if (expr_has_trig(f) && !expr_has_exp(f)) return integrate_trig_root(f);

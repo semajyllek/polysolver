@@ -95,6 +95,8 @@
 #define expr_has_sqrt psi_expr_has_sqrt
 #define expr_has_trig psi_expr_has_trig
 #define expr_lead psi_expr_lead
+#define expr_map_polys psi_expr_map_polys
+#define expr_subst_x psi_expr_subst_x
 #define expr_to_string ps_expr_to_string
 #define expsum_shape psi_expsum_shape
 #define expsum_shape_free psi_expsum_shape_free
@@ -126,6 +128,8 @@
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
+#define integrate_sqrt_plain psi_integrate_sqrt_plain
+#define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
 #define is_zero_expr psi_is_zero_expr

@@ -48,5 +48,7 @@ typedef struct {
 RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (times dt/dx with trig) in x
 bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
 RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
+RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
+RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
 
 #endif

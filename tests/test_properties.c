@@ -2568,7 +2568,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "sqrt(x)*exp(x)", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2903,6 +2903,49 @@ static void test_reg_integrate_trig_root(void) {
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
+// x outside exp, ln, sin or cos: u = sqrt(a·x + b) (x = (u² - b)/a) or u = ln(x) (f = G(ln x)/x), then Risch,
+// the algebraic or the rational integrator in u, and u put back; proofs carry over
+static void test_reg_integrate_substituted(void) {
+    const char* ok[][2] = {
+        { "exp(sqrt(x))", "(-2 + 2 * sqrt(x)) * exp(sqrt(x))" },
+        { "cos(sqrt(x))", "2 * sqrt(x) * sin(sqrt(x)) + 2 * cos(sqrt(x))" },
+        { "tan(sqrt(x))/sqrt(x)", "-2 * ln(abs(cos(sqrt(x))))" },
+        { "sin(sqrt(x + 1))/sqrt(x + 1)", "-2 * cos(sqrt(x + 1))" },
+        { "ln(x)^2/x^(5/2)", "-2/3 * ln(abs(x))^2 / (x * sqrt(x)) - 8/9 * ln(abs(x)) / (x * sqrt(x)) - 16/27 / (x * sqrt(x))" },
+        { "sqrt(x)*ln(x)", "2/3x * sqrt(x) * ln(abs(x)) - 4/9x * sqrt(x)" },
+        { "exp(sqrt(2x+1))", "(-1 + sqrt(2x + 1)) * exp(sqrt(2x + 1))" },
+        { "1/(x*sqrt(4 + ln(x)^2))", "ln(abs(ln(abs(x)) + sqrt(ln(abs(x))^2 + 4)))" },
+        { "(ln(x)^2*sqrt(1 + ln(x)^2))/x", "(1/4 * ln(abs(x))^3 + 1/8 * ln(abs(x))) * sqrt(ln(abs(x))^2 + 1) - 1/8 * ln(abs(ln(abs(x)) + sqrt(ln(abs(x))^2 + 1)))" },
+        { "ln(x)/(x*sqrt(1 + ln(x)))", "(2/3 * ln(abs(x)) - 4/3) * sqrt(ln(abs(x)) + 1)" },
+        { "sqrt(ln(x))/x", "2/3 * ln(abs(x)) * sqrt(ln(abs(x)))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "substituted: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "sqrt(x)*exp(x)", "cos(x)/sqrt(x)", "sin(x)/sqrt(1 + x)" };   // erf, Fresnel C and S
+    for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
+        Expr* f = parse_input(proved[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_NONELEMENTARY && r.result);
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "x*sqrt(exp(x))", "1/(x*sqrt(ln(2x)))", "ln(x - sqrt(-1 + x^2))" };  // ln 2 would stay
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_substituted PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+}
+
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
 // or with no rational point at all (the reduction): c - x², shifted or scaled
 static Expr* random_radicand(int kind) {
@@ -3183,6 +3226,7 @@ void run_property_tests(void) {
     RUN(test_reg_print_signs);
     RUN(test_reg_integrate_exp_root);
     RUN(test_reg_integrate_trig_root);
+    RUN(test_reg_integrate_substituted);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

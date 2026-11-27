@@ -358,7 +358,9 @@ These are reported as not supported:
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
 - roots of other roots (`sqrt(1+sqrt(x))`);
-- square roots mixed with ln, or with exp, sin or cos when x also appears outside them or an argument is not k·x;
+- square roots mixed with exp, ln, sin or cos in other ways (`ln(x - sqrt(x^2-1))`, `x*sqrt(exp(x))`);
+
+**Substitutions.** When x also appears outside exp, ln, sin or cos, two substitutions are tried: u = sqrt(a·x + b), for a root of a linear polynomial (`exp(sqrt(x))` gives `(-2 + 2 * sqrt(x)) * exp(sqrt(x))`, `ln(x)^2/x^(5/2)` and `tan(sqrt(x))/sqrt(x)` integrate, and `cos(x)/sqrt(x)` is proved non-elementary, a Fresnel integral), and u = ln(x) for G(ln x)/x (`1/(x*sqrt(4 + ln(x)^2))` gives `ln(abs(ln(abs(x)) + sqrt(ln(abs(x))^2 + 4)))`). The integral in u goes to whichever integrator fits.
 - a few roots that are |cos| or |sin| times something in every map (`sqrt(sin(x)*tan(x))`), and definite integrals where an absolute value changes sign at an irrational point (`sqrt((x^2-2)^2)` on [0, 2]).
 
 **Absolute values.** `sqrt(h^2)` is |h|: the answer keeps the root, as in `sqrt(x^2)` → `1/2x * sqrt(x^2)` and `1/sqrt(x^2)` → `sqrt(x^2) / x * ln(abs(x))`, valid on each interval where h ≠ 0 (as ln|x| is). Definite integrals split at the rational roots of h: `sqrt((x-1)^2)` on [0, 2] is 1. This also covers `sqrt(1+1/x^2)`, `sqrt(1-sin(x)^2)` (|cos x|) and 1/sqrt(cosh²x − 1) = 1/|sinh x| written with exp.

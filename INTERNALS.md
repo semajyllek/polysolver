@@ -1460,7 +1460,7 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
 - two radicands in a definite integral;
 - roots of roots, and of rational functions whose denominator has a square factor (sqrt(x²) = |x|);
-- roots together with ln, or with exp, sin or cos when x appears outside them (§11.14, §11.15);
+- roots together with exp, ln, sin or cos beyond the maps and substitutions of §11.14–11.17 (`ln(x − sqrt(x² − 1))`);
 - definite integrals with roots at multiples of π, or over a RootSum (the number only).
 
 **Tests.**
@@ -1569,6 +1569,18 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 **Definite integrals** (`definite_signed`). [a, b] is cut at the rational roots of the sign roots' p strictly inside (a linear p has its exact root; an irreducible p of degree ≥ 2 has irrational roots only, and one inside is refused: `sqrt((x² − 2)²)` on [0, 2]). On each piece |p_i| = s_i·p_i with s_i the sign of p_i inside (`sqf_fix_signs`), and the integrand without sign roots goes to the ordinary definite integral (rational or one root), the pieces summed: `∫₀³ x·|x − 1| = 29/6`, `∫₋₁² |x(x − 1)| = 11/6`.
 
 **Tests.** `test_reg_integrate_abs` pins 10 answers, 5 definite values and 2 refusals. On the Rubi benchmark, 135 problems are solved (the 53 refused as absolute values, most of the 76 |cos| or |sin|, and others), 0 wrong; 22 |cos| or |sin| cases remain (`sqrt(sin(x)·tan(x))`).
+
+### 11.17 Substitutions: u = sqrt(a·x + b) and u = ln(x) (`sqrtsubst.c`)
+
+**When.** `integrate_sqrt` first runs without substitutions (`integrate_sqrt_plain`: the exp and trig maps of §11.14–11.15, else algebraic). Only when that refuses for a transcendental function it cannot place (x outside it, or an argument that is not k·x) are these tried.
+
+**u = sqrt(L), L = a·x + b** (the first square root of a linear polynomial in f, or a power L^(n/2)). Every sqrt(q·L) becomes sqrt(q)·u and (q·L)^(n/2) becomes (sqrt(q)·u)^n, x elsewhere (u² − b)/a (`in_root`), times dx/du = 2u/a. The integrand in u has that root no more: `exp(sqrt(x))` is 2u·e^u, `ln(x)/x^(5/2)` is 2·ln(u²)/u⁴. It goes to Risch (exp, ln, sin, cos), the algebraic integrator (other roots), or the rational one. Then u = sqrt(L) is put back with polynomials split by parity, u^(2k) = L^k and u^(2k+1) = L^k·sqrt(L) (`poly_in_root` through `expr_map_polys`, so no sqrt(x)^2 is left), inside every function and RootSum term.
+
+**u = ln(x).** f must be x^(−1)·G(ln x): `log_form` tracks the power of x through the tree (x^k for x, monomials, products, quotients and integer powers; sums need equal powers; under a root, exp, sin, cos or atan only x^0), with ln|c·x^j·G| = j·u + ln|c·G| (just j·u when |c·G| = 1; another constant, such as ln 2, would stay and is refused). Then ∫ f dx = ∫ G(u) du. The answer holds for x < 0 too: G(ln|x|) has derivative G'(ln|x|)/x, and no power of x hides under a root.
+
+**Exactness.** Both are substitutions with exact inverses on their range (x = (u² − b)/a for u ≥ 0; x = ±e^u), so the answer in u gives one in x by the chain rule; it is checked once more in x. Proofs carry over: an elementary ∫ f dx gives an elementary ∫ g du (compose with the algebraic sqrt(L) or with ln), and a proof's part p(u) is reported as p(U)·U'. `cos(x)/sqrt(x)` (Fresnel C), `sqrt(x)·exp(x)` (erf) and `ln(x + sqrt(1 + x))/x` (a polylogarithm) are proved non-elementary.
+
+**Tests.** `test_reg_integrate_substituted` pins 11 answers, 3 proofs and 3 refusals. On the Rubi benchmark, 53 problems are solved and 10 proved, every proof with a special-function answer in Rubi (Fresnel, erf, polylogarithm), 0 wrong.
 
 ## 12. CLI Pipeline
 

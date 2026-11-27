@@ -49,6 +49,10 @@
   rational roots (`sqrt((x-1)^2)` on [0, 2] is 1). |cos| and |sin| integrate through the other maps
   (`sqrt(1-sin(x)^2)`), and every trig map is tried for the shortest answer. Rubi benchmark: 5,783 solved
   (was 5,648), 0 wrong.
+- **Substitutions for square roots with exp, ln, sin or cos:** u = sqrt(a·x + b) (`exp(sqrt(x))`,
+  `ln(x)^2/x^(5/2)`, `tan(sqrt(x))/sqrt(x)`) and u = ln(x) for G(ln x)/x (`1/(x*sqrt(4 + ln(x)^2))`), the
+  integral in u by Risch, the algebraic or the rational integrator; `cos(x)/sqrt(x)` and `sqrt(x)*exp(x)`
+  are proved non-elementary. Rubi benchmark: 5,836 solved (was 5,783), 314 proved (was 304), 0 wrong.
 
 ## 0.1.0
 
