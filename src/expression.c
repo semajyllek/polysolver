@@ -115,6 +115,32 @@ Expr* create_rootsum_terms(Polynomial* q, Expr** c) {
 }
 Expr* create_sqrt(Expr* arg) { return create_unary_fn(EXPR_SQRT, arg); }
 
+// the term c_i = Σ_k [t^i]s[k]·x^k of an s-form RootSum, NULL when it is 0
+static Expr* rootsum_term(const Expr* F, int i) {
+    Polynomial* p = create_polynomial();
+    Rational k;
+    rat_init(&k);
+    for (int e = 0; e <= F->rootsum.s_deg; e++) { poly_coeff(&k, F->rootsum.s[e], i); add_term(p, &k, e); }
+    rat_clear(&k);
+    if (poly_is_zero(p)) { free_polynomial(p); return NULL; }
+    return create_poly_expr(p);
+}
+
+Expr* rootsum_map_terms(const Expr* F, Expr* (*map)(const Expr*, const void*), const void* ctx) {
+    int n = polynomial_degree(F->rootsum.q);
+    Expr** c = calloc((size_t)n, sizeof(Expr*));
+    bool ok = true;
+    for (int i = 0; i < n && ok; i++) {
+        Expr* t = F->rootsum.c ? (F->rootsum.c[i] ? expr_copy(F->rootsum.c[i]) : NULL) : rootsum_term(F, i);
+        if (t) { c[i] = map(t, ctx); ok = c[i] != NULL; }
+        free_expr(t);
+    }
+    if (ok) return create_rootsum_terms(poly_copy(F->rootsum.q), c);
+    for (int i = 0; i < n; i++) free_expr(c[i]);
+    free(c);
+    return NULL;
+}
+
 Expr* create_trig(TrigKind kind, const Rational* angle) {
     Expr* e = malloc(sizeof(Expr));
     e->type = EXPR_TRIG;

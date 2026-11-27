@@ -1487,7 +1487,9 @@ static bool monomial_log(const Expr* arg, long g, Expr** out) {
     return ok;
 }
 
-// F(u) with u = e^(g·x); NULL for a RootSum (its terms are not substituted)
+static Expr* from_u_map(const Expr* c, const void* g);
+
+// F(u) with u = e^(g·x), RootSum terms too; NULL when a part cannot be
 static Expr* from_u(const Expr* F, long g) {
     Expr *l, *r;
     switch (F->type) {
@@ -1502,14 +1504,16 @@ static Expr* from_u(const Expr* F, long g) {
             if (!(l = from_u(F->binop.left, g))) return NULL;
             if (!(r = from_u(F->binop.right, g))) { free_expr(l); return NULL; }
             return binop_of(F->binop.op, l, r);
-        case EXPR_ROOTSUM: return NULL;
+        case EXPR_ROOTSUM: return rootsum_map_terms(F, from_u_map, &g);
         default: return expr_copy(F);                          // constants
     }
 }
 
+static Expr* from_u_map(const Expr* c, const void* g) { return from_u(c, *(const long*)g); }
+
 // ∫ f for f algebraic in e^(g·x): ∫ f(u)/(g·u) du over u > 0, then u = e^(g·x) (d/dx F(e^(g·x)) =
 // g·e^(g·x)·F'(e^(g·x))); elementary in u exactly when in x, so a proof carries over (its part
-// p(u) becomes p(e^(g·x))·g·e^(g·x)). Unsupported when the answer has a RootSum
+// p(u) becomes p(e^(g·x))·g·e^(g·x))
 static RischResult integrate_exp_root(const Expr* f, long g) {
     Expr* fu = to_u(f, g);
     Polynomial* gu = create_polynomial();
@@ -1521,7 +1525,7 @@ static RischResult integrate_exp_root(const Expr* f, long g) {
     if (r.status != RISCH_UNSUPPORTED) {
         Expr* back = from_u(r.result, g);
         if (back && r.status == RISCH_NONELEMENTARY) back = create_mul(back, expr_copy(dudx));
-        if (!back) out = (RischResult){ RISCH_UNSUPPORTED, NULL, "a RootSum in e^x is not substituted back yet" };
+        if (!back) out = (RischResult){ RISCH_UNSUPPORTED, NULL, "internal error: the answer in u = e^x could not be substituted back" };
         else if (r.status == RISCH_OK && !sqrt_agrees(back, f)) {
             free_expr(back);
             out = (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the square-root integral does not differentiate back" };

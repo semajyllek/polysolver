@@ -2817,6 +2817,7 @@ static void test_reg_integrate_exp_root(void) {
     const char* ok[][2] = {
         { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
         { "exp(x)*sqrt(3 - 4*exp(2*x))", "1/2 * exp(x) * sqrt(-4 * exp(2x) + 3) + 3/4 * atan(2 * exp(x) / sqrt(-4 * exp(2x) + 3))" },
+        { "((exp(x)-exp(-x))/(exp(x)+exp(-x)))/sqrt(exp(2*x) + exp(x))", "2 * sqrt(exp(2x) + exp(x)) / exp(x) + RootSum(2t^4 + 2t^2 + 1, t -> t * ln(exp(x) + 1 + sqrt(exp(2x) + exp(x)) + 2 * t + 2 * t^2 + 2 * t^3))" },   // a RootSum put back
         { "sqrt(exp(x)+1)", "2 * sqrt(exp(x) + 1) - ln(abs(1 + sqrt(exp(x) + 1))) + ln(abs(-1 + sqrt(exp(x) + 1)))" },
         { "sqrt(exp(2x)-1)", "sqrt(exp(2x) - 1) - atan(sqrt(exp(2x) - 1))" },
         { "1/(exp(x)*sqrt(1 - exp(-2*x)))", "2 * atan(exp(x) + sqrt(exp(2x) - 1))" },
@@ -2862,6 +2863,7 @@ static void test_reg_integrate_exp_root(void) {
 static void test_reg_integrate_trig_root(void) {
     const char* ok[][2] = {
         { "(1 - 3*tan(x))/sqrt(4 + 3*tan(x))", "1/2 * sqrt(2) * ln(abs((3 * tan(x) + 9 + sqrt(2) * 3 * sqrt(3 * tan(x) + 4)) / (3 * tan(x) + 9 - sqrt(2) * 3 * sqrt(3 * tan(x) + 4))))" },
+        { "sqrt(tan(x)^2 + 2*tan(x) + 2)", "ln(abs(tan(x) + 1 + sqrt(tan(x)^2 + 2 * tan(x) + 2))) + RootSum(16t^4 + 8t^2 + 5, t -> t * ln(tan(x) + 1/2 + sqrt(tan(x)^2 + 2 * tan(x) + 2) + t + 2 * t^2 + 4 * t^3))" },   // a RootSum put back
         { "sqrt(cos(2*x))*cos(x)", "1/2 * sin(x) * sqrt(-2 * sin(x)^2 + 1) - 1/2 * sqrt(2) * atan((-1 + sqrt(-2 * sin(x)^2 + 1)) / sin(x) / sqrt(2))" },
         { "(1/cos(x))*sqrt(4 + 3*(1/cos(x)))*tan(x)", "(8/9 * cos(x) + 2/3) * sqrt(4 * cos(x) + 3) * sqrt(cos(x)) / (cos(x)^2)" },
         { "sin(x)*sqrt(cos(x))", "-2/3 * cos(x) * sqrt(cos(x))" },

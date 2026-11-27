@@ -84,6 +84,9 @@ Expr* create_cos(Expr* arg);
 Expr* create_sqrt(Expr* arg);
 Expr* create_rootsum(Polynomial* q, Polynomial** s, int s_deg); // takes ownership
 Expr* create_rootsum_terms(Polynomial* q, Expr** c);             // S = Σ t^i·c[i]; takes ownership
+// a RootSum's S = Σ t^i·c_i with each c_i(x) replaced by map(c_i, ctx) (the s form first written as terms);
+// NULL when map returns NULL for one
+Expr* rootsum_map_terms(const Expr* F, Expr* (*map)(const Expr*, const void*), const void* ctx);
 Expr* create_trig(TrigKind kind, const Rational* angle);        // trig(angle·π)
 Expr* create_pi(void);                                          // π
 Expr* expr_copy(const Expr* e);                                 // deep copy

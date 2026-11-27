@@ -331,6 +331,7 @@
 #define root_log_part psi_root_log_part
 #define root_part psi_root_part
 #define root_set_free psi_root_set_free
+#define rootsum_map_terms psi_rootsum_map_terms
 #define rt_chain psi_rt_chain
 #define rt_g psi_rt_g
 #define sb_append psi_sb_append

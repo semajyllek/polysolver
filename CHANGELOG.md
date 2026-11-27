@@ -42,6 +42,8 @@
   onto Q(u)(sqrt(1 ± u²)); `(1-3*tan(x))/sqrt(4+3*tan(x))`, `sqrt(cos(2*x))*cos(x)`, `sqrt(1+sin(x))`
   integrate and `sqrt(cos(x))` is proved elliptic. Rubi benchmark: 5,635 solved (was 5,537), 304 proved
   (was 303), 0 wrong.
+- **RootSums put back** through u = e^x, tan, sin or cos (`rootsum_map_terms`): `sqrt(tan(x)^2+2*tan(x)+2)`
+  integrates. Rubi benchmark: 5,648 solved (was 5,635), 0 wrong.
 
 ## 0.1.0
 

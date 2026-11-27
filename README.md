@@ -359,7 +359,7 @@ These are reported as not supported:
 - definite integrals with two different roots;
 - roots of other roots (`sqrt(1+sqrt(x))`), and roots of rational functions with a square in the denominator (`sqrt(1+1/x^2)` is sqrt(x^2+1)/|x|);
 - square roots mixed with ln, or with exp, sin or cos when x also appears outside them or an argument is not k·x;
-- roots that are |cos| or |sin| (`sqrt(1-sin(x)^2)`), and answers with a RootSum in exp, tan, sin or cos.
+- roots that are |cos| or |sin| (`sqrt(1-sin(x)^2)`).
 
 **With exp.** An integrand built from `exp(k*x)` (k an integer, x nowhere else) and square roots, hyperbolic functions included, is integrated in u = exp(g·x): `exp(x)/sqrt(exp(2x)-3)` gives `ln(abs(exp(x) + sqrt(exp(2x) - 3)))`. Only u > 0 matters, so a square factor with no root u > 0 leaves its root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`), and proofs in u hold in x (sqrt(sinh x) is elliptic).
 

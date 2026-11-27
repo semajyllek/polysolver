@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 2,247 not answered today.
+problems in our input language each item would unblock, out of 2,234 not answered today.
 
 ## First: reach and trust
 
@@ -35,7 +35,7 @@ depend on, the languages most users work in, and integrals they can actually sta
 ## Square roots
 
 7. **Square roots with ln, or with x outside exp, sin or cos (L)** [177], and roots that are |cos| or |sin|
-   [76], handled piecewise; RootSums in tan, sin or cos substituted back (S) [12].
+   [76], handled piecewise.
 8. **Definite integrals with square roots at multiples of π, or with several square roots (S).**
 9. **Poles whose residues generate only part of the roots' field (M),** such as
    `1/((x^4+1)*sqrt(3-x^2))`.

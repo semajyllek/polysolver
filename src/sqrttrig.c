@@ -84,7 +84,9 @@ static Expr* binop_image(BinOp op, Expr* l, Expr* r) {
     }
 }
 
-// F(x, y0) with x and y0 put back; NULL for a RootSum (its terms are not substituted)
+static Expr* image_map(const Expr* c, const void* I);
+
+// F(x, y0) with x and y0 put back, RootSum terms too; NULL when a part cannot be
 static Expr* image(const Expr* F, const Image* I) {
     Expr *l, *r;
     switch (F->type) {
@@ -101,10 +103,12 @@ static Expr* image(const Expr* F, const Image* I) {
             if (!(l = image(F->binop.left, I))) return NULL;
             if (!(r = image(F->binop.right, I))) { free_expr(l); return NULL; }
             return binop_image(F->binop.op, l, r);
-        case EXPR_ROOTSUM: return NULL;
+        case EXPR_ROOTSUM: return rootsum_map_terms(F, image_map, I);
         default: return expr_copy(F);                          // constants
     }
 }
+
+static Expr* image_map(const Expr* c, const void* I) { return image(c, I); }
 
 // dx/dt in t: g/cos² for tan, g·cos for sin, -g·sin for cos (a proof's part p(x) is p(X(t))·X'(t))
 static Expr* dx_dt(const SqfTrig* t) {
@@ -120,7 +124,7 @@ static RischResult through(const Expr* f, const SqfTrig* t) {
     if (r.status != RISCH_UNSUPPORTED) {
         Expr* back = image(r.result, &(Image){ t, c0.U[0] });
         if (back && r.status == RISCH_NONELEMENTARY) out = (RischResult){ r.status, create_mul(back, dx_dt(t)), r.reason };
-        else if (!back) out.reason = "a RootSum in tan, sin or cos is not substituted back yet";
+        else if (!back) out.reason = "internal error: the answer in tan, sin or cos could not be substituted back";
         else if (!sqrt_agrees(back, f)) { free_expr(back); out.reason = "internal check failed: the square-root integral does not differentiate back"; }
         else out = (RischResult){ RISCH_OK, back, NULL };
     }
