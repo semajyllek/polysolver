@@ -37,6 +37,11 @@
   included) are integrated in u = e^(g·x), over u > 0, where squares without a positive root leave the
   root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`); proofs carry over (sqrt(sinh x)). Rubi benchmark: 5,537
   solved (was 5,465), 303 proved (was 302), 0 wrong.
+- **sin and cos under a square root:** integrands built from sin(k·x), cos(k·x) and square roots are
+  integrated through u = tan, sin or cos of g·x (`sqrttrig.c`), each an isomorphism of differential fields
+  onto Q(u)(sqrt(1 ± u²)); `(1-3*tan(x))/sqrt(4+3*tan(x))`, `sqrt(cos(2*x))*cos(x)`, `sqrt(1+sin(x))`
+  integrate and `sqrt(cos(x))` is proved elliptic. Rubi benchmark: 5,635 solved (was 5,537), 304 proved
+  (was 303), 0 wrong.
 
 ## 0.1.0
 

@@ -116,6 +116,7 @@
 #define hermite_split psi_hermite_split
 #define hermite_split_free psi_hermite_split_free
 #define integrate ps_integrate
+#define integrate_algebraic psi_integrate_algebraic
 #define integrate_definite ps_integrate_definite
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
 #define integrate_error ps_integrate_error
@@ -126,6 +127,7 @@
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
 #define integrate_tower2 psi_integrate_tower2
+#define integrate_trig_root psi_integrate_trig_root
 #define is_zero_expr psi_is_zero_expr
 #define isolate_real_roots ps_real_roots
 #define k2_accumulate psi_k2_accumulate
@@ -353,14 +355,19 @@
 #define sqf_deriv psi_sqf_deriv
 #define sqf_expr psi_sqf_expr
 #define sqf_form psi_sqf_form
+#define sqf_form_dx psi_sqf_form_dx
 #define sqf_free psi_sqf_free
+#define sqf_in_domain psi_sqf_in_domain
 #define sqf_is_square psi_sqf_is_square
+#define sqf_linear psi_sqf_linear
 #define sqf_normal_radicand psi_sqf_normal_radicand
 #define sqf_rational_square psi_sqf_rational_square
 #define sqf_root_expr psi_sqf_root_expr
 #define sqf_root_product psi_sqf_root_product
 #define sqf_same_poly psi_sqf_same_poly
 #define sqf_take psi_sqf_take
+#define sqf_trig_ctx psi_sqf_trig_ctx
+#define sqrt_agrees psi_sqrt_agrees
 #define sqrt_log_part psi_sqrt_log_part
 #define sqrt_shape psi_sqrt_shape
 #define sqrt_shape_free psi_sqrt_shape_free

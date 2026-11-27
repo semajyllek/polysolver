@@ -1288,19 +1288,21 @@ static bool real_at(const SqfCtx* m, const Sqf* g, const Rational* pt) {
 }
 
 // g real on some interval: some interval between the real roots of the U_i where every root
-// product it uses is positive (sqrt(-9 - 4x^2) and sqrt(x - 2) + sqrt(1 - x) are real on none); with
-// positive, an interval of x > 0 (x = e^(g·t) for a real t), the line also cut at 0
-static bool real_somewhere(const SqfCtx* m, const Sqf* g, bool positive) {
-    Polynomial *P = sqf_root_product(m, (1 << m->n) - 1), *x = poly_x(), *W = positive ? poly_multiply(P, x) : poly_copy(P);
+// product it uses is positive (sqrt(-9 - 4x^2) and sqrt(x - 2) + sqrt(1 - x) are real on none); off the
+// line, an interval inside the domain (x = e^(g·t) > 0, or x = sin, cos in (-1, 1)), the line also cut at its ends
+static bool real_somewhere(const SqfCtx* m, const Sqf* g) {
+    Polynomial *P = sqf_root_product(m, (1 << m->n) - 1), *x = poly_x(), *x2 = poly_multiply(x, x), *e = poly_x();
+    if (m->domain == SQF_UNIT) { Rational one = rat_one_val(); Polynomial* q = poly_constant(&one); free_polynomial(e); e = poly_subtract(x2, q); free_polynomial(q); rat_clear(&one); }
+    Polynomial* W = m->domain == SQF_LINE ? poly_copy(P) : poly_multiply(P, e);
     SqfCuts C = sqf_cuts(W);
     Rational pt;
     rat_init(&pt);
     bool found = false;
     for (int k = 0; k <= C.L.count && !found; k++) {
         sqf_cut_point(&C, k, &pt);
-        found = (!positive || mpq_sgn(pt.val) > 0) && real_at(m, g, &pt);
+        found = sqf_in_domain(m->domain, rat_to_double(&pt)) && real_at(m, g, &pt);   // pt is no domain end
     }
-    free_polynomial(P); free_polynomial(x);
+    free_polynomial(P); free_polynomial(x); free_polynomial(x2); free_polynomial(e);
     rat_clear(&pt);
     sqf_cuts_free(&C);
     free_polynomial(W);
@@ -1348,10 +1350,10 @@ static double complex eval_c(const Expr* e, double x, bool* ok) {
 // x < -1, where the merged root has the other sign); central differences with a loose tolerance
 // (terms of F can cancel far below their size): a guard against a wrong sign or factor in putting
 // the roots back, each piece having been checked on its own
-static bool agrees_where_real(const Expr* F, const Expr* f, bool positive) {
+static bool agrees_where_real(const Expr* F, const Expr* f, SqfDomain d) {
     static const double pts[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
     for (size_t i = 0; i < sizeof pts / sizeof pts[0]; i++) {
-        if (positive && pts[i] <= 0) continue;               // x > 0 only (x = e^(g·t))
+        if (!sqf_in_domain(d, pts[i])) continue;             // x > 0 for x = e^(g·t), |x| < 1 for sin, cos
         bool ok = true;
         double x0 = pts[i], s = 1e-4 * (1 + fabs(x0)), v = real_of(eval_c(f, x0, &ok), &ok);
         double complex F0 = eval_c(F, x0, &ok);
@@ -1397,16 +1399,16 @@ static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
     return F ? F : create_const(0);
 }
 
-// ∫ f for f algebraic in x, real for some x (> 0 with positive)
-static RischResult integrate_algebraic(const Expr* f, bool positive) {
-    SqfCtx m = { .n = 0, .positive = positive };
+RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s) {
+    SqfCtx m = s->trig ? sqf_trig_ctx(s->trig) : (SqfCtx){ .n = 0, .domain = s->domain };
     Sqf g;
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
-    if (!sqf_form(f, &m, &g)) { r.reason = m.why; sqf_ctx_free(&m); return r; }
+    if (!(s->trig ? sqf_form_dx(f, &m, &g) : sqf_form(f, &m, &g))) { r.reason = m.why; sqf_ctx_free(&m); return r; }
+    Expr* fu = s->trig ? sqf_expr(&m, &g) : expr_copy(f);    // the integrand in x as converted, for the check
     Failure fail = { NULL, NULL };
     Expr* F = NULL;
-    if (!real_somewhere(&m, &g, positive)) fail.why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
-    else if ((F = integrate_pieces(&m, &g, &fail)) && !agrees_where_real(F, f, positive)) {
+    if (!real_somewhere(&m, &g)) fail.why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
+    else if ((F = integrate_pieces(&m, &g, &fail)) && !agrees_where_real(F, fu, m.domain)) {
         fail.why = "internal check failed: the square-root integral does not differentiate back";
         free_expr(F);
         F = NULL;
@@ -1414,6 +1416,7 @@ static RischResult integrate_algebraic(const Expr* f, bool positive) {
     if (F) { r.status = RISCH_OK; r.result = F; }
     else if (fail.part) r = (RischResult){ RISCH_NONELEMENTARY, fail.part, fail.why };
     else r.reason = fail.why;
+    free_expr(fu);
     sqf_free(&g);
     sqf_ctx_free(&m);
     return r;
@@ -1423,23 +1426,6 @@ static RischResult integrate_algebraic(const Expr* f, bool positive) {
 
 static long gcd_long(long a, long b) { return b ? gcd_long(b, a % b) : labs(a); }
 
-// k for an exponent k·x (k a nonzero integer); false otherwise
-static bool linear_exponent(const Expr* arg, long* k) {
-    Expr* c = canonicalize((Expr*)arg);
-    bool ok = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1;
-    if (ok) {
-        Rational a, b;
-        rat_init(&a); rat_init(&b);
-        poly_coeff(&a, c->poly, 1);
-        poly_coeff(&b, c->poly, 0);
-        ok = rat_is_zero(&b) && mpz_cmp_ui(mpq_denref(a.val), 1) == 0 && mpz_fits_slong_p(mpq_numref(a.val));
-        if (ok) *k = mpz_get_si(mpq_numref(a.val));
-        rat_clear(&a); rat_clear(&b);
-    }
-    free_expr(c);
-    return ok;
-}
-
 // the gcd *g of the k in every exp(k·x) of e (k integers); false when x appears outside them, an exponent
 // is not k·x, or e has ln, sin or cos
 static bool exp_scan(const Expr* e, long* g) {
@@ -1447,7 +1433,7 @@ static bool exp_scan(const Expr* e, long* g) {
     switch (e->type) {
         case EXPR_CONST: case EXPR_TRIG: return true;
         case EXPR_POLY: return polynomial_degree(e->poly) <= 0;
-        case EXPR_EXP: if (!linear_exponent(e->fn_arg, &k)) return false; *g = gcd_long(*g, k); return true;
+        case EXPR_EXP: if (!sqf_linear(e->fn_arg, &k)) return false; *g = gcd_long(*g, k); return true;
         case EXPR_NEG: return exp_scan(e->operand, g);
         case EXPR_SQRT: return exp_scan(e->fn_arg, g);
         case EXPR_BINOP: return exp_scan(e->binop.left, g) && exp_scan(e->binop.right, g);
@@ -1459,7 +1445,7 @@ static bool exp_scan(const Expr* e, long* g) {
 static Expr* to_u(const Expr* e, long g) {
     long k;
     switch (e->type) {
-        case EXPR_EXP: linear_exponent(e->fn_arg, &k); { QFn p = x_power((int)(k / g)); Expr* r = qfn_expr(&p); qfn_free(&p); return r; }
+        case EXPR_EXP: sqf_linear(e->fn_arg, &k); { QFn p = x_power((int)(k / g)); Expr* r = qfn_expr(&p); qfn_free(&p); return r; }
         case EXPR_NEG: return create_neg(to_u(e->operand, g));
         case EXPR_SQRT: return create_sqrt(to_u(e->fn_arg, g));
         case EXPR_BINOP: return binop_of(e->binop.op, to_u(e->binop.left, g), to_u(e->binop.right, g));
@@ -1531,12 +1517,12 @@ static RischResult integrate_exp_root(const Expr* f, long g) {
     add_term(gu, &gr, 1);
     Expr* dudx = poly_in_exp(gu, g);                       // g·e^(g·x)
     Expr* h = create_div(fu, create_poly_expr(gu));
-    RischResult r = integrate_algebraic(h, true), out = { r.status, NULL, r.reason };
+    RischResult r = integrate_algebraic(h, &(SqrtSetup){ SQF_POSITIVE, NULL }), out = { r.status, NULL, r.reason };
     if (r.status != RISCH_UNSUPPORTED) {
         Expr* back = from_u(r.result, g);
         if (back && r.status == RISCH_NONELEMENTARY) back = create_mul(back, expr_copy(dudx));
         if (!back) out = (RischResult){ RISCH_UNSUPPORTED, NULL, "a RootSum in e^x is not substituted back yet" };
-        else if (r.status == RISCH_OK && !agrees_where_real(back, f, false)) {
+        else if (r.status == RISCH_OK && !sqrt_agrees(back, f)) {
             free_expr(back);
             out = (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the square-root integral does not differentiate back" };
         } else out.result = back;
@@ -1546,10 +1532,13 @@ static RischResult integrate_exp_root(const Expr* f, long g) {
     return out;
 }
 
+bool sqrt_agrees(const Expr* F, const Expr* f) { return agrees_where_real(F, f, SQF_LINE); }
+
 RischResult integrate_sqrt(const Expr* f) {
     long g = 0;
     if (expr_has_exp(f) && exp_scan(f, &g) && g) return integrate_exp_root(f, g);
-    return integrate_algebraic(f, false);
+    if (expr_has_trig(f) && !expr_has_exp(f)) return integrate_trig_root(f);
+    return integrate_algebraic(f, &(SqrtSetup){ SQF_LINE, NULL });
 }
 
 // --- values at a point, for definite integrals ---

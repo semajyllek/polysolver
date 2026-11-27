@@ -225,48 +225,81 @@ static int root_index(SqfCtx* c, const Polynomial* U) {
     if (one) return -1;                                               // sqrt(4/9) = 2/3
     if (negative) { c->why = "the square root of a negative number is not real"; return -2; }
     if (!constant && sqf_is_square(U)) { c->why = "the square root of a perfect square is an absolute value, which is not supported"; return -2; }
-    for (int i = 0; i < c->n; i++) if (sqf_same_poly(c->U[i], U)) return i;
+    for (int i = 0; i < c->n; i++) {
+        if (!sqf_same_poly(c->U[i], U)) continue;
+        if (i < c->reserved) { c->why = "a square root that is |cos| or |sin| up to a factor (such as sqrt(1-sin(x)^2)) is not supported"; return -2; }
+        return i;
+    }
     if ((c->why = dependent(c, U))) return -2;
     if (c->n == SQF_ROOTS) { c->why = "more than four different square roots in one expression are not supported"; return -2; }
     c->U[c->n] = poly_copy(U);
     return c->n++;
 }
 
-// f (square-free) has a real root x > 0: its isolating intervals refined off 0
-static bool positive_root(const Polynomial* f) {
-    RootIntervalList L = isolate_real_roots(f);
-    Rational w, half;
-    rat_init(&w); rat_init(&half);
-    mpq_set_ui(half.val, 1, 2);
-    bool pos = false;
-    for (int i = 0; i < L.count && !pos; i++) {
-        RootInterval* r = &L.items[i];
-        for (int it = 0; it < 256 && mpq_sgn(r->lo.val) < 0 && mpq_sgn(r->hi.val) > 0; it++) {
-            rat_sub(&w, &r->hi, &r->lo); rat_mul(&w, &w, &half); refine_root(r, f, &w);
-        }
-        pos = rat_eq(&r->lo, &r->hi) ? mpq_sgn(r->lo.val) > 0 : mpq_sgn(r->lo.val) >= 0;
-    }
-    rat_clear(&w); rat_clear(&half);
-    root_interval_list_free(&L);
-    return pos;
+bool sqf_in_domain(SqfDomain d, double x) { return d == SQF_LINE || (d == SQF_POSITIVE ? x > 0 : x > -1 && x < 1); }
+
+// x inside the domain (open), exactly
+static bool in_domain_exact(SqfDomain d, const Rational* x) {
+    if (d == SQF_POSITIVE) return mpq_sgn(x->val) > 0;
+    if (d == SQF_LINE) return true;
+    Rational one = rat_one_val(), m1 = rat_from_int(-1);
+    bool in = rat_cmp(x, &m1) > 0 && rat_cmp(x, &one) < 0;
+    rat_clear(&one); rat_clear(&m1);
+    return in;
 }
 
-// g = h²·w on x > 0, h the product of the square parts of g's factors with no root x > 0, made positive
-// there; h = 1 when there are none
-static Polynomial* positive_square(const Polynomial* g, Polynomial** w) {
+// r refined until no domain end e lies strictly inside it
+static void refine_off(RootInterval* r, const Polynomial* f, SqfDomain d) {
+    static const long ends[] = { -1, 0, 1 };
+    Rational w, half, e;
+    rat_init(&w); rat_init(&half); rat_init(&e);
+    mpq_set_ui(half.val, 1, 2);
+    for (int j = 0; j < 3; j++) {
+        if ((d == SQF_POSITIVE) != (ends[j] == 0)) continue;   // 0 for x > 0, ±1 for the unit interval
+        rat_set_si(&e, ends[j], 1);
+        for (int it = 0; it < 256 && rat_cmp(&r->lo, &e) < 0 && rat_cmp(&r->hi, &e) > 0; it++) {
+            rat_sub(&w, &r->hi, &r->lo); rat_mul(&w, &w, &half); refine_root(r, f, &w);
+        }
+    }
+    rat_clear(&w); rat_clear(&half); rat_clear(&e);
+}
+
+// f (square-free) has a real root inside the domain: its isolating intervals refined off the ends
+static bool domain_root(const Polynomial* f, SqfDomain d) {
+    RootIntervalList L = isolate_real_roots(f);
+    bool in = false;
+    for (int i = 0; i < L.count && !in; i++) {
+        RootInterval* r = &L.items[i];
+        refine_off(r, f, d);
+        Rational mid, half;                                    // an exact root, or any point of the open interval
+        rat_init(&mid); rat_init(&half);
+        mpq_set_ui(half.val, 1, 2);
+        rat_add(&mid, &r->lo, &r->hi); rat_mul(&mid, &mid, &half);
+        in = in_domain_exact(d, &mid);
+        rat_clear(&mid); rat_clear(&half);
+    }
+    root_interval_list_free(&L);
+    return in;
+}
+
+// g = h²·w on the domain, h the product of the square parts of g's factors with no root inside, made
+// positive there; h = 1 when there are none
+static Polynomial* domain_square(const Polynomial* g, SqfDomain d, Polynomial** w) {
     Factorization* F = factorize(g);
     Rational one = rat_one_val(), at1;
     rat_init(&at1);
     Polynomial *h = poly_constant(&one), *rest = poly_constant(&F->content);
     for (int i = 0; i < F->count; i++) {
-        bool out = !positive_root(F->factors[i]);
+        bool out = !domain_root(F->factors[i], d);
         Polynomial *ph = poly_pow(F->factors[i], out ? (unsigned)F->multiplicities[i] / 2 : 0),
                    *pr = poly_pow(F->factors[i], out ? (unsigned)F->multiplicities[i] % 2 : (unsigned)F->multiplicities[i]);
         Polynomial *nh = poly_multiply(h, ph), *nr = poly_multiply(rest, pr);
         free_polynomial(h); free_polynomial(rest); free_polynomial(ph); free_polynomial(pr);
         h = nh; rest = nr;
     }
-    poly_eval_rat(&at1, h, &one);                            // h ≠ 0 on x > 0, so its sign at 1 is its sign there
+    Rational inside = rat_from_int(d == SQF_POSITIVE ? 1 : 0);   // h ≠ 0 inside, so its sign there is its sign
+    poly_eval_rat(&at1, h, &inside);
+    rat_clear(&inside);
     if (rat_is_negative(&at1)) { Rational m1 = rat_from_int(-1); Polynomial* n = poly_scale(h, &m1); free_polynomial(h); h = n; rat_clear(&m1); }
     rat_clear(&one); rat_clear(&at1);
     free_factorization(F);
@@ -284,10 +317,10 @@ static bool has_square(const Polynomial* g) {
 
 static bool radical_poly(SqfCtx* c, const Polynomial* g, Sqf* out);
 
-// sqrt(g) = h·sqrt(w) on x > 0 (positive_square); false when no h comes out
-static bool positive_radical(SqfCtx* c, const Polynomial* g, Sqf* out, bool* ok) {
+// sqrt(g) = h·sqrt(w) on the domain (domain_square); false when no h comes out
+static bool domain_radical(SqfCtx* c, const Polynomial* g, Sqf* out, bool* ok) {
     Polynomial* w;
-    Polynomial* h = positive_square(g, &w);
+    Polynomial* h = domain_square(g, c->domain, &w);
     bool taken = polynomial_degree(h) > 0;
     if (taken) {
         Sqf sw;
@@ -301,11 +334,11 @@ static bool positive_radical(SqfCtx* c, const Polynomial* g, Sqf* out, bool* ok)
     return taken;
 }
 
-// sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r² (on x > 0, squares without a root there out)
+// sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r² (off the line, squares without a root inside out)
 static bool radical_poly(SqfCtx* c, const Polynomial* g, Sqf* out) {
     if (poly_is_zero(g)) { *out = sqf_rat(qfn_zero()); return true; }
     bool ok = true;
-    if (c->positive && polynomial_degree(g) > 1 && has_square(g) && positive_radical(c, g, out, &ok)) return ok;
+    if (c->domain != SQF_LINE && polynomial_degree(g) > 1 && has_square(g) && domain_radical(c, g, out, &ok)) return ok;
     Rational r;
     rat_init(&r);
     Polynomial* U = sqf_normal_radicand(g, &r);
@@ -472,6 +505,73 @@ static bool conv_binop(const Expr* e, SqfCtx* c, Sqf* out) {
     return ok;
 }
 
+bool sqf_linear(const Expr* arg, long* k) {
+    Expr* c = canonicalize((Expr*)arg);
+    bool ok = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1;
+    if (ok) {
+        Rational a, b;
+        rat_init(&a); rat_init(&b);
+        poly_coeff(&a, c->poly, 1);
+        poly_coeff(&b, c->poly, 0);
+        ok = rat_is_zero(&b) && mpz_cmp_ui(mpq_denref(a.val), 1) == 0 && mpz_fits_slong_p(mpq_numref(a.val));
+        if (ok) *k = mpz_get_si(mpq_numref(a.val));
+        rat_clear(&a); rat_clear(&b);
+    }
+    free_expr(c);
+    return ok;
+}
+
+// y0·k for k ∈ Q(x)
+static Sqf y0_times(QFn k) {
+    Sqf f = sqf_zero(2);
+    qfn_free(&f.c[1]);
+    f.c[1] = k;
+    return f;
+}
+
+// cos and sin of g·t: (y0/(1 + x²), x·y0/(1 + x²)) for tan, (y0, x) for sin, (x, y0) for cos
+static void trig_base(const SqfTrig* t, Sqf* C, Sqf* S) {
+    Polynomial* x = create_polynomial();
+    Rational one = rat_one_val();
+    add_term(x, &one, 1);
+    if (t->kind == SQF_TAN) {
+        Polynomial* q = create_polynomial();
+        add_term(q, &one, 2); add_term(q, &one, 0);
+        *C = y0_times(qfn_from(poly_constant(&one), poly_copy(q)));
+        *S = y0_times(qfn_from(poly_copy(x), q));
+    } else {
+        Sqf u = sqf_rat(qfn_poly(x)), y = y0_times(qfn_const(1, 1));
+        *C = t->kind == SQF_SIN ? y : u;
+        *S = t->kind == SQF_SIN ? u : y;
+    }
+    free_polynomial(x);
+    rat_clear(&one);
+}
+
+// sin or cos of k·x (written in t) as cos/sin(m·g·t), m = k/g, by m rotations of (cos, sin)
+static bool trig_value(const Expr* e, SqfCtx* c, Sqf* out) {
+    long k;
+    if (!sqf_linear(e->fn_arg, &k) || k % c->trig->g || labs(k / c->trig->g) > 64) {
+        c->why = "sin and cos of different or non-linear arguments together with a square root are not supported";
+        return false;
+    }
+    long m = k / c->trig->g;
+    Sqf C1, S1, Cm = sqf_rat(qfn_const(1, 1)), Sm = sqf_rat(qfn_zero());
+    trig_base(c->trig, &C1, &S1);
+    for (long i = 0; i < labs(m); i++) {                       // (C, S)·(C1, S1): the angle grows by g·t
+        Sqf a = sqf_mul(c, &Cm, &C1), b = sqf_mul(c, &Sm, &S1), d = sqf_mul(c, &Sm, &C1), f = sqf_mul(c, &Cm, &S1);
+        sqf_free(&Cm); sqf_free(&Sm);
+        Cm = sqf_add(&a, &b, -1);
+        Sm = sqf_add(&d, &f, 1);
+        sqf_free(&a); sqf_free(&b); sqf_free(&d); sqf_free(&f);
+    }
+    bool is_sin = e->type == EXPR_SIN;
+    Sqf z = sqf_rat(qfn_zero());
+    *out = is_sin ? sqf_add(&z, &Sm, m < 0 ? -1 : 1) : sqf_add(&z, &Cm, 1);   // sin(-a) = -sin(a)
+    sqf_free(&z); sqf_free(&C1); sqf_free(&S1); sqf_free(&Cm); sqf_free(&Sm);
+    return true;
+}
+
 static bool conv(const Expr* e, SqfCtx* c, Sqf* out) {
     switch (e->type) {
         case EXPR_CONST: *out = sqf_rat(qfn_rat(&e->constant)); return true;
@@ -495,6 +595,7 @@ static bool conv(const Expr* e, SqfCtx* c, Sqf* out) {
         }
         case EXPR_BINOP: return conv_binop(e, c, out);
         case EXPR_SQRT: return conv_radical(e->fn_arg, c, out);
+        case EXPR_SIN: case EXPR_COS: if (c->trig) return trig_value(e, c, out);   // fall through
         default:
             c->why = "a square root together with exp, ln, sin or cos is not supported yet";
             return false;
@@ -506,8 +607,43 @@ bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f) {
     return conv(e, c, f);
 }
 
+SqfCtx sqf_trig_ctx(const SqfTrig* t) {
+    Polynomial* p = create_polynomial();
+    Rational one = rat_one_val(), s = rat_from_int(t->kind == SQF_TAN ? 1 : -1), r;
+    rat_init(&r);
+    add_term(p, &s, 2); add_term(p, &one, 0);                  // 1 + x² or 1 - x²
+    SqfCtx c = { .n = 1, .U = { sqf_normal_radicand(p, &r) }, .domain = t->kind == SQF_TAN ? SQF_LINE : SQF_UNIT,
+                 .trig = t, .reserved = 1 };
+    free_polynomial(p);
+    rat_clear(&one); rat_clear(&s); rat_clear(&r);
+    return c;
+}
+
+// dt/dx: 1/(g·(1 + x²)) for x = tan(g·t), 1/(g·y0) for sin, -1/(g·y0) for cos (1/y0 = y0/(1 - x²))
+static Sqf trig_dt(const SqfCtx* c) {
+    const SqfTrig* t = c->trig;
+    Polynomial* q = create_polynomial();
+    Rational one = rat_one_val(), s = rat_from_int(t->kind == SQF_TAN ? 1 : -1), g = rat_from_int(t->kind == SQF_COS ? -t->g : t->g);
+    add_term(q, &s, 2); add_term(q, &one, 0);
+    Polynomial* gq = poly_scale(q, &g);
+    QFn k = qfn_from(poly_constant(&one), gq);
+    Sqf d = t->kind == SQF_TAN ? sqf_rat(k) : y0_times(k);
+    free_polynomial(q);
+    rat_clear(&one); rat_clear(&s); rat_clear(&g);
+    return d;
+}
+
+bool sqf_form_dx(const Expr* e, SqfCtx* c, Sqf* f) {
+    Sqf g;
+    if (!sqf_form(e, c, &g)) return false;
+    Sqf d = trig_dt(c);
+    *f = sqf_mul(c, &g, &d);
+    sqf_free(&g); sqf_free(&d);
+    return true;
+}
+
 SqfCtx sqf_ctx_copy(const SqfCtx* c) {
-    SqfCtx d = { .n = c->n, .positive = c->positive };
+    SqfCtx d = { .n = c->n, .domain = c->domain, .trig = c->trig, .reserved = c->reserved };
     for (int i = 0; i < c->n; i++) d.U[i] = poly_copy(c->U[i]);
     return d;
 }

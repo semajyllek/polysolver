@@ -358,9 +358,12 @@ These are reported as not supported:
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
 - roots of other roots (`sqrt(1+sqrt(x))`), and roots of rational functions with a square in the denominator (`sqrt(1+1/x^2)` is sqrt(x^2+1)/|x|);
-- square roots mixed with ln, sin or cos, or with exp when x also appears outside it or an exponent is not k·x.
+- square roots mixed with ln, or with exp, sin or cos when x also appears outside them or an argument is not k·x;
+- roots that are |cos| or |sin| (`sqrt(1-sin(x)^2)`), and answers with a RootSum in exp, tan, sin or cos.
 
 **With exp.** An integrand built from `exp(k*x)` (k an integer, x nowhere else) and square roots, hyperbolic functions included, is integrated in u = exp(g·x): `exp(x)/sqrt(exp(2x)-3)` gives `ln(abs(exp(x) + sqrt(exp(2x) - 3)))`. Only u > 0 matters, so a square factor with no root u > 0 leaves its root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`), and proofs in u hold in x (sqrt(sinh x) is elliptic).
+
+**With sin and cos.** An integrand built from `sin(k*x)` and `cos(k*x)` (k integers, x nowhere else) and square roots is integrated through u = tan(g·x), sin(g·x) or cos(g·x), tried in turn: `(1 - 3*tan(x))/sqrt(4 + 3*tan(x))`, `sqrt(cos(2*x))*cos(x)` and `sqrt(1+sin(x))` (which is `-2 * cos(x) * sqrt(sin(x) + 1) / (sin(x) + 1)`) integrate, and `sqrt(cos(x))` is proved elliptic. A root that is |cos| or |sin| (`sqrt(1-sin(x)^2)`) is refused.
 
 **Several roots.** Up to four different radicands can appear together. The integrand is a sum of terms c·sqrt(U1)·sqrt(U2)·..., each integrated as one root of the product U1·U2·..., so it integrates when every product that occurs has degree 2 or less or is a binomial (`sqrt(x)*sqrt(x+1)` yes, `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))` no: its product is a cubic that is not a binomial). The answer keeps the roots apart, because `sqrt(x)*sqrt(x+1)` is `-sqrt(x^2+x)` for x < -1. A root that is a product of the others up to a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused.
 
@@ -1205,7 +1208,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 - Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
   - `1/((x+2)*sqrt(x^3+1))` (elliptic, not a binomial);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
-  - square roots with ln/sin/cos (or exp with x outside it), of other roots, or of rational functions with a square in the denominator;
+  - square roots with ln (or exp, sin, cos with x outside them), of other roots, or of rational functions with a square in the denominator;
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
@@ -1275,7 +1278,7 @@ The cross-check confirms each factorization multiplies back, each root and root 
 6. **Factoring** (`factor.c`, `zx_factor.c`, `modgcd.c`): Yun square-free decomposition (modular gcds, exactly checked) + Berlekamp–Zassenhaus
 7. **Roots and solver** (`roots.c`, `solver.c`): Descartes/VCA isolation, exact refinement, radicals
 8. **Integration** (`integrate.c`, `logpart.c`, `subres.c`, `rootform.c`, `surd.c`, `partial_frac.c`): Hermite reduction, log/atan terms, Lazard–Rioboo–Trager, radical forms, partial fractions
-9. **Square roots** (`algsqrt.c`, `sqrtfield.c`, `sqrtlog.c`, `sqrtdef.c`): Q(x)(sqrt(U)) arithmetic and several independent roots, Euler and rational-point parametrizations, the reduction for conics without a rational point, back-substitution, and definite integrals with limits at the ends and tanh-sinh quadrature
+9. **Square roots** (`algsqrt.c`, `sqrtfield.c`, `sqrtlog.c`, `sqrtdef.c`, `sqrttrig.c`): Q(x)(sqrt(U)) arithmetic and several independent roots, exp, sin and cos under roots by substitution, Euler and rational-point parametrizations, the reduction for conics without a rational point, back-substitution, and definite integrals with limits at the ends and tanh-sinh quadrature
 10. **Risch** (`expfield.c`, `risch.c`, `kpoly.c`, `residue.c`, `logpair_tmpl.h`, `rootsum_tmpl.h`, `cfield.c`, `expsum.c`, `tanfield.c`, `risch2.c`, `k2poly.c`): exp/ln towers, residues, exponential sums, tan(x) and tan(x/2), two levels
 11. **Definite integrals** (`definite.c`, `deftower.c`, `constfold.c`): pole detection, exact evaluation with atan jump corrections, constant folding with Q(√m) arithmetic (`qsurd.c`), quadrature check
 12. **Linear algebra** (`matrix.c`): Gaussian elimination over exact rationals

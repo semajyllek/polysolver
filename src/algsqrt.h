@@ -14,6 +14,7 @@
 #include "expression.h"
 #include "risch.h"
 #include "definite.h"
+#include "sqrtfield.h"
 
 bool expr_has_sqrt(const Expr* e);                          // sqrt(...) or a half-integer power
 RischResult integrate_sqrt(const Expr* f);                  // RISCH_OK, a proof only by Chebyshev (binomials), or UNSUPPORTED
@@ -36,5 +37,16 @@ void sqrt_shape_free(SqrtShape* s);
 // through the conjugate where a denominator vanishes (((y - 1)/x at 0); NULL when g is infinite
 // there or not of that form
 Expr* sqrt_value_at(const Expr* g, const Polynomial* U, const Rational* x0);
+
+// --- internal, shared with sqrttrig.c ---
+
+// where the variable ranges, and trig: the integrand is in t, converted with sin/cos through the reserved root
+typedef struct {
+    SqfDomain domain;
+    const SqfTrig* trig;
+} SqrtSetup;
+RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (times dt/dx with trig) in x
+bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
+RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
 
 #endif

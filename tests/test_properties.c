@@ -2857,6 +2857,52 @@ static void test_reg_integrate_exp_root(void) {
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
+// sin and cos of k·x under a root: x = tan, sin or cos of g·t maps Q(sin, cos) onto Q(x)(y0), y0 reserved
+// (sqrt(1 - sin²) = |cos| is refused, not taken for y0); proofs carry over
+static void test_reg_integrate_trig_root(void) {
+    const char* ok[][2] = {
+        { "(1 - 3*tan(x))/sqrt(4 + 3*tan(x))", "1/2 * sqrt(2) * ln(abs((3 * tan(x) + 9 + sqrt(2) * 3 * sqrt(3 * tan(x) + 4)) / (3 * tan(x) + 9 - sqrt(2) * 3 * sqrt(3 * tan(x) + 4))))" },
+        { "sqrt(cos(2*x))*cos(x)", "1/2 * sin(x) * sqrt(-2 * sin(x)^2 + 1) - 1/2 * sqrt(2) * atan((-1 + sqrt(-2 * sin(x)^2 + 1)) / sin(x) / sqrt(2))" },
+        { "(1/cos(x))*sqrt(4 + 3*(1/cos(x)))*tan(x)", "(8/9 * cos(x) + 2/3) * sqrt(4 * cos(x) + 3) * sqrt(cos(x)) / (cos(x)^2)" },
+        { "sin(x)*sqrt(cos(x))", "-2/3 * cos(x) * sqrt(cos(x))" },
+        { "cos(x)/sqrt(1+sin(x))", "2 * sqrt(sin(x) + 1)" },
+        { "sqrt(1+sin(x))", "-2 * cos(x) * sqrt(sin(x) + 1) / (sin(x) + 1)" },
+        { "sqrt(tan(x))", "1/4 * sqrt(2) * ln(abs(tan(x) - sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) - 1) - 1/4 * sqrt(2) * ln(abs(tan(x) + sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) + 1)" },
+        { "sqrt(sin(x)^2+1)*cos(x)", "1/2 * sin(x) * sqrt(sin(x)^2 + 1) + 1/2 * ln(abs(sin(x) + sqrt(sin(x)^2 + 1)))" },
+        { "sin(2x)/sqrt(1+cos(x)^2)", "-2 * sqrt(-sin(x)^2 + 2)" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "trig root: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "sqrt(cos(x))", "1/sqrt(sin(2x))" };
+    for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
+        Expr* f = parse_input(proved[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_NONELEMENTARY && r.result && strstr(r.reason, "Chebyshev"));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[][2] = {
+        { "sqrt(1-sin(x)^2)", "|cos|" },                           // |cos(x)|, not y0
+        { "1/sqrt(2+cos(x))", "degree 3" },                        // elliptic in every map
+        { "x*sqrt(sin(x))", "together with" },                     // x outside sin
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (!(r.status == RISCH_UNSUPPORTED && r.reason && strstr(r.reason, refused[i][1]))) fprintf(stderr, "trig refused: %s: %s\n", refused[i][0], r.reason);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason && strstr(r.reason, refused[i][1]));
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_trig_root PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+}
+
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
 // or with no rational point at all (the reduction): c - x², shifted or scaled
 static Expr* random_radicand(int kind) {
@@ -3088,6 +3134,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_power);
     RUN(test_reg_print_signs);
     RUN(test_reg_integrate_exp_root);
+    RUN(test_reg_integrate_trig_root);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");

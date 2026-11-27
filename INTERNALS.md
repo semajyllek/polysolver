@@ -1460,7 +1460,7 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
 - two radicands in a definite integral;
 - roots of roots, and of rational functions whose denominator has a square factor (sqrt(x²) = |x|);
-- roots together with ln, sin or cos, or with exp when x appears outside it (§11.14);
+- roots together with ln, or with exp, sin or cos when x appears outside them (§11.14, §11.15);
 - definite integrals with roots at multiples of π, or over a RootSum (the number only).
 
 **Tests.**
@@ -1529,7 +1529,7 @@ A one-root piece b·sqrt(U) with deg U ≥ 3 first tries u = x^n, for the larges
 
 **The substitution.** f becomes f(u)/(g·u) with exp(k·x) → u^(k/g) (`to_u`), an algebraic integrand in u, integrated as in §11.10–11.13. Then u = e^(g·x) is put back (`from_u`): polynomials and rational functions as sums Σ c·exp(k·g·x), ln|c·u^k| as k·g·x + ln|c|. This is exact, because d/dx F(e^(g·x)) = g·e^(g·x)·F'(e^(g·x)), and the answer is checked once more in x. An answer with a RootSum is not substituted back yet (unsupported).
 
-**Only u > 0.** Real x gives u > 0 only, so the integral runs with `SqfCtx.positive`:
+**Only u > 0.** Real x gives u > 0 only, so the integral runs with `SqfCtx.domain = SQF_POSITIVE`:
 - **real somewhere** cuts the line also at 0 and samples only u > 0 (`sqrt(-exp(x))` is refused);
 - the u-level check samples only u > 0;
 - **squares come out.** A square factor h² of a radicand (or of its denominator) whose h has no root u > 0 (isolating intervals refined off 0) leaves the root as ±h, the sign of h on u > 0. `sqrt(1 + sinh²x)` is sqrt((u² + 1)²/(4u²)) = (u² + 1)/(2u) = cosh x. A factor with a root u > 0 stays and is refused as an absolute value: `1/sqrt(cosh²x − 1)` is 1/|sinh x|, (u − 1)² under the root.
@@ -1537,6 +1537,24 @@ A one-root piece b·sqrt(U) with deg U ≥ 3 first tries u = x^n, for the larges
 **Proofs.** Elementarity is the same in u and in x (G(ln(u)/g) is elementary when G is), so a proof in u is one in x, its part p(u) reported as p(e^(g·x))·g·e^(g·x): `exp(x)/sqrt(exp(3x) + 1)` is 1/sqrt(u³ + 1), and `sqrt(sinh x)` is elliptic.
 
 **Tests.** `test_reg_integrate_exp_root` pins 9 answers, 2 proofs and 4 refusals. On the Rubi benchmark, 72 of the 156 exp-only problems with linear exponents are solved and 1 proved, 0 wrong; of the rest, 25 need an absolute value, 21 are elliptic and 19 are imaginary for every real x (`(-1 - sinh²x)^(3/2)`).
+
+### 11.15 sin and cos under a root: u = tan, sin or cos (`sqrttrig.c`, `sqrtfield.c`)
+
+**When.** f has sin(k·x) and cos(k·x) nodes only (k nonzero integers, x nowhere else, no exp or ln); g is the gcd of the k and θ = g·x.
+
+**The maps.** Each of three maps is an isomorphism of differential fields from Q(sin θ, cos θ) onto Q(u)(y0), y0 a reserved root:
+- u = tan θ: cos = 1/y0, sin = u/y0, y0² = 1 + u², and D_x = g·(1 + u²)·D_u;
+- u = sin θ: cos = y0, y0² = 1 − u², D_x = g·y0·D_u;
+- u = cos θ: sin = y0, D_x = −g·y0·D_u.
+sin and cos of m·θ come from m rotations of (cos θ, sin θ) in the field (`trig_value`). Then `∫ f dx = ∫ f·dx/du du` (`sqf_form_dx`) is an algebraic integral in u (§11.10–11.14), exact because the identities are formal, and the answer gets u and y0 back: tan θ, sin θ or cos θ, and 1/cos θ, cos θ or sin θ. The answer is checked again in x. The maps are tried in the order tan, sin, cos; the first answer or proof is taken. Elementarity is the same on both sides of an isomorphism, so a proof in u is one in x, its part p(u) given as p(X)·dX/dx.
+
+**The reserved root.** y0 stands for cos θ (or sin θ), with its sign, which is not what a written square root means: sqrt(1 − sin²θ) is |cos θ|. A written root whose radicand is y0's (up to a constant square) is therefore refused, and a written root dependent on it with others (sqrt(1 + sin)·sqrt(1 − sin)) is refused as a product of the others. Other roots are principal roots of real values of tan, sin or cos, so they mean the same in u.
+
+**The domain.** u = sin θ and cos θ lie in (−1, 1): real somewhere samples there only (the line also cut at ±1), squares h² with no root in (−1, 1) leave roots as ±h, and the u-level check samples |u| < 1. For tan the domain is the line.
+
+**Examples.** `∫ (1 − 3·tan x)/sqrt(4 + 3·tan x)` (tan; Rubi gives √2·artanh(...)), `∫ sqrt(cos 2x)·cos x` (sin: sqrt(1 − 2u²)), `∫ sec x·sqrt(4 + 3·sec x)·tan x` (cos: sqrt((4u + 3)/u)·(−1/u²)), `∫ sqrt(1 + sin x) = −2·cos x·sqrt(1 + sin x)/(1 + sin x)`. `sqrt(cos x)` and `1/sqrt(sin 2x)` are proved elliptic: for sqrt(cos x), u = cos gives −sqrt(u)/y0, whose root product u − u³ is a binomial that Chebyshev's test rejects.
+
+**Tests.** `test_reg_integrate_trig_root` pins 9 answers, 2 proofs and 3 refusals. On the Rubi benchmark, 98 problems are solved and 1 proved, 0 wrong; of the rest, 76 need |cos| or |sin| and 12 have a RootSum in the answer.
 
 ## 12. CLI Pipeline
 

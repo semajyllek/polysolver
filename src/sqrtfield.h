@@ -12,13 +12,27 @@
 #define SQF_ROOTS 4
 #define SQF_SLOTS (1 << SQF_ROOTS)
 
+// where x ranges: the line, x > 0 (x = e^(g·t)), or -1 < x < 1 (x = sin or cos of g·t)
+typedef enum { SQF_LINE, SQF_POSITIVE, SQF_UNIT } SqfDomain;
+
+// sin(k·g·t) and cos(k·g·t) in x and the reserved root y0 = U[0]: x = tan(g·t) (cos = 1/y0, sin = x/y0,
+// y0² = 1 + x²), x = sin(g·t) (cos = y0, y0² = 1 - x²), or x = cos(g·t) (sin = y0)
+typedef enum { SQF_TAN, SQF_SIN, SQF_COS } SqfTrigKind;
+typedef struct {
+    SqfTrigKind kind;
+    long g;
+} SqfTrig;
+
 // the radicands, each ±m·w (w primitive, lc(w) > 0, m a square-free integer), and why a conversion failed;
-// positive: x > 0 only (x = e^(g·t)), where a square h² with no root x > 0 comes out of a root as ±h
+// on a domain other than the line, a square h² with no root inside comes out of a root as ±h; with trig,
+// sin/cos convert through U[0], which no written root may reuse (the first `reserved` roots)
 typedef struct {
     int n;
     Polynomial* U[SQF_ROOTS];
     const char* why;
-    bool positive;
+    SqfDomain domain;
+    const SqfTrig* trig;
+    int reserved;
 } SqfCtx;
 
 // Σ c[S]·y_S for S < size (a power of 2, at most 2^n); the coefficients beyond are 0
@@ -28,6 +42,10 @@ typedef struct {
 } Sqf;
 
 bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f);   // e's roots join c's (it may hold some); false with c->why
+SqfCtx sqf_trig_ctx(const SqfTrig* t);             // the context with y0 reserved
+bool sqf_form_dx(const Expr* e, SqfCtx* c, Sqf* f); // e·dt/dx for e in t (c->trig), as an integrand in x
+bool sqf_linear(const Expr* arg, long* k);         // arg = k·x, k a nonzero integer
+bool sqf_in_domain(SqfDomain d, double x);
 void sqf_ctx_free(SqfCtx* c);
 SqfCtx sqf_ctx_copy(const SqfCtx* c);
 void sqf_free(Sqf* f);
