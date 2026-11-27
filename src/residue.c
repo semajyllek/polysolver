@@ -197,6 +197,7 @@ typedef struct {
 
 // c·ln(G_c) for G_c a primitive multiple of gcd(d, h - c·D(d))
 static void rational_term(Acc* A, const Rational* c, const Ctx* X) {
+    if (rat_is_zero(c)) return;                           // a zero residue contributes nothing
     QFn cq = qfn_rat(c);
     LPoly Dd = lpoly_derivative(&X->hd->d, X->t), cDd = kp_scale(&Dd, &cq), w = lpoly_add(&X->hd->n, &cDd, -1);
     LPoly g = kp_gcd(&X->hd->d, &w), G = kp_primitive(&g);

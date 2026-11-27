@@ -285,6 +285,8 @@ static bool evidently_positive(const Expr* e) {
 }
 
 static void expr_to_string_impl(const Expr* expr, StrBuf* sb);
+static void emit_factor(const Expr* e, StrBuf* sb);
+static bool is_sum(const Expr* e);
 
 // emit a term with its sign flipped: -1/2 * ln(abs(x)) → 1/2 * ln(abs(x))
 static void emit_negated_term(const Expr* expr, StrBuf* sb) {
@@ -298,7 +300,7 @@ static void emit_negated_term(const Expr* expr, StrBuf* sb) {
         return;
     }
     if (expr->type == EXPR_NEG) {
-        expr_to_string_impl(expr->operand, sb);
+        emit_factor(expr->operand, sb);                   // -(x + 1) flipped: (x + 1), kept in parentheses
         return;
     }
     if (expr->type == EXPR_BINOP && expr->binop.op == OP_MUL
@@ -306,13 +308,13 @@ static void emit_negated_term(const Expr* expr, StrBuf* sb) {
         Rational pos; rat_init(&pos);
         rat_neg(&pos, &expr->binop.left->constant);
         if (rat_is_one(&pos)) {
-            expr_to_string_impl(expr->binop.right, sb);
+            emit_factor(expr->binop.right, sb);
         } else {
             char* s = rat_to_string(&pos);
             sb_append(sb, s);
             free(s);
             sb_append(sb, " * ");
-            expr_to_string_impl(expr->binop.right, sb);
+            emit_factor(expr->binop.right, sb);
         }
         rat_clear(&pos);
         return;
@@ -331,23 +333,33 @@ static bool negative_monomial_product(const Expr* e) {
         && leading_minus_poly(e->binop.left) && !e->binop.left->poly->head->next;
 }
 
+// " op e" after a left operand, or " flipped e" without e's leading '-': in a sum, a + -t... reads as
+// a - t... (the '-' binds to t's first term alone, whatever follows), and a - -t as a + t when t is no sum
+static void emit_signed(const Expr* e, const char* op, const char* flipped, StrBuf* sb) {
+    StrBuf rs = sb_new();
+    expr_to_string_impl(e, &rs);
+    char* str = sb_finish(&rs);
+    bool minus = str[0] == '-';
+    sb_append(sb, minus ? flipped : op);
+    sb_append(sb, str + minus);
+    free(str);
+}
+
 // emit a + b, absorbing negative right-hand sides as subtraction
 static void emit_add(const Expr* left, const Expr* right, StrBuf* sb) {
     expr_to_string_impl(left, sb);
-    if (leading_minus_poly(right) || negative_monomial_product(right)) {   // a + -x^2 + 3 -> a - x^2 + 3
-        StrBuf rs = sb_new();
-        expr_to_string_impl(right, &rs);
-        char* str = sb_finish(&rs);
-        sb_append(sb, " - ");
-        sb_append(sb, str + 1);                           // drop the leading '-'
-        free(str);
-    } else if (is_negative_term(right)) {
+    if (is_negative_term(right) && !leading_minus_poly(right) && !negative_monomial_product(right)) {
         sb_append(sb, " - ");
         emit_negated_term(right, sb);
-    } else {
-        sb_append(sb, " + ");
-        expr_to_string_impl(right, sb);
-    }
+    } else emit_signed(right, " + ", " - ", sb);         // a + -x^2 + 3 -> a - x^2 + 3
+}
+
+// emit a - b: a sum on the right in parentheses, a negative term as addition
+static void emit_sub(const Expr* left, const Expr* right, StrBuf* sb) {
+    expr_to_string_impl(left, sb);
+    if (is_sum(right)) { sb_append(sb, " - "); emit_factor(right, sb); }
+    else if (is_negative_term(right)) { sb_append(sb, " + "); emit_negated_term(right, sb); }
+    else emit_signed(right, " - ", " + ", sb);
 }
 
 // true for a sum that needs parentheses as a factor: a+b, a-b, or a multi-term polynomial
@@ -519,11 +531,7 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
         case EXPR_BINOP:
             switch (expr->binop.op) {
                 case OP_ADD: emit_add(expr->binop.left, expr->binop.right, sb); break;
-                case OP_SUB:
-                    expr_to_string_impl(expr->binop.left, sb);
-                    sb_append(sb, " - ");
-                    expr_to_string_impl(expr->binop.right, sb);
-                    break;
+                case OP_SUB: emit_sub(expr->binop.left, expr->binop.right, sb); break;
                 case OP_MUL: emit_mul(expr->binop.left, expr->binop.right, sb); break;
                 case OP_DIV:
                     if (is_tan(expr)) {

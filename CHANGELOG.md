@@ -29,6 +29,10 @@
 - **u = x^n:** a square root of a polynomial in x^n, times x^(n-1) and a function of x^n, is integrated
   in u = x^n at a lower degree (`x/sqrt(x^4+x^2+1)`, `x*sqrt((1-x^2)/(1+x^2))`); proofs in u hold in x
   (`x/sqrt(x^6+1)`). Rubi benchmark: 5,465 solved (was 5,380), 0 wrong.
+- **Printing:** a sum on the right of a minus or under a negation keeps its parentheses: `ln(x) - (x + 1)`
+  used to print as `ln(abs(x)) - x + 1`, which reads back differently (no golden or benchmark output
+  had that shape). A leading minus on the right folds into the operator (`a - 2 * ln(...)`, not
+  `a + -2 * ln(...)`), and a zero residue no longer leaves a `0 * ln(...)` term (90 golden outputs).
 
 ## 0.1.0
 

@@ -2788,6 +2788,29 @@ static void test_reg_integrate_power(void) {
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
+// sums print with the signs they mean: a sum on the right of "-" or under a negation keeps its parentheses,
+// and a leading '-' on the right folds into the operator (a + -2·t -> a - 2·t, a - -2·t -> a + 2·t)
+static void test_reg_print_signs(void) {
+    Expr* a = create_ln(parse_input("x"));
+    struct { Expr* e; const char* want; } cases[] = {
+        { create_add(expr_copy(a), create_neg(parse_input("x+1"))), "ln(abs(x)) - (x + 1)" },
+        { create_sub(expr_copy(a), parse_input("x+1")), "ln(abs(x)) - (x + 1)" },
+        { create_sub(expr_copy(a), create_add(create_ln(parse_input("x+2")), create_const(1))), "ln(abs(x)) - (ln(abs(x + 2)) + 1)" },
+        { create_add(expr_copy(a), create_mul(create_neg(create_sqrt(parse_input("x"))), create_sqrt(parse_input("x+1")))),
+          "ln(abs(x)) - sqrt(x) * sqrt(x + 1)" },
+        { create_add(expr_copy(a), create_div(create_mul(create_const(-2), create_ln(parse_input("x"))), parse_input("x+1"))),
+          "ln(abs(x)) - 2 * ln(abs(x)) / (x + 1)" },
+        { create_sub(expr_copy(a), create_mul(create_const(-2), create_ln(parse_input("x")))), "ln(abs(x)) + 2 * ln(abs(x))" },
+        { create_add(expr_copy(a), create_mul(create_const(-3), parse_input("x+1"))), "ln(abs(x)) - 3 * (x + 1)" },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        expect_str(expr_to_string(cases[i].e), cases[i].want);
+        free_expr(cases[i].e);
+    }
+    free_expr(a);
+    printf("  test_reg_print_signs PASSED (%zu forms)\n", sizeof cases / sizeof cases[0]);
+}
+
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
 // or with no rational point at all (the reduction): c - x², shifted or scaled
 static Expr* random_radicand(int kind) {
@@ -3017,6 +3040,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_chebyshev);
     RUN(test_reg_integrate_rational_radicand);
     RUN(test_reg_integrate_power);
+    RUN(test_reg_print_signs);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");
