@@ -328,6 +328,7 @@
 #define rc_scale psi_rc_scale
 #define rc_x_pow psi_rc_x_pow
 #define rc_zero psi_rc_zero
+#define real_rootsums psi_real_rootsums
 #define reduced_free psi_reduced_free
 #define refine_root ps_root_refine
 #define residue_log_part psi_residue_log_part
@@ -336,6 +337,7 @@
 #define root_part psi_root_part
 #define root_set_free psi_root_set_free
 #define rootsum_map_terms psi_rootsum_map_terms
+#define rootsum_real_form psi_rootsum_real_form
 #define rt_chain psi_rt_chain
 #define rt_g psi_rt_g
 #define sb_append psi_sb_append

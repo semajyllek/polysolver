@@ -1208,7 +1208,7 @@ det      = 9999999999999999997900000000000000000021/99999999999999999999
 
 What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
-- When a logarithm's coefficient is an algebraic number of degree 3 or more, the answer is an exact `RootSum(q(t), t -> t * ln(S(t, x)))`: the sum of `t·ln(S(t, x))` over the roots of `q`. For rational functions this happens only when the roots aren't known in closed form. Over exp, ln or tan (and an outer ln) the RootSum is always kept, with S a polynomial in the tower written as `Σ t^i·(…)`; definite integrals over it give the numeric value.
+- When a logarithm's coefficient is an algebraic number of degree 3 or more, the answer is an exact `RootSum(q(t), t -> t * ln(S(t, x)))`: the sum of `t·ln(S(t, x))` over the roots of `q`. For rational functions and square roots this happens only when the roots aren't known in closed form: a RootSum over an even quartic c4·t⁴ + c2·t² + c0 is written with ln and atan and nested radicals instead (`1/(x^4+3x^2+1)` gives `(-1/2 + 1/10 * sqrt(5)) * atan((-1/2 - 1/2 * sqrt(5)) / x) + (-1/2 - 1/10 * sqrt(5)) * atan((-1/2 + 1/2 * sqrt(5)) / x)`), so its definite integrals are exact (`1/(x^4+x^2+2)` on the whole line is `1/14 * sqrt(-14 + 28 * sqrt(2)) * pi`). Over exp, ln or tan (and an outer ln) the RootSum is always kept, with S a polynomial in the tower written as `Σ t^i·(…)`; definite integrals over it give the numeric value.
 - Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
   - `1/((x+2)*sqrt(x^3+1))` (elliptic, not a binomial);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
@@ -1281,7 +1281,7 @@ The cross-check confirms each factorization multiplies back, each root and root 
 5. **Parser** (`token.c`, `parser.c`): shunting-yard with implicit multiplication and unary minus
 6. **Factoring** (`factor.c`, `zx_factor.c`, `modgcd.c`): Yun square-free decomposition (modular gcds, exactly checked) + Berlekamp–Zassenhaus
 7. **Roots and solver** (`roots.c`, `solver.c`): Descartes/VCA isolation, exact refinement, radicals
-8. **Integration** (`integrate.c`, `logpart.c`, `subres.c`, `rootform.c`, `surd.c`, `partial_frac.c`): Hermite reduction, log/atan terms, Lazard–Rioboo–Trager, radical forms, partial fractions
+8. **Integration** (`integrate.c`, `logpart.c`, `subres.c`, `rootform.c`, `rootreal.c`, `surd.c`, `partial_frac.c`): Hermite reduction, log/atan terms, Lazard–Rioboo–Trager, radical forms (and real forms of even-quartic RootSums), partial fractions
 9. **Square roots** (`algsqrt.c`, `sqrtfield.c`, `sqrtlog.c`, `sqrtdef.c`, `sqrttrig.c`): Q(x)(sqrt(U)) arithmetic and several independent roots, exp, sin and cos under roots by substitution, Euler and rational-point parametrizations, the reduction for conics without a rational point, back-substitution, and definite integrals with limits at the ends and tanh-sinh quadrature
 10. **Risch** (`expfield.c`, `risch.c`, `kpoly.c`, `residue.c`, `logpair_tmpl.h`, `rootsum_tmpl.h`, `cfield.c`, `expsum.c`, `tanfield.c`, `risch2.c`, `k2poly.c`): exp/ln towers, residues, exponential sums, tan(x) and tan(x/2), two levels
 11. **Definite integrals** (`definite.c`, `deftower.c`, `constfold.c`): pole detection, exact evaluation with atan jump corrections, constant folding with Q(√m) arithmetic (`qsurd.c`), quadrature check

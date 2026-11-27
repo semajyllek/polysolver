@@ -1582,6 +1582,23 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 
 **Tests.** `test_reg_integrate_substituted` pins 11 answers, 3 proofs and 3 refusals. On the Rubi benchmark, 53 problems are solved and 10 proved, every proof with a special-function answer in Rubi (Fresnel, erf, polylogarithm), 0 wrong.
 
+### 11.18 Real forms of RootSums over an even quartic (`rootreal.c`)
+
+**When.** A RootSum(q(t), t -> t·ln(S(t, x))) with q = c4·t⁴ + c2·t² + c0 (no odd powers), from the rational integrator (when `rootform.c` finds no closed roots) or from the algebraic one (at the end of `integrate_algebraic`, in u before an exp or trig map puts u back). Risch's RootSums over exp, ln or tan towers are kept.
+
+**The pairs.** The roots are ±τ with z = τ² a root of c4·z² + c2·z + c0, so z ∈ Q(√D), D = c2² − 4·c4·c0 (not a square: q is irreducible). With S = Σ t^i·s_i, S(±τ) = E ± τ·O, E = s0 + z·s2, O = s1 + z·s3, and a pair contributes τ·ln(S(τ)/S(−τ)).
+- **D > 0, z > 0** (τ real): √z·ln|(E + √z·O)/(E − √z·O)|.
+- **D > 0, z = −w < 0** (τ = i√w): S(−τ) is the conjugate of S(τ), so the pair is −2√w·atan(√w·O/E).
+- **D < 0** (z = zr + i·h, h > 0, τ = a + ib with a = sqrt((|z| + zr)/2), b = sqrt((|z| − zr)/2), |z| = sqrt(c0/c4)): the four roots give 2·Re[τ·ln(S(τ)/S(−τ))]. With E = Er + i·h·s2, O = Or + i·h·s3 and W = Ē·O = Wr + i·h·V, |S(±τ)|² = P ± 2(a·Wr − b·h·V), P = |E|² + |z|·|O|², and arg S(τ) − arg S(−τ) = arg(|E|² − |z|·|O|² + 2i(a·h·V + b·Wr)), so the sum is a·ln((P + 2(a·Wr − b·h·V))/(P − 2(a·Wr − b·h·V))) − 2b·atan(2(a·h·V + b·Wr)/(|E|² − |z|·|O|²)).
+
+**Constants.** Er, Or, |E|², |O|², Wr and V have rational coefficients and are folded (`canonicalize`, or `simplify_sqrt` over Q(x)(y) for square-root terms). The other constants are sums Σ r_i·sqrt(m_i) or one term times a nested sqrt(P + Q·√n) (integers P, Q, a square factor of gcd(P, Q) taken out); sqrt(p + q√m) is denested to sqrt((p + n)/2) ± sqrt((p − n)/2) when p² − q²·m = n². A one-term constant scales a polynomial; a constant of several terms stays one factor. An atan whose denominator is A + c·B (c irrational) is written atan(num·(A − c·B)/(A² − c²·B²)), the same value with a rational denominator, so that definite integrals find its poles and correct the jumps.
+
+**The check.** Each conversion is compared with the RootSum (which `expr_eval` evaluates) by central differences at fixed points; on a mismatch the RootSum stays. Constant folding writes an atan's sum factors with a positive leading term, so that equal values print alike.
+
+**Results.** `∫ 1/(x⁴ + 3x² + 1) = (−1/2 + √5/10)·atan((−1/2 − √5/2)/x) + (−1/2 − √5/10)·atan((−1/2 + √5/2)/x)`; `∫_{−∞}^{∞} 1/(x⁴ + x² + 2) = π·sqrt(−14 + 28√2)/14`; `∫₀¹ 1/((x² + x + 1)·sqrt(3 − x²))` is exact. On the Rubi benchmark, 137 of the 254 answers with a RootSum are now written this way, every one still checked at 30 digits.
+
+**Tests.** `test_reg_rootsum_real` pins 4 forms (each checked by its derivative), 3 definite values and 1 RootSum kept (`1/(x^4+x+1)`); three definite tests that expected only a number now expect an exact value.
+
 ## 12. CLI Pipeline
 
 The `cli/main.c` entry point ties everything together:

@@ -14,6 +14,7 @@
 #include "factor.h"
 #include "logpart.h"
 #include "integrate.h"
+#include "rootreal.h"
 #include "rootform.h"
 #include <stdlib.h>
 #include <string.h>
@@ -287,7 +288,7 @@ static Expr* integrate_simple(const Polynomial* num, const Polynomial* P) {
     Expr* e = lrt_log_part(num, P);                      // Lazard–Rioboo–Trager
     if (!expand_roots || !e || !expr_has_rootsum(e)) return e;
     Expr* r = root_log_part(num, P);                     // RootSum -> radicals when P's roots are known
-    if (!r) return e;
+    if (!r) r = real_rootsums(e);                        // or ln/atan with radicals over an even quartic in t
     free_expr(e);
     return r;
 }

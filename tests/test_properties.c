@@ -311,8 +311,8 @@ static void test_reg_integrate_definite(void) {
     assert(d.error && strstr(d.error, "pole"));
     d = definite_str("x^2", "inf", "inf");                           // still diverges, not 0
     assert(d.error);
-    d = definite_str("x^2/(x^4+x^2+3)", "-inf", "inf");              // RootSum: number only
-    assert(!d.error && !d.exact && fabs(d.approx - 1.486903682) < 1e-8);
+    d = definite_str("x^2/(x^4+x^2+3)", "-inf", "inf");              // an even quartic: real form, exact
+    assert(!d.error && d.exact && fabs(d.approx - 1.486903682) < 1e-8);
     definite_free(&d);
     d = definite_str("x^2", "0", "1e200");                            // 10^600/3: exact, beyond doubles
     assert(!d.error && d.exact && d.note && strstr(d.note, "double"));
@@ -1323,6 +1323,7 @@ static void test_prop_integrate_infinite(void) {
     }
     printf("  test_prop_integrate_infinite PASSED (%d trials: %d exact, %d RootSum numeric)\n", TRIALS, exact, numeric);
 }
+
 
 // canonical definite values: an even integrand p(x²)/q(x²) prints the same on [a, b] and
 // [-b, -a] (the antiderivative's terms arrive in another order with other arguments)
@@ -2555,7 +2556,7 @@ static void test_reg_integrate_sqrt(void) {
         { "x/((x+3)^2*sqrt(3-x^2))", "-1/2 * sqrt(-x^2 + 3) / (x + 3) + 1/12 * sqrt(6) * atan(-1/2 * sqrt(6) * (x + 1) / sqrt(-x^2 + 3))" },
         { "1/((x+1)*sqrt(3x^2+2))", "-1/5 * sqrt(5) * ln(abs(3x - 2 - sqrt(5) * sqrt(3x^2 + 2))) + 1/5 * sqrt(5) * ln(abs(x + 1))" },
         { "1/((x^2+x+1)*sqrt(3-x^2))",                                                          // s generates Q(ρ): a RootSum
-          "RootSum(t^4 + 7/156t^2 + 1/1872, t -> t * ln(-6x + 6 + (-92 * sqrt(-x^2 + 3)) * t - 312x * t^2 + (-4368 * sqrt(-x^2 + 3)) * t^3))" },
+          "1/156 * sqrt(-273 + 78 * sqrt(13)) * ln(abs((4x^2 + 12x + 36 + sqrt(13) * (-4x^2 + 12) + 1/78 * sqrt(-273 + 78 * sqrt(13)) * (48x + 36) * sqrt(-x^2 + 3) - 1/24336 * sqrt(3) * sqrt(273 + 78 * sqrt(13)) * (-2496x - 26208) * sqrt(-x^2 + 3)) / (4x^2 + 12x + 36 + sqrt(13) * (-4x^2 + 12) - (1/78 * sqrt(-273 + 78 * sqrt(13)) * (48x + 36) * sqrt(-x^2 + 3) - 1/24336 * sqrt(3) * sqrt(273 + 78 * sqrt(13)) * (-2496x - 26208) * sqrt(-x^2 + 3))))) - 1/78 * sqrt(273 + 78 * sqrt(13)) * atan((1/24336 * sqrt(3) * sqrt(-273 + 78 * sqrt(13)) * (-2496x - 26208) * sqrt(-x^2 + 3) + 1/78 * sqrt(273 + 78 * sqrt(13)) * (48x + 36) * sqrt(-x^2 + 3)) * (4x^2 + 12x + 36 - sqrt(13) * (4x^2 - 12)) / (-192x^4 + 96x^3 + 1680x^2 + 864x - 576))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
@@ -2816,7 +2817,7 @@ static void test_reg_integrate_exp_root(void) {
     const char* ok[][2] = {
         { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
         { "exp(x)*sqrt(3 - 4*exp(2*x))", "1/2 * exp(x) * sqrt(-4 * exp(2x) + 3) + 3/4 * atan(2 * exp(x) / sqrt(-4 * exp(2x) + 3))" },
-        { "((exp(x)-exp(-x))/(exp(x)+exp(-x)))/sqrt(exp(2*x) + exp(x))", "2 * sqrt(exp(2x) + exp(x)) / exp(x) + RootSum(2t^4 + 2t^2 + 1, t -> t * ln(exp(x) + 1 + sqrt(exp(2x) + exp(x)) + 2 * t + 2 * t^2 + 2 * t^3))" },   // a RootSum put back
+        { "((exp(x)-exp(-x))/(exp(x)+exp(-x)))/sqrt(exp(2*x) + exp(x))", "2 * sqrt(exp(2x) + exp(x)) / exp(x) + 1/2 * sqrt(-1 + sqrt(2)) * ln(abs((2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) + sqrt(-1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x))) - sqrt(1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x)))) / (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) - (sqrt(-1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x))) - sqrt(1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x))))))) - sqrt(1 + sqrt(2)) * atan((sqrt(-1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x))) + sqrt(1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x)))) * (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2)) / (8 * exp(4x) + 8 * exp(3x) + 5 * exp(2x) + 2 * exp(x) - 1 + (8 * exp(3x) + 4 * exp(2x) + 4 * exp(x)) * sqrt(exp(2x) + exp(x))))" },   // a RootSum put back
         { "sqrt(exp(x)+1)", "2 * sqrt(exp(x) + 1) - ln(abs(1 + sqrt(exp(x) + 1))) + ln(abs(-1 + sqrt(exp(x) + 1)))" },
         { "sqrt(exp(2x)-1)", "sqrt(exp(2x) - 1) - atan(sqrt(exp(2x) - 1))" },
         { "1/(exp(x)*sqrt(1 - exp(-2*x)))", "2 * atan(exp(x) + sqrt(exp(2x) - 1))" },
@@ -2861,7 +2862,7 @@ static void test_reg_integrate_exp_root(void) {
 static void test_reg_integrate_trig_root(void) {
     const char* ok[][2] = {
         { "(1 - 3*tan(x))/sqrt(4 + 3*tan(x))", "1/2 * sqrt(2) * ln(abs((3 * tan(x) + 9 + sqrt(2) * 3 * sqrt(3 * tan(x) + 4)) / (3 * tan(x) + 9 - sqrt(2) * 3 * sqrt(3 * tan(x) + 4))))" },
-        { "sqrt(tan(x)^2 + 2*tan(x) + 2)", "ln(abs(tan(x) + 1 + sqrt(tan(x)^2 + 2 * tan(x) + 2))) + RootSum(16t^4 + 8t^2 + 5, t -> t * ln(tan(x) + 1/2 + sqrt(tan(x)^2 + 2 * tan(x) + 2) + t + 2 * t^2 + 4 * t^3))" },   // a RootSum put back
+        { "sqrt(tan(x)^2 + 2*tan(x) + 2)", "ln(abs(tan(x) + 1 + sqrt(tan(x)^2 + 2 * tan(x) + 2))) + 1/4 * sqrt(-2 + 2 * sqrt(5)) * ln(abs((2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) + sqrt(-2 + 2 * sqrt(5)) - sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2))) / (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) - (sqrt(-2 + 2 * sqrt(5)) - sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)))))) - 1/2 * sqrt(2 + 2 * sqrt(5)) * atan((sqrt(-2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)) + sqrt(2 + 2 * sqrt(5))) * (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5)) / (8 * tan(x)^4 + 16 * tan(x)^3 + 24 * tan(x)^2 + 12 * tan(x) + 4 + (8 * tan(x)^3 + 8 * tan(x)^2 + 12 * tan(x)) * sqrt(tan(x)^2 + 2 * tan(x) + 2)))" },   // a RootSum put back
         { "sqrt(cos(2*x))*cos(x)", "1/2 * sin(x) * sqrt(-2 * sin(x)^2 + 1) - 1/2 * sqrt(2) * atan((-1 + sqrt(-2 * sin(x)^2 + 1)) / sin(x) / sqrt(2))" },
         { "(1/cos(x))*sqrt(4 + 3*(1/cos(x)))*tan(x)", "(8/9 * cos(x) + 2/3) * sqrt(4 * cos(x) + 3) * sqrt(cos(x)) / (cos(x)^2)" },
         { "sin(x)*sqrt(cos(x))", "-2/3 * cos(x) * sqrt(cos(x))" },
@@ -2944,6 +2945,41 @@ static void test_reg_integrate_substituted(void) {
     }
     printf("  test_reg_integrate_substituted PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+}
+
+// RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
+// ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
+static void test_reg_rootsum_real(void) {
+    const char* ok[][2] = {
+        { "1/(x^4+x^2+2)", "1/56 * sqrt(14 + 28 * sqrt(2)) * ln(abs((x^2 + sqrt(2) + sqrt(14 + 28 * sqrt(2)) * 1/4x - sqrt(7) * sqrt(-14 + 28 * sqrt(2)) * 1/28x) / (x^2 + sqrt(2) - (sqrt(14 + 28 * sqrt(2)) * 1/4x - sqrt(7) * sqrt(-14 + 28 * sqrt(2)) * 1/28x)))) - 1/28 * sqrt(-14 + 28 * sqrt(2)) * atan((sqrt(7) * sqrt(14 + 28 * sqrt(2)) * 1/28x + sqrt(-14 + 28 * sqrt(2)) * 1/4x) * (x^2 + sqrt(2)) / (x^4 - 2))" },
+        { "1/(x^4+3x^2+1)", "(-1/2 + 1/10 * sqrt(5)) * atan((-1/2 - 1/2 * sqrt(5)) / x) + (-1/2 - 1/10 * sqrt(5)) * atan((-1/2 + 1/2 * sqrt(5)) / x)" },
+        { "1/(x^4+3*x^2-1)", "1/52 * sqrt(78 + 26 * sqrt(13)) * ln(abs((x + (-1/4 + 3/52 * sqrt(13)) * sqrt(78 + 26 * sqrt(13))) / (x - (-1/4 + 3/52 * sqrt(13)) * sqrt(78 + 26 * sqrt(13))))) - 1/26 * sqrt(-78 + 26 * sqrt(13)) * atan((-1/4 - 3/52 * sqrt(13)) * sqrt(-78 + 26 * sqrt(13)) / x)" },
+        { "x^2/(x^4+x^2+2)", "1/28 * sqrt(7 + 14 * sqrt(2)) * ln(abs((x^2 + sqrt(2) - sqrt(7) * sqrt(-7 + 14 * sqrt(2)) * 1/7x) / (x^2 + sqrt(2) + sqrt(7) * sqrt(-7 + 14 * sqrt(2)) * 1/7x))) - 1/14 * sqrt(-7 + 14 * sqrt(2)) * atan(sqrt(7) * sqrt(7 + 14 * sqrt(2)) * 1/7x * (x^2 + sqrt(2)) / (x^4 - 2))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        Expr* F = integrate(f, "x");
+        assert(F && !expr_has_rootsum(F));
+        expect_str(expr_to_string(F), ok[i][1]);
+        assert(derivative_matches(F, f));
+        free_expr(F); free_expr(f);
+    }
+    const char* exact[][4] = {                                     // f, a, b, the value
+        { "1/(x^4+x^2+2)", "-inf", "inf", "1/14 * sqrt(-14 + 28 * sqrt(2)) * pi" },
+        { "1/(x^4+3x^2+1)", "0", "1", "1/2 * atan(1/2) + 1/20 * sqrt(5) * pi" },
+        { "x^2/(x^4+x^2+2)", "0", "inf", "1/14 * sqrt(-7 + 14 * sqrt(2)) * pi" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) {
+        DefiniteResult d = definite_str(exact[i][0], exact[i][1], exact[i][2]);
+        assert(d.exact && !d.error);
+        expect_str(expr_to_string(d.exact), exact[i][3]);
+        definite_free(&d);
+    }
+    Expr* f = parse_input("1/(x^4+x+1)");                            // not even: the RootSum stays
+    Expr* F = integrate(f, "x");
+    assert(F && expr_has_rootsum(F));
+    free_expr(F); free_expr(f);
+    printf("  test_reg_rootsum_real PASSED (%zu forms, %zu definite values, 1 kept)\n", sizeof ok / sizeof ok[0], sizeof exact / sizeof exact[0]);
 }
 
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
@@ -3065,8 +3101,8 @@ static void test_reg_definite_sqrt(void) {
     }
     DefiniteResult d = definite_sqrt_str("1/sqrt(x^3+1)", "0", "1");     // elliptic: the number only
     assert(!d.error && !d.exact && d.note && fabs(d.approx - 0.9096042426) < 1e-9);
-    DefiniteResult e = definite_sqrt_str("1/((x^2+x+1)*sqrt(3-x^2))", "0", "1");   // a RootSum: the number only
-    assert(!e.error && !e.exact && e.note);
+    DefiniteResult e = definite_sqrt_str("1/((x^2+x+1)*sqrt(3-x^2))", "0", "1");   // a RootSum over an even quartic: exact
+    assert(!e.error && e.exact && fabs(e.approx - 0.3657491027) < 1e-9);
     definite_free(&e);
     DefiniteResult g = definite_sqrt_str("1/sqrt(x^4+1)", "0", "inf");             // elliptic on [0, ∞): Γ(1/4)²/(4√π)
     assert(!g.error && !g.exact && g.note && fabs(g.approx - 1.8540746773013719) < 1e-9);
@@ -3242,6 +3278,7 @@ void run_property_tests(void) {
     RUN(test_prop_integrate_definite);
     RUN(test_prop_integrate_infinite);
     RUN(test_prop_definite_symmetric);
+    RUN(test_reg_rootsum_real);
     RUN(test_prop_modular_gcd);
     RUN(test_prop_integrate_exp);
     RUN(test_prop_integrate_log);

@@ -53,6 +53,11 @@
   `ln(x)^2/x^(5/2)`, `tan(sqrt(x))/sqrt(x)`) and u = ln(x) for G(ln x)/x (`1/(x*sqrt(4 + ln(x)^2))`), the
   integral in u by Risch, the algebraic or the rational integrator; `cos(x)/sqrt(x)` and `sqrt(x)*exp(x)`
   are proved non-elementary. Rubi benchmark: 5,836 solved (was 5,783), 314 proved (was 304), 0 wrong.
+- **Real forms of even-quartic RootSums:** RootSum(c4·t⁴ + c2·t² + c0, ...) from rational and square-root
+  integrals becomes ln and atan with nested radicals (`rootreal.c`), so `1/(x^4+3x^2+1)` and
+  `1/(x^4+x^2+2)` have real antiderivatives and exact definite values (`1/(x^4+x^2+2)` on the whole line
+  is `1/14 * sqrt(-14 + 28 * sqrt(2)) * pi`). 137 of Rubi's 254 RootSum answers are now written this way.
+  An atan's sum factor is printed with a positive leading term (7 golden outputs, equal values).
 
 ## 0.1.0
 

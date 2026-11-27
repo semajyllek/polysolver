@@ -812,6 +812,8 @@ static Expr* fold_atan(Expr* a) {
     Factors F = { NULL, 0 };
     gather(a, &c, &F);
     pair_sqrts(&c, &F);
+    for (int i = 0; i < F.n; i++)                         // a factor that is a sum: a positive leading term
+        if (is_sum(F.f[i]) && leading_negative(F.f[i])) { F.f[i] = fold_sum2(create_const(0), F.f[i], -1); rat_neg(&c, &c); }
     Expr* e;
     if (atan_value(&c, &F, &turns)) {
         free_factors(&F);

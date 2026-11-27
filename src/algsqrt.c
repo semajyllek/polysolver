@@ -3,6 +3,7 @@
 // in sqrtfield.c), the integral piece by piece over their products.
 #include "algsqrt.h"
 #include "sqrtfield.h"
+#include "rootreal.h"
 #include "expfield.h"
 #include "kpoly.h"
 #include "factor.h"
@@ -1430,7 +1431,7 @@ RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s) {
         free_expr(F);
         F = NULL;
     }
-    if (F) { r.status = RISCH_OK; r.result = F; }
+    if (F) { r.status = RISCH_OK; r.result = real_rootsums(F); free_expr(F); }   // RootSums over t⁴ + p·t² + q as ln/atan
     else if (fail.part) r = (RischResult){ RISCH_NONELEMENTARY, fail.part, fail.why };
     else r.reason = fail.why;
     free_expr(fu);
