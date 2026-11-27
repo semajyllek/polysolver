@@ -32,7 +32,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
 - **Equation solving**: exact rational roots and radicals for quadratics, including complex roots. Binomial and cyclotomic-type factors (`x^6 + 2`, `x^5 - 1`) get every root exactly. Other factors get certified real-root intervals (Descartes/VCA) and a count of their non-real roots.
 - **Rational integration**: Hermite reduction plus Lazard–Rioboo–Trager. The logs and arctangents come out real. Radicals are used when the roots are known, and an exact `RootSum` otherwise.
 - **Risch integration** with exp, ln, sin, cos and tan. It covers one exponential or logarithmic tower, sums of exponentials, sin/cos in a denominator (through `tan(x)` or `tan(x/2)`), and ln over an exp or ln tower. Every answer is checked exactly, and "no elementary antiderivative" is always a proof.
-- **Square roots**: expressions with one square root `sqrt(U)` (or half-integer powers) simplify and differentiate for any polynomial U, and integrate when deg U <= 2.
+- **Square roots**: expressions with square roots `sqrt(U)` of polynomials (or half-integer powers, up to four different U) simplify and differentiate for any U, and integrate when deg U <= 2 (with several roots: when each product of them that occurs has degree <= 2).
   - The conic y² = U is parametrized rationally (Euler's substitutions, or a line through a rational point), the integral is done exactly as a rational one, and the substitution is undone.
   - A conic without a rational point (`3 - x^2`) uses the classical reduction to `∫ 1/sqrt(U)`.
   - That is how `sqrt(x^2+1)`, `1/sqrt(1-x^2)`, `x/sqrt(x+1)` and `1/sqrt(3-x^2)` come out in closed form.
@@ -347,16 +347,18 @@ no elementary antiderivative: the part -1 / ln(abs(x)) (Risch: its residues are 
 
 ### Square roots
 
-Here the input has one square root `sqrt(U)` of a polynomial U, or powers like `x^(3/2)`. Every root must be of the same U up to a constant square: `sqrt(4x+4)` is `2*sqrt(x+1)`. `simplify` and `differentiate` work for any U, and `integrate` for deg U <= 2.
+Here the input has square roots `sqrt(U)` of polynomials, or powers like `x^(3/2)`. Roots of the same U up to a constant square are one root: `sqrt(4x+4)` is `2*sqrt(x+1)`. `simplify` and `differentiate` work for any U, and `integrate` for deg U <= 2 once square factors are taken out (`sqrt((x-3)^2*(x+1))` integrates like `sqrt(x+1)`).
 - **With a rational parametrization.** The conic y² = U is parametrized rationally: `t = y` for linear U, Euler's `t = y + s·x` when the leading coefficient is `s²`, otherwise a line through a rational point. The rational function of t is integrated exactly and substituted back, after checking that the parametrization inverts exactly.
 - **Without one.** A conic with no rational point (`3 - x^2`: x² + y² = 3 has none) is reduced directly. Partial fractions and Hermite steps leave `λ·∫ 1/sqrt(U)` and simple poles `r/(d·sqrt(U))`. Those give real ln/atan terms with square-root coefficients when the roots of d combine through a norm (every linear d, and `x^2+1`), otherwise a RootSum.
 
 These are reported as not supported:
 - degree 3 or more (elliptic integrals and beyond);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
-- two different roots;
+- definite integrals with two different roots;
 - roots of rational functions;
 - square roots mixed with exp, ln, sin or cos.
+
+**Several roots.** Up to four different radicands can appear together. The integrand is a sum of terms c·sqrt(U1)·sqrt(U2)·..., each integrated as one root of the product U1·U2·..., so it integrates when every product that occurs has degree 2 or less (`sqrt(x)*sqrt(x+1)` yes, `1/(sqrt(x)*sqrt(2+3x)*sqrt(2-3x))` no: its product is cubic). The answer keeps the roots apart, because `sqrt(x)*sqrt(x+1)` is `-sqrt(x^2+x)` for x < -1. A root that is a product of the others up to a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused.
 
 ```console
 $ ./polysolver integrate "sqrt(x+1)"
@@ -388,6 +390,12 @@ $ ./polysolver integrate "sqrt(x)/(1+x)"
 
 $ ./polysolver integrate "x^(3/2)+x^(-1/2)"
 (2/5x^2 + 2) * sqrt(x)
+
+$ ./polysolver integrate "sqrt(x)*sqrt(x+1)"
+(1/2x + 1/4) * sqrt(x) * sqrt(x + 1) - 1/8 * ln(abs(2x + 1 + 2 * sqrt(x) * sqrt(x + 1)))
+
+$ ./polysolver integrate "1/(sqrt(1+x)+sqrt(1-x))^2"
+-1/2 / x + 1/2 * sqrt(x + 1) * sqrt(-x + 1) / x - atan((-1 + sqrt(x + 1) * sqrt(-x + 1)) / x)
 
 $ ./polysolver integrate "1/sqrt(3-x^2)"
 atan(x / sqrt(-x^2 + 3))
@@ -897,7 +905,7 @@ simplify_exp:  1 + exp(x)
   - `PS_RISCH_NONELEMENTARY` with the part that has no elementary integral (a proof);
   - `PS_RISCH_UNSUPPORTED` with a reason.
 - **`ps_integrate_rootsum`** works like `ps_integrate` but always keeps a `RootSum` instead of rewriting it in radicals.
-- **`ps_integrate_sqrt(f)`** handles one square root of a polynomial of degree 2 or less. It returns `PS_RISCH_OK` with the antiderivative, or `PS_RISCH_UNSUPPORTED` with a reason; it never claims non-elementarity. `ps_differentiate_sqrt` and `ps_simplify_sqrt` work for any polynomial radicand, and `ps_integrate_definite_sqrt(f, &bounds)` gives definite integrals with a square root (rational or infinite bounds) in a `ps_definite_result`.
+- **`ps_integrate_sqrt(f)`** handles square roots of polynomials of degree 2 or less (several radicands when each product of them that occurs has degree 2 or less). It returns `PS_RISCH_OK` with the antiderivative, or `PS_RISCH_UNSUPPORTED` with a reason; it never claims non-elementarity. `ps_differentiate_sqrt` and `ps_simplify_sqrt` work for any polynomial radicand, and `ps_integrate_definite_sqrt(f, &bounds)` gives definite integrals with a square root (rational or infinite bounds) in a `ps_definite_result`.
 
 ```c
 // examples/integrate.c
@@ -1249,7 +1257,7 @@ The cross-check confirms each factorization multiplies back, each root and root 
 6. **Factoring** (`factor.c`, `zx_factor.c`, `modgcd.c`): Yun square-free decomposition (modular gcds, exactly checked) + Berlekamp–Zassenhaus
 7. **Roots and solver** (`roots.c`, `solver.c`): Descartes/VCA isolation, exact refinement, radicals
 8. **Integration** (`integrate.c`, `logpart.c`, `subres.c`, `rootform.c`, `surd.c`, `partial_frac.c`): Hermite reduction, log/atan terms, Lazard–Rioboo–Trager, radical forms, partial fractions
-9. **Square roots** (`algsqrt.c`, `sqrtlog.c`, `sqrtdef.c`): Q(x)(sqrt(U)) arithmetic, Euler and rational-point parametrizations, the reduction for conics without a rational point, back-substitution, and definite integrals with limits at the ends and tanh-sinh quadrature
+9. **Square roots** (`algsqrt.c`, `sqrtfield.c`, `sqrtlog.c`, `sqrtdef.c`): Q(x)(sqrt(U)) arithmetic and several independent roots, Euler and rational-point parametrizations, the reduction for conics without a rational point, back-substitution, and definite integrals with limits at the ends and tanh-sinh quadrature
 10. **Risch** (`expfield.c`, `risch.c`, `kpoly.c`, `residue.c`, `logpair_tmpl.h`, `rootsum_tmpl.h`, `cfield.c`, `expsum.c`, `tanfield.c`, `risch2.c`, `k2poly.c`): exp/ln towers, residues, exponential sums, tan(x) and tan(x/2), two levels
 11. **Definite integrals** (`definite.c`, `deftower.c`, `constfold.c`): pole detection, exact evaluation with atan jump corrections, constant folding with Q(√m) arithmetic (`qsurd.c`), quadrature check
 12. **Linear algebra** (`matrix.c`): Gaussian elimination over exact rationals

@@ -1,0 +1,407 @@
+// Q(x)(y_1, ..., y_n), y_i = sqrt(U_i): conversion from expressions, arithmetic, derivative, output.
+#include "sqrtfield.h"
+#include "factor.h"
+#include "kpoly.h"
+#include <stdlib.h>
+
+// --- elements ---
+
+static Sqf sqf_zero(int size) {
+    Sqf f = { .size = size };
+    for (int S = 0; S < size; S++) f.c[S] = qfn_zero();
+    return f;
+}
+
+static Sqf sqf_rat(QFn a) { Sqf f = { .size = 1 }; f.c[0] = a; return f; }   // takes a
+
+void sqf_free(Sqf* f) {
+    for (int S = 0; S < f->size; S++) qfn_free(&f->c[S]);
+    f->size = 0;
+}
+
+static Sqf sqf_copy(const Sqf* f) {
+    Sqf g = { .size = f->size };
+    for (int S = 0; S < f->size; S++) g.c[S] = qfn_copy(&f->c[S]);
+    return g;
+}
+
+static bool sqf_is_zero(const Sqf* f) {
+    for (int S = 0; S < f->size; S++) if (!qfn_is_zero(&f->c[S])) return false;
+    return true;
+}
+
+QFn sqf_take(Sqf* f, int S) {
+    if (S >= f->size) return qfn_zero();
+    QFn a = f->c[S];
+    f->c[S] = qfn_zero();
+    return a;
+}
+
+// c[S] += a (takes a)
+static void sqf_accumulate(Sqf* f, int S, QFn a) {
+    QFn s = qfn_add(&f->c[S], &a, 1);
+    qfn_free(&f->c[S]); qfn_free(&a);
+    f->c[S] = s;
+}
+
+static Sqf sqf_add(const Sqf* f, const Sqf* g, int sign) {
+    Sqf r = sqf_zero(f->size > g->size ? f->size : g->size);
+    for (int S = 0; S < f->size; S++) sqf_accumulate(&r, S, qfn_copy(&f->c[S]));
+    for (int S = 0; S < g->size; S++) {
+        QFn z = qfn_zero();
+        sqf_accumulate(&r, S, qfn_add(&z, &g->c[S], sign));
+        qfn_free(&z);
+    }
+    return r;
+}
+
+Polynomial* sqf_root_product(const SqfCtx* c, int S) {
+    Rational r = rat_one_val();
+    Polynomial* one = poly_constant(&r);
+    rat_clear(&r);
+    for (int i = 0; i < c->n; i++) {
+        if (!(S >> i & 1)) continue;
+        Polynomial* q = poly_multiply(one, c->U[i]);
+        free_polynomial(one);
+        one = q;
+    }
+    return one;
+}
+
+// y_S·y_T = y_(S xor T) times the U_i shared by S and T
+static Sqf sqf_mul(const SqfCtx* c, const Sqf* f, const Sqf* g) {
+    Sqf r = sqf_zero(f->size > g->size ? f->size : g->size);
+    for (int S = 0; S < f->size; S++) {
+        if (qfn_is_zero(&f->c[S])) continue;
+        for (int T = 0; T < g->size; T++) {
+            if (qfn_is_zero(&g->c[T])) continue;
+            QFn ab = qfn_mul(&f->c[S], &g->c[T]);
+            if (S & T) {
+                Polynomial* u = sqf_root_product(c, S & T);
+                QFn uq = qfn_poly(u), t = qfn_mul(&ab, &uq);
+                qfn_free(&ab); qfn_free(&uq); free_polynomial(u);
+                ab = t;
+            }
+            sqf_accumulate(&r, S ^ T, ab);
+        }
+    }
+    return r;
+}
+
+// f with y_k -> -y_k
+static Sqf sqf_conj(const Sqf* f, int k) {
+    Sqf g = sqf_copy(f);
+    for (int S = 0; S < g.size; S++) {
+        if (!(S >> k & 1)) continue;
+        QFn z = qfn_zero(), n = qfn_add(&z, &g.c[S], -1);
+        qfn_free(&z); qfn_free(&g.c[S]);
+        g.c[S] = n;
+    }
+    return g;
+}
+
+// 1/f for f ≠ 0: times the conjugate in each root in turn, so the norm sinks to Q(x), where it is
+// not 0 because the roots are independent
+static Sqf sqf_inv(const SqfCtx* c, const Sqf* f) {
+    Sqf h = sqf_copy(f), g = sqf_rat(qfn_const(1, 1));
+    for (int k = 0; (1 << k) < f->size; k++) {
+        Sqf cj = sqf_conj(&h, k), h2 = sqf_mul(c, &h, &cj), g2 = sqf_mul(c, &g, &cj);
+        sqf_free(&h); sqf_free(&g); sqf_free(&cj);
+        h = h2; g = g2;
+    }
+    QFn in = qfn_inv(&h.c[0]);
+    for (int S = 0; S < g.size; S++) {
+        QFn t = qfn_mul(&g.c[S], &in);
+        qfn_free(&g.c[S]);
+        g.c[S] = t;
+    }
+    qfn_free(&in); sqf_free(&h);
+    return g;
+}
+
+// f^k for any integer k (f ≠ 0 when k < 0), by squaring
+static Sqf sqf_pow(const SqfCtx* c, const Sqf* f, long k) {
+    Sqf r = sqf_rat(qfn_const(1, 1)), base = k < 0 ? sqf_inv(c, f) : sqf_copy(f);
+    for (unsigned long e = (unsigned long)(k < 0 ? -k : k); e; e >>= 1) {
+        if (e & 1) { Sqf t = sqf_mul(c, &r, &base); sqf_free(&r); r = t; }
+        if (e > 1) { Sqf t = sqf_mul(c, &base, &base); sqf_free(&base); base = t; }
+    }
+    sqf_free(&base);
+    return r;
+}
+
+// y_S'/y_S = Σ_(i in S) U_i'/(2·U_i)
+static QFn half_log_deriv(const SqfCtx* c, int S) {
+    QFn s = qfn_zero();
+    Rational two = rat_from_int(2);
+    for (int i = 0; i < c->n; i++) {
+        if (!(S >> i & 1)) continue;
+        QFn t = qfn_from(poly_derivative(c->U[i]), poly_scale(c->U[i], &two)), u = qfn_add(&s, &t, 1);
+        qfn_free(&s); qfn_free(&t);
+        s = u;
+    }
+    rat_clear(&two);
+    return s;
+}
+
+// D(c_S·y_S) = (c_S' + c_S·y_S'/y_S)·y_S
+Sqf sqf_deriv(const SqfCtx* c, const Sqf* f) {
+    Sqf r = { .size = f->size };
+    for (int S = 0; S < f->size; S++) {
+        r.c[S] = qfn_derivative(&f->c[S]);
+        if (S == 0 || qfn_is_zero(&f->c[S])) continue;
+        QFn L = half_log_deriv(c, S), cl = qfn_mul(&f->c[S], &L);
+        sqf_accumulate(&r, S, cl);
+        qfn_free(&L);
+    }
+    return r;
+}
+
+// --- radicands: sqrt(g) = r·sqrt(U), U = ±m·w unique up to positive squares ---
+
+bool sqf_rational_square(const Rational* q) {
+    return mpq_sgn(q->val) >= 0 && mpz_perfect_square_p(mpq_numref(q->val)) && mpz_perfect_square_p(mpq_denref(q->val));
+}
+
+bool sqf_is_square(const Polynomial* p) {
+    Factorization* f = factorize(p);
+    bool sq = sqf_rational_square(&f->content);
+    for (int i = 0; sq && i < f->count; i++) sq = f->multiplicities[i] % 2 == 0;
+    free_factorization(f);
+    return sq;
+}
+
+bool sqf_same_poly(const Polynomial* p, const Polynomial* q) {
+    Polynomial* d = poly_subtract(p, q);
+    bool z = poly_is_zero(d);
+    free_polynomial(d);
+    return z;
+}
+
+// ±m·w for g = c·w (w primitive with lc(w) > 0, |c| = r²·m), the sign that of lc(g), and r
+Polynomial* sqf_normal_radicand(const Polynomial* g, Rational* r) {
+    Rational cont = poly_content(g), lc, lw;
+    rat_init(&lc); rat_init(&lw);
+    poly_coeff(&lc, g, polynomial_degree(g));
+    Polynomial* w = poly_primitive_part(g);
+    poly_coeff(&lw, w, polynomial_degree(w));
+    if (rat_is_negative(&lw)) { Rational m1 = rat_from_int(-1); Polynomial* n = poly_scale(w, &m1); free_polynomial(w); w = n; rat_clear(&m1); }
+    rat_abs(&cont, &cont);
+    mpz_t m;
+    mpz_init(m);
+    rat_sqrt_split(&cont, r, m);
+    Rational k;
+    rat_init(&k);
+    mpq_set_z(k.val, m);
+    if (rat_is_negative(&lc)) rat_neg(&k, &k);
+    Polynomial* U = poly_scale(w, &k);
+    free_polynomial(w);
+    rat_clear(&cont); rat_clear(&lc); rat_clear(&lw); rat_clear(&k);
+    mpz_clear(m);
+    return U;
+}
+
+// why U cannot join the roots: U times a product of them is ± a square (U = U_i is matched before)
+static const char* dependent(const SqfCtx* c, const Polynomial* U) {
+    Rational m1 = rat_from_int(-1);
+    const char* why = NULL;
+    for (int S = 1; S < (1 << c->n) && !why; S++) {
+        Polynomial *u = sqf_root_product(c, S), *p = poly_multiply(u, U), *q = poly_scale(p, &m1);
+        if (sqf_is_square(p)) why = "a square root that is a product of the others up to a square (such as sqrt(x^2+x) beside sqrt(x) and sqrt(x+1)) is not supported";
+        else if (sqf_is_square(q)) why = "square roots that are never real together (such as sqrt(x) and sqrt(-x)) are not supported";
+        free_polynomial(u); free_polynomial(p); free_polynomial(q);
+    }
+    rat_clear(&m1);
+    return why;
+}
+
+// U's index among the roots, added when new; -1 for U = 1 (no root); -2 with c->why when U is refused
+static int root_index(SqfCtx* c, const Polynomial* U) {
+    Rational u0;
+    rat_init(&u0);
+    poly_coeff(&u0, U, 0);
+    bool constant = polynomial_degree(U) == 0, one = constant && rat_is_one(&u0), negative = constant && rat_is_negative(&u0);
+    rat_clear(&u0);
+    if (one) return -1;                                               // sqrt(4/9) = 2/3
+    if (negative) { c->why = "the square root of a negative number is not real"; return -2; }
+    if (!constant && sqf_is_square(U)) { c->why = "the square root of a perfect square is an absolute value, which is not supported"; return -2; }
+    for (int i = 0; i < c->n; i++) if (sqf_same_poly(c->U[i], U)) return i;
+    if ((c->why = dependent(c, U))) return -2;
+    if (c->n == SQF_ROOTS) { c->why = "more than four different square roots in one expression are not supported"; return -2; }
+    c->U[c->n] = poly_copy(U);
+    return c->n++;
+}
+
+// sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r²
+static bool radical(SqfCtx* c, const Polynomial* g, Sqf* out) {
+    if (poly_is_zero(g)) { *out = sqf_rat(qfn_zero()); return true; }
+    Rational r;
+    rat_init(&r);
+    Polynomial* U = sqf_normal_radicand(g, &r);
+    int i = root_index(c, U);
+    if (i == -1) *out = sqf_rat(qfn_rat(&r));
+    else if (i >= 0) {
+        *out = sqf_zero(1 << c->n);
+        qfn_free(&out->c[1 << i]);
+        out->c[1 << i] = qfn_rat(&r);
+    }
+    free_polynomial(U);
+    rat_clear(&r);
+    return i != -2;
+}
+
+// --- expressions -> Q(x)(y_1, ..., y_n) ---
+
+// e as a rational constant (an exponent); false when it depends on x or is not a rational function
+bool sqf_constant_of(const Expr* e, Rational* k) {
+    Expr* c = canonicalize((Expr*)e);
+    bool ok = c && c->type == EXPR_POLY && polynomial_degree(c->poly) <= 0;
+    if (ok) poly_coeff(k, c->poly, 0);
+    free_expr(c);
+    return ok;
+}
+
+static bool conv(const Expr* e, SqfCtx* c, Sqf* out);
+
+// a polynomial operand (the argument of a square root)
+static bool conv_poly(const Expr* e, SqfCtx* c, Polynomial** p) {
+    Sqf f;
+    if (!conv(e, c, &f)) return false;
+    bool ok = polynomial_degree(f.c[0].den) == 0;
+    for (int S = 1; ok && S < f.size; S++) ok = qfn_is_zero(&f.c[S]);
+    if (ok) *p = poly_copy(f.c[0].num);                // the denominator is monic: 1
+    else c->why = "a square root of a rational function or of another root is not supported yet";
+    sqf_free(&f);
+    return ok;
+}
+
+// base^k for k an integer or a half-integer n/2 (= sqrt(base)^n)
+static bool conv_pow(const Expr* e, SqfCtx* c, Sqf* out) {
+    Rational k;
+    rat_init(&k);
+    bool ok = sqf_constant_of(e->binop.right, &k);
+    long num = ok ? mpz_get_si(mpq_numref(k.val)) : 0, den = ok ? mpz_get_si(mpq_denref(k.val)) : 0;
+    ok = ok && (den == 1 || den == 2) && mpz_fits_slong_p(mpq_numref(k.val)) && labs(num) <= 256;
+    if (!ok) c->why = "exponents must be integers or halves of integers (up to 256)";
+    Sqf base;
+    Polynomial* g = NULL;
+    if (ok && den == 2) ok = conv_poly(e->binop.left, c, &g) && radical(c, g, &base);
+    else if (ok) ok = conv(e->binop.left, c, &base);
+    if (ok && num < 0 && sqf_is_zero(&base)) { ok = false; c->why = "division by zero"; sqf_free(&base); }
+    if (ok) { *out = sqf_pow(c, &base, num); sqf_free(&base); }
+    free_polynomial(g);
+    rat_clear(&k);
+    return ok;
+}
+
+static bool conv_binop(const Expr* e, SqfCtx* c, Sqf* out) {
+    if (e->binop.op == OP_POW) return conv_pow(e, c, out);
+    Sqf l, r;
+    if (!conv(e->binop.left, c, &l)) return false;
+    if (!conv(e->binop.right, c, &r)) { sqf_free(&l); return false; }
+    bool ok = true;
+    switch (e->binop.op) {
+        case OP_ADD: *out = sqf_add(&l, &r, 1); break;
+        case OP_SUB: *out = sqf_add(&l, &r, -1); break;
+        case OP_MUL: *out = sqf_mul(c, &l, &r); break;
+        default:                                          // OP_DIV
+            if (sqf_is_zero(&r)) { ok = false; c->why = "division by zero"; break; }
+            Sqf ir = sqf_inv(c, &r);
+            *out = sqf_mul(c, &l, &ir);
+            sqf_free(&ir);
+    }
+    sqf_free(&l); sqf_free(&r);
+    return ok;
+}
+
+static bool conv(const Expr* e, SqfCtx* c, Sqf* out) {
+    switch (e->type) {
+        case EXPR_CONST: *out = sqf_rat(qfn_rat(&e->constant)); return true;
+        case EXPR_VAR: {
+            Rational one = rat_one_val();
+            Polynomial* x = create_polynomial();
+            add_term(x, &one, 1);
+            *out = sqf_rat(qfn_poly(x));
+            free_polynomial(x); rat_clear(&one);
+            return true;
+        }
+        case EXPR_POLY: *out = sqf_rat(qfn_poly(e->poly)); return true;
+        case EXPR_RATIONAL_FN: *out = sqf_rat(qfn_from(poly_copy(e->ratfn.num), poly_copy(e->ratfn.den))); return true;
+        case EXPR_NEG: {
+            Sqf f;
+            if (!conv(e->operand, c, &f)) return false;
+            Sqf z = sqf_rat(qfn_zero());
+            *out = sqf_add(&z, &f, -1);
+            sqf_free(&z); sqf_free(&f);
+            return true;
+        }
+        case EXPR_BINOP: return conv_binop(e, c, out);
+        case EXPR_SQRT: {
+            Polynomial* g = NULL;
+            bool ok = conv_poly(e->fn_arg, c, &g) && radical(c, g, out);
+            free_polynomial(g);
+            return ok;
+        }
+        default:
+            c->why = "a square root together with exp, ln, sin or cos is not supported yet";
+            return false;
+    }
+}
+
+bool sqf_form(const Expr* e, SqfCtx* c, Sqf* f) {
+    c->why = NULL;
+    return conv(e, c, f);
+}
+
+void sqf_ctx_free(SqfCtx* c) {
+    for (int i = 0; i < c->n; i++) free_polynomial(c->U[i]);
+    c->n = 0;
+}
+
+// --- Q(x)(y_1, ..., y_n) -> expressions ---
+
+// sqrt(U), sqrt(2) as a constant
+static Expr* root_node(const Polynomial* U) {
+    if (polynomial_degree(U) > 0) return create_sqrt(create_poly_expr(poly_copy(U)));
+    Rational u;
+    rat_init(&u);
+    poly_coeff(&u, U, 0);
+    Expr* s = create_sqrt(create_const_rat(&u));
+    rat_clear(&u);
+    return s;
+}
+
+Expr* sqf_root_expr(const SqfCtx* c, int S) {
+    Expr* y = NULL;
+    for (int i = 0; i < c->n; i++) if (S >> i & 1) y = y ? create_mul(y, root_node(c->U[i])) : root_node(c->U[i]);
+    return y;
+}
+
+// p·y for a polynomial p ≠ 0: a constant folds in front
+static Expr* poly_times(const Polynomial* p, Expr* y) {
+    if (polynomial_degree(p) > 0) return create_mul(create_poly_expr(poly_copy(p)), y);
+    Rational k;
+    rat_init(&k);
+    poly_coeff(&k, p, 0);
+    Expr* e = rat_is_one(&k) ? y : create_mul(create_const_rat(&k), y);
+    rat_clear(&k);
+    return e;
+}
+
+// Σ c_S·y_S as (Σ A_S·y_S)/D, D the lcm of the denominators (monic, so 1 when they are constant)
+Expr* sqf_expr(const SqfCtx* c, const Sqf* f) {
+    Polynomial* D = poly_copy(f->c[0].den);
+    for (int S = 1; S < f->size; S++) { Polynomial* l = poly_lcm(D, f->c[S].den); free_polynomial(D); D = l; }
+    QFn d = qfn_poly(D);
+    Expr* sum = NULL;
+    for (int S = 0; S < f->size; S++) {
+        if (qfn_is_zero(&f->c[S])) continue;
+        QFn A = qfn_mul(&f->c[S], &d);
+        sum = expr_append_sum(sum, S == 0 ? create_poly_expr(poly_copy(A.num)) : poly_times(A.num, sqf_root_expr(c, S)));
+        qfn_free(&A);
+    }
+    qfn_free(&d);
+    if (!sum) { free_polynomial(D); return create_const(0); }
+    if (polynomial_degree(D) == 0) { free_polynomial(D); return sum; }
+    return create_div(sum, create_poly_expr(D));
+}

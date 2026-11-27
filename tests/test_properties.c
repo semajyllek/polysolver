@@ -2568,7 +2568,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/sqrt(x^3+1)",                     // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "sqrt(x)*sqrt(x+1)", "sqrt(x)*exp(x)", "sqrt(x^2)", "sqrt(-2)", "sqrt(1/x)" };
+                              "1/(sqrt(x)*sqrt(2+3x)*sqrt(2-3x))", "sqrt(x)*exp(x)", "sqrt(x^2)", "sqrt(-2)", "sqrt(1/x)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2599,6 +2599,63 @@ static void test_reg_integrate_sqrt(void) {
     printf("  test_reg_integrate_sqrt PASSED (%zu exact, %zu unsupported, %zu never real, %zu forms)\n",
            sizeof ok / sizeof ok[0], sizeof outside / sizeof outside[0], sizeof never_real / sizeof never_real[0],
            sizeof forms / sizeof forms[0]);
+}
+
+// several square roots: f split by root products, each a one-root integral, the roots put back
+// unmerged (sqrt(x)·sqrt(x + 1) = -sqrt(x² + x) for x < -1, which integrate_sqrt checks numerically)
+static void test_reg_integrate_two_roots(void) {
+    const char* ok[][2] = {
+        { "sqrt(x)*sqrt(x+1)", "(1/2x + 1/4) * sqrt(x) * sqrt(x + 1) - 1/8 * ln(abs(2x + 1 + 2 * sqrt(x) * sqrt(x + 1)))" },
+        { "1/(sqrt(x)+sqrt(x+1))", "-2/3x * sqrt(x) + (2/3x + 2/3) * sqrt(x + 1)" },
+        { "sqrt(2x)*sqrt(2x+2)",                                      // y1·y2 = 2·sqrt(x² + x)
+          "(1/2x + 1/4) * sqrt(2x) * sqrt(2x + 2) - 1/4 * ln(abs(2x + 1 + sqrt(2x) * sqrt(2x + 2)))" },
+        { "1/(sqrt(1 + x) + sqrt(1 - x))^2",
+          "-1/2 / x + 1/2 * sqrt(x + 1) * sqrt(-x + 1) / x - atan((-1 + sqrt(x + 1) * sqrt(-x + 1)) / x)" },
+        { "1/sqrt(x^2-1)+10/sqrt(x^2-4)", "ln(abs(x + sqrt(x^2 - 1))) + 10 * ln(abs(x + sqrt(x^2 - 4)))" },
+        { "sqrt(-1 + x^2)/sqrt(-1 + x^4)",                            // the product is (x² - 1)²·(x² + 1)
+          "ln(abs(x + sqrt(x^2 - 1) * sqrt(x^4 - 1) / (x^2 - 1)))" },
+        { "1/sqrt(x^3 - 5*x^2 + 3*x + 9)", "-1/2 * ln(abs(2 + sqrt(x^3 - 5x^2 + 3x + 9) / (x - 3))) + 1/2 * ln(abs(-2 + sqrt(x^3 - 5x^2 + 3x + 9) / (x - 3)))" },     // (x - 3)²·(x + 1): one root, a square out
+        { "1/(sqrt(x)*sqrt(x*(3-3x+x^2)))",
+          "1/3 * sqrt(3) * ln(abs((x + sqrt(x) * sqrt(x^3 - 3x^2 + 3x) / x - sqrt(3)) / (x + sqrt(x) * sqrt(x^3 - 3x^2 + 3x) / x + sqrt(3))))" },
+        { "(sqrt(x)*sqrt(1 + x) + sqrt(x)*sqrt(2 + x) + sqrt(1 + x)*sqrt(2 + x))/(2*sqrt(x)*sqrt(1 + x)*sqrt(2 + x))",
+          "sqrt(x) + sqrt(x + 1) + sqrt(x + 2)" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "two roots: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[][2] = {
+        { "1/(sqrt(x)*sqrt(2+3x)*sqrt(2-3x))", "degree 3" },          // the triple product is cubic
+        { "sqrt(x)*sqrt(x+1)*sqrt(x^2+x)", "product of the others" },
+        { "sqrt(x)*sqrt(-x)", "never real together" },
+        { "sqrt(x-2)+sqrt(1-x)", "real together on no interval" },
+        { "sqrt(x)+sqrt(x+1)+sqrt(x+2)+sqrt(x+3)+sqrt(x+4)", "more than four" },
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i][0]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason && strstr(r.reason, refused[i][1]));
+        free_expr(f);
+    }
+    const char* forms[][3] = {                                     // simplify, differentiate
+        { "(sqrt(x)+sqrt(x+1))*(sqrt(x+1)-sqrt(x))", "1", NULL },
+        { "1/(sqrt(x)+sqrt(x+1))", "-sqrt(x) + sqrt(x + 1)", NULL },
+        { "sqrt(x)*sqrt(x+1)", NULL, "(x + 1/2) * sqrt(x) * sqrt(x + 1) / (x^2 + x)" },
+    };
+    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) {
+        Expr* f = parse_input(forms[i][0]);
+        const char* why = NULL;
+        if (forms[i][1]) expect_str(expr_to_string_free(simplify_sqrt(f, &why)), forms[i][1]);
+        if (forms[i][2]) expect_str(expr_to_string_free(differentiate_sqrt(f, &why)), forms[i][2]);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_two_roots PASSED (%zu exact, %zu refused, %zu forms)\n",
+           sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0], sizeof forms / sizeof forms[0]);
 }
 
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
@@ -2826,6 +2883,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_tan);
     RUN(test_reg_integrate_tower2);
     RUN(test_reg_integrate_sqrt);
+    RUN(test_reg_integrate_two_roots);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");

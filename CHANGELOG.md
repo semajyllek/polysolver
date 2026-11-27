@@ -7,6 +7,12 @@
   `bench/RUBI.md`.
 - **Square roots:** a radicand that is never positive (`sqrt(-9-4x^2)`, `sqrt(-(3x+2)^2)`) is refused
   with that reason; such integrals used to fail a self-check or get a complex-valued answer.
+- **Several square roots:** up to four independent radicands in one expression (`sqrt(x)*sqrt(x+1)`,
+  `1/(sqrt(1+x)+sqrt(1-x))^2`) simplify, differentiate and integrate (`sqrtfield.c`). The integrand
+  splits by products of roots, each piece a one-root integral when its product has degree 2 or
+  less once square factors are taken out, with the roots put back unmerged: sqrt(x)·sqrt(x+1) is
+  -sqrt(x²+x) for x < -1. One root with a square factor integrates the same way
+  (`1/sqrt(x^3-5x^2+3x+9)`, (x-3)²·(x+1)). Rubi benchmark: 5,194 solved (was 4,613), 0 wrong.
 
 ## 0.1.0
 

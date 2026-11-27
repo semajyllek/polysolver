@@ -4,7 +4,9 @@
 // rational point), the integral becomes a rational one in t, and t = T(x, y) is substituted
 // back. Without a rational point, partial fractions and Hermite steps reduce b·y to λ/y and
 // simple poles r/(d·y), whose ln/atan or RootSum terms come from sqrtlog.c. deg U >= 3 (elliptic
-// and beyond), and poles whose residues generate only part of Q(ρ), are unsupported.
+// and beyond), and poles whose residues generate only part of Q(ρ), are unsupported. Several
+// independent radicands (sqrtfield.c) integrate piece by piece: c_S·y_S as one root of the product
+// of the U_i in S, the roots put back unmerged; definite integrals need one root.
 #ifndef ALGSQRT_H
 #define ALGSQRT_H
 

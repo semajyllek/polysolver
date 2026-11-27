@@ -1381,10 +1381,10 @@ Examples:
 
 ### 11.10 One square root (`algsqrt.c`)
 
-**The field.** An expression with square roots of one polynomial U is an element `a + b·y` of Q(x)(y), y² = U, with a, b ∈ Q(x):
+**The field.** Conversion is done in `sqrtfield.c` (§11.11). An expression with square roots of one polynomial U is an element `a + b·y` of Q(x)(y), y² = U, with a, b ∈ Q(x):
 - Products use y² = U, and inverses use the conjugate: `1/(a + b·y) = (a − b·y)/(a² − b²·U)`. The norm is zero only for 0, because U is not a square.
 - `sqrt(g)` normalizes g = c·w (w primitive, positive leading coefficient) to `r·sqrt(±m·w)` with |c| = r²·m, so `sqrt(4x+4) = 2·sqrt(x+1)`.
-- Every root in an expression must give the same radicand.
+- Expressions with several radicands are elements of a larger field (§11.11). Definite integrals need one.
 - A constant square (`sqrt(4/9)`) is rational. A negative constant, or a perfect square (`sqrt(x^2) = |x|`), is refused.
 - Half-integer powers `g^(n/2)` are `sqrt(g)^n`.
 
@@ -1456,9 +1456,9 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
   - `∫₀¹ 1/sqrt(x³ + 1) ≈ 0.9096042426`, given as a number because the integral is elliptic.
 
 **Not supported:**
-- deg U ≥ 3 (elliptic and beyond; definite integrals give the number);
+- deg U ≥ 3 once square factors are taken out (§11.11; elliptic and beyond; definite integrals give the number);
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
-- two radicands in one expression;
+- two radicands in a definite integral;
 - roots of rational functions;
 - roots together with exp, ln, sin or cos;
 - definite integrals with roots at multiples of π, or over a RootSum (the number only).
@@ -1470,6 +1470,27 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - The SymPy stream `check_definite_sqrt` compares exact values with `mpmath.quad` to 30 digits. On its original 120 cases all are now exact and match; with `1/((x² + g)·y)` terms and shifted or scaled radicands without a point (`6 + 2x − x²`, `14 − 2x²`) added, 85 of 120 are exact; the rest are numeric only, all but 3 from RootSums (those 3 are nested 0/0 atan arguments at a rational point, numeric on `main` too).
 - `check_infinite_sqrt` does the same on [c, ∞) and (−∞, ∞), with the reference computed through x = c + 1/v² (and the conjugate form for `(y − √k·x)²`, which loses digits at large x): 115 of 150 exact and matching, 35 numeric (RootSums), 0 failures. Before ln pairs were merged for the limit at ∞ (`−c·ln|A| + c·ln|B|` → `c·ln|A/B|`, each infinite alone), 17 of these were numeric.
 - `check_sqrt` differentiates every answer back to 35 digits, or 60 for RootSums at points inside the domain: of 400, 316 elementary, 78 RootSum, and 6 perfect-square radicands correctly refused.
+
+### 11.11 Several square roots (`sqrtfield.c`)
+
+**The field.** With radicands U_1 .. U_n (n ≤ 4, each normalized as in §11.10), an expression is an element `Σ_S c_S·y_S` of Q(x)(y_1, .., y_n), S running over the subsets of the roots (bit masks) and y_S the product of the y_i in S, with c_S ∈ Q(x).
+- **Products.** `y_S·y_T = y_(S xor T)·Π_(i ∈ S and T) U_i`.
+- **Inverses.** Multiply by the conjugate in each root in turn (y_k → −y_k). Each step clears root k from the norm, so after n steps it lies in Q(x), where it is not 0.
+- **Independence.** The norm is not 0 because no product of the radicands is a square in Q(x). A new radicand U is checked against every product of the existing ones: U·U_S a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused, since rewriting it as y_S changes its sign where the roots are imaginary; minus a square (`sqrt(x)` and `sqrt(-x)`) is refused as never real together.
+- **Derivative.** `D(c_S·y_S) = (c_S' + c_S·Σ_(i ∈ S) U_i'/(2U_i))·y_S`.
+- **Output.** `Σ A_S·y_S / D` over the lcm D of the denominators, y_S printed as `sqrt(U_i)·sqrt(U_j)`. With one root, `algsqrt.c` keeps its own form `a + b·y`.
+
+**Integration** (`algsqrt.c`). `∫ f = Σ_S ∫ c_S·y_S`, and y_S² = W_S, the product of the U_i in S.
+- **One root per piece** (a single root too, when its radicand has a square factor). Write W_S = (q·h)²·N: h² the square part of W_S's square-free decomposition, q² a constant square, N normalized. Then y_S = ±q·h·sqrt(N), and `∫ (q·h·c_S)·sqrt(N)` is a one-root integral (§11.10), so a piece needs deg N ≤ 2: `sqrt(x^2-1)/sqrt(x^4-1)` has W = (x² − 1)²·(x² + 1).
+- **The roots put back.** Every sqrt(N) in that answer becomes y_S/(q·h), with 1/(q·h) folded into a constant or polynomial coefficient. This is exact: the antiderivative identities of §11.10 hold for any w with w² = N and w' = N'/(2w), and y_S/(q·h) is one (only the other direction, writing a root as a product, changes signs, and that is refused above). The merged root would be wrong where the roots are imaginary: sqrt(x)·sqrt(x − 1) = −sqrt(x² − x) for x < 0.
+- **Real somewhere.** The integrand must be real on some interval: between consecutive real roots of the square-free part of Π U_i (isolating intervals refined until a point strictly between them is not a root), every y_S with c_S ≠ 0 has W_S > 0. `sqrt(x - 2) + sqrt(1 - x)` is refused. With one root this is the never-positive test of §11.10.
+- **The check.** Each piece is checked as in §11.10. The sum is then compared with f by central differences at fixed points where f is real, evaluated over C with principal roots, so `sqrt(x)·sqrt(x + 1)` is checked at x < −1 too; the tolerance allows for rounding in F's own size; RootSum answers skip it (they are not evaluated over C). With the swap disabled, this check rejects `sqrt(x)*sqrt(x+1)`, and it caught a lost constant square while h was being added.
+- **Examples.**
+  - `∫ sqrt(x)·sqrt(x + 1) = (x/2 + 1/4)·sqrt(x)·sqrt(x + 1) − 1/8·ln|2x + 1 + 2·sqrt(x)·sqrt(x + 1)|`.
+  - `∫ 1/(sqrt(x) + sqrt(x + 1)) = −2/3·x·sqrt(x) + (2/3·x + 2/3)·sqrt(x + 1)`, through the conjugate.
+  - `∫ 1/(sqrt(x)·sqrt(2 + 3x)·sqrt(2 − 3x))` is refused: its only piece is the cubic triple product.
+
+**Tests.** `test_reg_integrate_two_roots` pins 9 answers, each checked by its numeric derivative, 5 refusals by reason (cubic product, dependent root, never real together, real together on no interval, a fifth root) and 3 simplify/differentiate forms. On the Rubi benchmark, 571 of the 1,289 problems refused for two roots before are solved, 0 wrong; 704 have a product of degree 3 or more. Taking squares out also solves 10 one-root integrals refused as elliptic before, such as `1/sqrt(x^3-5x^2+3x+9)` = `1/sqrt((x-3)^2·(x+1))`.
 
 ## 12. CLI Pipeline
 
