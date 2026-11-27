@@ -2568,7 +2568,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "sqrt(x)*exp(x)", "sqrt(x^2)", "sqrt(-2)", "sqrt(1/x)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "sqrt(x)*exp(x)", "sqrt(x^2)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2695,6 +2695,58 @@ static void test_reg_integrate_chebyshev(void) {
         free_expr(r.result); free_expr(f);
     }
     printf("  test_reg_integrate_chebyshev PASSED (%zu exact, %zu proofs)\n", sizeof ok / sizeof ok[0], sizeof proved / sizeof proved[0]);
+}
+
+// square roots of rational functions: sqrt(P/Q) = sqrt(P)/sqrt(Q) (or sqrt(-P)/sqrt(-Q)) wherever it is real,
+// the signs those of P and Q at the rightmost point where P/Q > 0
+static void test_reg_integrate_rational_radicand(void) {
+    const char* ok[][2] = {
+        { "sqrt(1/x)", "2 * sqrt(x)" },
+        { "sqrt(-1/x)", "-2 * sqrt(-x)" },
+        { "sqrt((x+1)/(x-1))", "sqrt(x + 1) * sqrt(x - 1) + ln(abs(x + sqrt(x + 1) * sqrt(x - 1)))" },
+        { "sqrt(x/(1-x))", "-sqrt(x) * sqrt(-x + 1) - atan(sqrt(x) * sqrt(-x + 1) / x)" },
+        { "sqrt((x-1)/(2-x))", "-sqrt(x - 1) * sqrt(-x + 2) - atan(sqrt(x - 1) * sqrt(-x + 2) / (x - 1))" },
+        { "1/(x*sqrt(1/x+1))", "ln(abs(2x + 1 + 2 * sqrt(x + 1) * sqrt(x)))" },
+        { "sqrt((1+x)/(1-x))/x", "ln(abs((-1 + sqrt(x + 1) * sqrt(-x + 1)) / x)) - 2 * atan((-1 + sqrt(x + 1) * sqrt(-x + 1)) / x)" },
+        { "sqrt(1/(x^2+1))", "ln(abs(x + sqrt(x^2 + 1)))" },
+        { "sqrt(x/(x+1))*sqrt(x+1)", "2/3x * sqrt(x)" },
+        { "(1/x)^(3/2)", "-2 * sqrt(x) / x" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "rational radicand: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[][2] = {
+        { "sqrt(1+1/x^2)", "absolute value" },                    // sqrt(x²) in the denominator
+        { "sqrt(-1/(x^2+1))", "never positive" },
+        { "sqrt((2x+3)/(x^2+1))", "degree 3" },                   // the product is cubic
+        { "sqrt(sqrt(x)+1)", "another square root" },
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i][0]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason && strstr(r.reason, refused[i][1]));
+        free_expr(f);
+    }
+    const char* forms[][3] = {                                     // simplify, differentiate
+        { "sqrt(1/x)*sqrt(x)", "1", NULL },
+        { "sqrt(x/(1-x))", "-sqrt(x) * sqrt(-x + 1) / (x - 1)", NULL },
+        { "sqrt(1/x)", NULL, "-1/2 * sqrt(x) / x^2" },
+    };
+    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) {
+        Expr* f = parse_input(forms[i][0]);
+        const char* why = NULL;
+        if (forms[i][1]) expect_str(expr_to_string_free(simplify_sqrt(f, &why)), forms[i][1]);
+        if (forms[i][2]) expect_str(expr_to_string_free(differentiate_sqrt(f, &why)), forms[i][2]);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_rational_radicand PASSED (%zu exact, %zu refused, %zu forms)\n",
+           sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0], sizeof forms / sizeof forms[0]);
 }
 
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
@@ -2924,6 +2976,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_sqrt);
     RUN(test_reg_integrate_two_roots);
     RUN(test_reg_integrate_chebyshev);
+    RUN(test_reg_integrate_rational_radicand);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");

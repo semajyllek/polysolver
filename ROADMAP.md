@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 2,536 not answered today.
+problems in our input language each item would unblock, out of 2,504 not answered today.
 
 ## First: reach and trust
 
@@ -34,16 +34,20 @@ depend on, the languages most users work in, and integrals they can actually sta
 
 ## Square roots
 
-7. **Square roots of rational functions (M)** [147], such as `sqrt(1/x)` and `sqrt((x+1)/(x-1))`.
+7. **Substitution u = xⁿ (S–M)** [part of 1,076 with radicands of degree 3 or more]: an integrand xⁿ⁻¹·R(xⁿ, ...) is
+   (1/n)·R(u, ...) in u, which lowers the degree, as in `x*sqrt((1-x^2)/(1+x^2))` (quadratic in u = x²)
+   and `x^2*sqrt((1-x^3)/(1+x^3))`.
 8. **Square roots combined with exp, ln, sin or cos (L)** [569].
 9. **Definite integrals with square roots at multiples of π, or with several square roots (S).**
 10. **Poles whose residues generate only part of the roots' field (M),** such as
    `1/((x^4+1)*sqrt(3-x^2))`.
-11. **`sqrt(x^2)` as |x| (M)** [32], handled piecewise.
+11. **`sqrt(x^2)` as |x| (M)** [53], handled piecewise, including a square in a root's denominator
+    (`sqrt(-1+1/x^2)` is sqrt(1-x²)/|x|).
 12. **General algebraic functions (L):** Trager–Bronstein integration of any radical or
     algebraic function, the step that would match FriCAS's breadth. This includes other
-    fractional powers such as `x^(1/3)` and `(8x^3+27)^(2/3)` [about 430] and the elliptic
-    cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [1,070, of which 253 are products
+    fractional powers such as `x^(1/3)` and `(8x^3+27)^(2/3)` [about 430], roots of roots such as
+    `sqrt(1+sqrt(1+x^2))` [88], and the elliptic
+    cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [1,076, of which 254 are products
     of two or three roots such as `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))`].
 
 ## RootSums and exact constants

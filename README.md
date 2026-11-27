@@ -356,10 +356,12 @@ These are reported as not supported:
 - degree 3 or more, except the binomials above (elliptic integrals and beyond, such as `1/((x+2)*sqrt(x^3+1))`);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
-- roots of rational functions;
+- roots of other roots (`sqrt(1+sqrt(x))`), and roots of rational functions with a square in the denominator (`sqrt(1+1/x^2)` is sqrt(x^2+1)/|x|);
 - square roots mixed with exp, ln, sin or cos.
 
-**Several roots.** Up to four different radicands can appear together. The integrand is a sum of terms c·sqrt(U1)·sqrt(U2)·..., each integrated as one root of the product U1·U2·..., so it integrates when every product that occurs has degree 2 or less (`sqrt(x)*sqrt(x+1)` yes, `1/(sqrt(x)*sqrt(2+3x)*sqrt(2-3x))` no: its product is cubic). The answer keeps the roots apart, because `sqrt(x)*sqrt(x+1)` is `-sqrt(x^2+x)` for x < -1. A root that is a product of the others up to a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused.
+**Several roots.** Up to four different radicands can appear together. The integrand is a sum of terms c·sqrt(U1)·sqrt(U2)·..., each integrated as one root of the product U1·U2·..., so it integrates when every product that occurs has degree 2 or less or is a binomial (`sqrt(x)*sqrt(x+1)` yes, `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))` no: its product is a cubic that is not a binomial). The answer keeps the roots apart, because `sqrt(x)*sqrt(x+1)` is `-sqrt(x^2+x)` for x < -1. A root that is a product of the others up to a square (`sqrt(x^2+x)` beside `sqrt(x)` and `sqrt(x+1)`) is refused.
+
+**Rational functions under the root.** `sqrt(P/Q)` is `sqrt(P)/sqrt(Q)` wherever it is real (where P and Q are both negative, the two i's cancel), so it becomes two roots: `sqrt((x+1)/(x-1))` integrates to `sqrt(x + 1) * sqrt(x - 1) + ln(abs(x + sqrt(x + 1) * sqrt(x - 1)))`. The signs are chosen so that both roots are real somewhere the quotient is positive: `sqrt(x/(1-x))` uses `sqrt(x)` and `sqrt(1-x)`, and `sqrt(-1/x)` is `1/sqrt(-x)`.
 
 ```console
 $ ./polysolver integrate "sqrt(x+1)"
@@ -1200,7 +1202,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 - Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
   - `1/((x+2)*sqrt(x^3+1))` (elliptic, not a binomial);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
-  - square roots with exp/ln/sin/cos, or of rational functions;
+  - square roots with exp/ln/sin/cos, of other roots, or of rational functions with a square in the denominator;
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.

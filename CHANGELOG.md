@@ -21,6 +21,11 @@
   non-elementarity (`1/sqrt(x^3+1)`, `sqrt(1-x^4)`), the first proofs for square roots. Definite
   integrals of those give the number with that note. Rubi benchmark: 5,348 solved (was 5,194), 302
   proved non-elementary (was 101), 0 wrong.
+- **Square roots of rational functions:** `sqrt(P/Q)` becomes sqrt(P)/sqrt(Q), equal wherever it is real
+  (also where P and Q are both negative), with the signs chosen so the roots are real where the
+  quotient is positive (`sqrt(x/(1-x))` uses `sqrt(x)` and `sqrt(1-x)`; `sqrt(-1/x)` is `1/sqrt(-x)`).
+  `sqrt(1/x)`, `sqrt((x+1)/(x-1))` and `1/(x*sqrt(1/x+1))` integrate. Roots of roots now have their own
+  message. Rubi benchmark: 5,380 solved (was 5,348), 0 wrong.
 
 ## 0.1.0
 

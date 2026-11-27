@@ -347,6 +347,9 @@
 #define sqf_constant_of psi_sqf_constant_of
 #define sqf_ctx_copy psi_sqf_ctx_copy
 #define sqf_ctx_free psi_sqf_ctx_free
+#define sqf_cut_point psi_sqf_cut_point
+#define sqf_cuts psi_sqf_cuts
+#define sqf_cuts_free psi_sqf_cuts_free
 #define sqf_deriv psi_sqf_deriv
 #define sqf_expr psi_sqf_expr
 #define sqf_form psi_sqf_form

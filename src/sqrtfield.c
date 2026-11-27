@@ -233,7 +233,7 @@ static int root_index(SqfCtx* c, const Polynomial* U) {
 }
 
 // sqrt(g) for a polynomial g: r·y_i, or a rational r when g = r²
-static bool radical(SqfCtx* c, const Polynomial* g, Sqf* out) {
+static bool radical_poly(SqfCtx* c, const Polynomial* g, Sqf* out) {
     if (poly_is_zero(g)) { *out = sqf_rat(qfn_zero()); return true; }
     Rational r;
     rat_init(&r);
@@ -250,6 +250,86 @@ static bool radical(SqfCtx* c, const Polynomial* g, Sqf* out) {
     return i != -2;
 }
 
+// --- the real line cut at the real roots of a polynomial ---
+
+// mid strictly between intervals k - 1 and k with P(mid) ≠ 0, refining both as needed
+static void between(SqfCuts* C, int k, Rational* mid) {
+    RootInterval *a = &C->L.items[k - 1], *b = &C->L.items[k];
+    Rational v, w, half;
+    rat_init(&v); rat_init(&w); rat_init(&half);
+    mpq_set_ui(half.val, 1, 2);
+    for (int it = 0; it < 256; it++) {
+        rat_add(mid, &a->hi, &b->lo);
+        rat_mul(mid, mid, &half);
+        poly_eval_rat(&v, C->P, mid);
+        if (rat_cmp(&a->hi, &b->lo) <= 0 && !rat_is_zero(&v)) break;
+        rat_sub(&w, &a->hi, &a->lo); rat_mul(&w, &w, &half); refine_root(a, C->P, &w);
+        rat_sub(&w, &b->hi, &b->lo); rat_mul(&w, &w, &half); refine_root(b, C->P, &w);
+    }
+    rat_clear(&v); rat_clear(&w); rat_clear(&half);
+}
+
+void sqf_cut_point(SqfCuts* C, int k, Rational* pt) {
+    Rational one = rat_one_val();
+    if (C->L.count == 0) mpq_set_ui(pt->val, 0, 1);
+    else if (k == 0) rat_sub(pt, &C->L.items[0].lo, &one);
+    else if (k == C->L.count) rat_add(pt, &C->L.items[k - 1].hi, &one);
+    else between(C, k, pt);
+    rat_clear(&one);
+}
+
+SqfCuts sqf_cuts(const Polynomial* W) {
+    Polynomial* P = polynomial_degree(W) > 0 ? poly_square_free_part(W) : NULL;
+    return (SqfCuts){ P, P ? isolate_real_roots(P) : (RootIntervalList){ NULL, 0 } };
+}
+
+void sqf_cuts_free(SqfCuts* C) {
+    if (C->P) root_interval_list_free(&C->L);
+    free_polynomial(C->P);
+}
+
+// P < 0 at the rightmost sample point (between the real roots of P·Q) where P/Q > 0, so that sqrt(-P)/sqrt(-Q)
+// has real roots there: sqrt(x/(1-x)) = sqrt(x)/sqrt(1-x), not sqrt(-x)/sqrt(x-1); none: P a negative constant
+static bool flip_signs(const QFn* q) {
+    Polynomial* W = poly_multiply(q->num, q->den);
+    SqfCuts C = sqf_cuts(W);
+    Rational t, p, d;
+    rat_init(&t); rat_init(&p); rat_init(&d);
+    int sign = 0;
+    for (int k = C.L.count; k >= 0 && !sign; k--) {            // from the right: x -> +∞ first
+        sqf_cut_point(&C, k, &t);
+        poly_eval_rat(&p, q->num, &t);
+        poly_eval_rat(&d, q->den, &t);
+        if (mpq_sgn(p.val) * mpq_sgn(d.val) > 0) sign = mpq_sgn(p.val);
+    }
+    if (!sign) { poly_coeff(&p, q->num, 0); sign = polynomial_degree(q->num) == 0 && rat_is_negative(&p) ? -1 : 1; }
+    rat_clear(&t); rat_clear(&p); rat_clear(&d);
+    sqf_cuts_free(&C);
+    free_polynomial(W);
+    return sign < 0;
+}
+
+// sqrt(P/Q) as sqrt(P)/sqrt(Q), principal roots: equal wherever P/Q > 0 (for P, Q < 0 both roots are
+// imaginary and the i's cancel), and the other side is not real; so is sqrt(-P)/sqrt(-Q), the one taken
+// when flip_signs says so (sqrt(-1/x) = 1/sqrt(-x))
+static bool radical(SqfCtx* c, const QFn* q, Sqf* out) {
+    if (polynomial_degree(q->den) == 0) return radical_poly(c, q->num, out);   // the denominator is monic: 1
+    Rational m1 = rat_from_int(-1);
+    bool flip = flip_signs(q);
+    Polynomial *P = flip ? poly_scale(q->num, &m1) : poly_copy(q->num), *Q = flip ? poly_scale(q->den, &m1) : poly_copy(q->den);
+    Sqf sp, sq;
+    bool ok = radical_poly(c, P, &sp);
+    if (ok && !(ok = radical_poly(c, Q, &sq))) sqf_free(&sp);
+    if (ok) {
+        Sqf iq = sqf_inv(c, &sq);
+        *out = sqf_mul(c, &sp, &iq);
+        sqf_free(&sp); sqf_free(&sq); sqf_free(&iq);
+    }
+    free_polynomial(P); free_polynomial(Q);
+    rat_clear(&m1);
+    return ok;
+}
+
 // --- expressions -> Q(x)(y_1, ..., y_n) ---
 
 // e as a rational constant (an exponent); false when it depends on x or is not a rational function
@@ -263,15 +343,24 @@ bool sqf_constant_of(const Expr* e, Rational* k) {
 
 static bool conv(const Expr* e, SqfCtx* c, Sqf* out);
 
-// a polynomial operand (the argument of a square root)
-static bool conv_poly(const Expr* e, SqfCtx* c, Polynomial** p) {
+// a rational operand (the argument of a square root)
+static bool conv_rational(const Expr* e, SqfCtx* c, QFn* q) {
     Sqf f;
     if (!conv(e, c, &f)) return false;
-    bool ok = polynomial_degree(f.c[0].den) == 0;
+    bool ok = true;
     for (int S = 1; ok && S < f.size; S++) ok = qfn_is_zero(&f.c[S]);
-    if (ok) *p = poly_copy(f.c[0].num);                // the denominator is monic: 1
-    else c->why = "a square root of a rational function or of another root is not supported yet";
+    if (ok) *q = qfn_copy(&f.c[0]);
+    else c->why = "a square root of another square root is not supported yet";
     sqf_free(&f);
+    return ok;
+}
+
+// sqrt(e) for the argument e of a square root
+static bool conv_radical(const Expr* e, SqfCtx* c, Sqf* out) {
+    QFn q;
+    if (!conv_rational(e, c, &q)) return false;
+    bool ok = radical(c, &q, out);
+    qfn_free(&q);
     return ok;
 }
 
@@ -284,12 +373,10 @@ static bool conv_pow(const Expr* e, SqfCtx* c, Sqf* out) {
     ok = ok && (den == 1 || den == 2) && mpz_fits_slong_p(mpq_numref(k.val)) && labs(num) <= 256;
     if (!ok) c->why = "exponents must be integers or halves of integers (up to 256)";
     Sqf base;
-    Polynomial* g = NULL;
-    if (ok && den == 2) ok = conv_poly(e->binop.left, c, &g) && radical(c, g, &base);
+    if (ok && den == 2) ok = conv_radical(e->binop.left, c, &base);
     else if (ok) ok = conv(e->binop.left, c, &base);
     if (ok && num < 0 && sqf_is_zero(&base)) { ok = false; c->why = "division by zero"; sqf_free(&base); }
     if (ok) { *out = sqf_pow(c, &base, num); sqf_free(&base); }
-    free_polynomial(g);
     rat_clear(&k);
     return ok;
 }
@@ -336,12 +423,7 @@ static bool conv(const Expr* e, SqfCtx* c, Sqf* out) {
             return true;
         }
         case EXPR_BINOP: return conv_binop(e, c, out);
-        case EXPR_SQRT: {
-            Polynomial* g = NULL;
-            bool ok = conv_poly(e->fn_arg, c, &g) && radical(c, g, out);
-            free_polynomial(g);
-            return ok;
-        }
+        case EXPR_SQRT: return conv_radical(e->fn_arg, c, out);
         default:
             c->why = "a square root together with exp, ln, sin or cos is not supported yet";
             return false;

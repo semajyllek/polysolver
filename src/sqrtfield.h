@@ -7,6 +7,7 @@
 
 #include "expression.h"
 #include "expfield.h"
+#include "roots.h"
 
 #define SQF_ROOTS 4
 #define SQF_SLOTS (1 << SQF_ROOTS)
@@ -39,5 +40,15 @@ bool sqf_is_square(const Polynomial* p);           // a square in Q[x] (content 
 bool sqf_rational_square(const Rational* q);       // q = r² for a rational r
 bool sqf_same_poly(const Polynomial* p, const Polynomial* q);
 bool sqf_constant_of(const Expr* e, Rational* k);  // e a rational constant (an exponent): its value
+
+// the real line cut at the real roots of P, the square-free part of W (NULL for a constant W), isolated in L;
+// sample points k = 0 .. L.count: left of every root, strictly between two (refined as needed), right of all
+typedef struct {
+    Polynomial* P;
+    RootIntervalList L;
+} SqfCuts;
+SqfCuts sqf_cuts(const Polynomial* W);
+void sqf_cut_point(SqfCuts* C, int k, Rational* pt);
+void sqf_cuts_free(SqfCuts* C);
 
 #endif

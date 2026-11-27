@@ -1204,39 +1204,6 @@ static Expr* integrate_product(const Piece* p, const QFn* b, const char** why) {
     return F;
 }
 
-// the real line cut at the real roots of P (square-free), isolated in L
-typedef struct {
-    const Polynomial* P;
-    RootIntervalList L;
-} Cuts;
-
-// mid strictly between intervals k - 1 and k with P(mid) ≠ 0, refining both as needed
-static void between(Cuts* C, int k, Rational* mid) {
-    RootInterval *a = &C->L.items[k - 1], *b = &C->L.items[k];
-    Rational v, w, half;
-    rat_init(&v); rat_init(&w); rat_init(&half);
-    mpq_set_ui(half.val, 1, 2);
-    for (int it = 0; it < 256; it++) {
-        rat_add(mid, &a->hi, &b->lo);
-        rat_mul(mid, mid, &half);
-        poly_eval_rat(&v, C->P, mid);
-        if (rat_cmp(&a->hi, &b->lo) <= 0 && !rat_is_zero(&v)) break;
-        rat_sub(&w, &a->hi, &a->lo); rat_mul(&w, &w, &half); refine_root(a, C->P, &w);
-        rat_sub(&w, &b->hi, &b->lo); rat_mul(&w, &w, &half); refine_root(b, C->P, &w);
-    }
-    rat_clear(&v); rat_clear(&w); rat_clear(&half);
-}
-
-// the k-th piece's sample point (k = 0 .. L.count): left of every root, between two, or right of all
-static void sample_point(Cuts* C, int k, Rational* pt) {
-    Rational one = rat_one_val();
-    if (C->L.count == 0) mpq_set_ui(pt->val, 0, 1);
-    else if (k == 0) rat_sub(pt, &C->L.items[0].lo, &one);
-    else if (k == C->L.count) rat_add(pt, &C->L.items[k - 1].hi, &one);
-    else between(C, k, pt);
-    rat_clear(&one);
-}
-
 // every y_S with c_S ≠ 0 real at pt: the U_i in S have a positive product there (none is 0)
 static bool real_at(const SqfCtx* m, const Sqf* g, const Rational* pt) {
     int sign[SQF_ROOTS];
@@ -1257,18 +1224,17 @@ static bool real_at(const SqfCtx* m, const Sqf* g, const Rational* pt) {
 // product it uses is positive (sqrt(-9 - 4x^2) and sqrt(x - 2) + sqrt(1 - x) are real on none)
 static bool real_somewhere(const SqfCtx* m, const Sqf* g) {
     Polynomial* W = sqf_root_product(m, (1 << m->n) - 1);
-    Polynomial* P = polynomial_degree(W) > 0 ? poly_square_free_part(W) : NULL;
-    Cuts C = { P, P ? isolate_real_roots(P) : (RootIntervalList){ NULL, 0 } };
+    SqfCuts C = sqf_cuts(W);
     Rational pt;
     rat_init(&pt);
     bool found = false;
     for (int k = 0; k <= C.L.count && !found; k++) {
-        sample_point(&C, k, &pt);
+        sqf_cut_point(&C, k, &pt);
         found = real_at(m, g, &pt);
     }
     rat_clear(&pt);
-    if (P) root_interval_list_free(&C.L);
-    free_polynomial(W); free_polynomial(P);
+    sqf_cuts_free(&C);
+    free_polynomial(W);
     return found;
 }
 
