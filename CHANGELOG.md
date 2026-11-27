@@ -15,6 +15,12 @@
   (`1/sqrt(x^3-5x^2+3x+9)`, (x-3)²·(x+1)). The answers' algebraic parts are put back in canonical
   form (`atan(sqrt(x))`, not `atan(sqrt(3)*sqrt(x)/sqrt(3))`). Rubi benchmark: 5,194 solved (was
   4,613), 0 wrong.
+- **Chebyshev's theorem:** square roots of binomials x^j·(a + b·x^n) of any degree. ∫ x^m·(a + b·x^n)^p
+  is elementary exactly when (m+1)/n or (m+1)/n + p is an integer: then a substitution makes it
+  rational (`x^2/sqrt(x^3+1)`, `x^11*sqrt(x^4-2)`, `sqrt(x^4+x)`), otherwise the answer is a proof of
+  non-elementarity (`1/sqrt(x^3+1)`, `sqrt(1-x^4)`), the first proofs for square roots. Definite
+  integrals of those give the number with that note. Rubi benchmark: 5,348 solved (was 5,194), 302
+  proved non-elementary (was 101), 0 wrong.
 
 ## 0.1.0
 

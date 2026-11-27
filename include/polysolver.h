@@ -248,7 +248,7 @@ PS_API ps_expr* ps_parse_simplify(const char* input);
 PS_API ps_risch_result ps_integrate_exp(const ps_expr* f);
 PS_API ps_expr* ps_differentiate_exp(const ps_expr* f, const char** reason);
 PS_API ps_expr* ps_simplify_exp(const ps_expr* f, const char** reason);
-PS_API ps_risch_result ps_integrate_sqrt(const ps_expr* f);                          // RISCH_OK or RISCH_UNSUPPORTED (never a proof)
+PS_API ps_risch_result ps_integrate_sqrt(const ps_expr* f);                          // RISCH_OK, a proof only by Chebyshev, or UNSUPPORTED
 PS_API ps_expr* ps_differentiate_sqrt(const ps_expr* f, const char** why);           // NULL with *why on failure
 PS_API ps_expr* ps_simplify_sqrt(const ps_expr* f, const char** why);
 PS_API ps_definite_result ps_integrate_definite(ps_expr* f, const ps_bounds* ab);

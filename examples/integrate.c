@@ -1,6 +1,6 @@
 // Indefinite integrals: rational functions (ps_integrate), exp/ln/sin/cos (ps_integrate_exp, the
-// Risch algorithm, which also proves when no elementary antiderivative exists), and one square
-// root of a quadratic (ps_integrate_sqrt).
+// Risch algorithm, which also proves when no elementary antiderivative exists), and square roots
+// (ps_integrate_sqrt: quadratics, and binomials by Chebyshev's theorem).
 #include "polysolver.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,14 +13,19 @@ static void rational(const char* text) {
     free(s); ps_expr_free(F); ps_expr_free(f);
 }
 
-static void risch(const char* text) {
-    ps_expr* f = ps_parse(text);
-    ps_risch_result r = ps_integrate_exp(f);
+// an answer, a proof (the part with no elementary antiderivative), or the reason it is unsupported
+static void show(const char* text, ps_risch_result r) {
     char* s = r.result ? ps_expr_to_string(r.result) : NULL;
     if (r.status == PS_RISCH_OK) printf("∫ %-22s = %s\n", text, s);
     else if (r.status == PS_RISCH_NONELEMENTARY) printf("∫ %-22s : no elementary antiderivative (the part %s)\n", text, s);
     else printf("∫ %-22s : unsupported (%s)\n", text, r.reason);
-    free(s); ps_expr_free(r.result); ps_expr_free(f);
+    free(s); ps_expr_free(r.result);
+}
+
+static void risch(const char* text) {
+    ps_expr* f = ps_parse(text);
+    show(text, ps_integrate_exp(f));
+    ps_expr_free(f);
 }
 
 int main(void) {
@@ -37,13 +42,11 @@ int main(void) {
     risch("exp(x^2)");                            // proved non-elementary
     risch("ln(x)/(x+1)");
 
-    const char* roots[] = { "sqrt(x^2+1)", "1/sqrt(1-x^2)", "x/sqrt(x+1)" };
-    for (size_t i = 0; i < 3; i++) {              // ps_integrate_sqrt: PS_RISCH_OK or PS_RISCH_UNSUPPORTED
+    const char* roots[] = { "sqrt(x^2+1)", "1/sqrt(1-x^2)", "x/sqrt(x+1)", "x^2/sqrt(x^3+1)", "1/sqrt(x^3+1)" };
+    for (size_t i = 0; i < 5; i++) {              // ps_integrate_sqrt: a proof only by Chebyshev's theorem
         ps_expr* f = ps_parse(roots[i]);
-        ps_risch_result r = ps_integrate_sqrt(f);
-        char* s = r.result ? ps_expr_to_string(r.result) : NULL;
-        printf("∫ %-22s = %s\n", roots[i], s ? s : r.reason);
-        free(s); ps_expr_free(r.result); ps_expr_free(f);
+        show(roots[i], ps_integrate_sqrt(f));
+        ps_expr_free(f);
     }
 
     const char* why = NULL;                       // ps_differentiate_exp: the same expressions

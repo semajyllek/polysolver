@@ -124,22 +124,24 @@ static int print_and_free(Expr* e) {
     return 0;
 }
 
+// an antiderivative, a proof that there is none (not an error), or why it was not found; the exit code
+static int print_risch(RischResult r) {
+    if (r.status == RISCH_OK) return print_and_free(r.result);
+    if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }
+    char* t = expr_to_string(r.result);
+    printf("no elementary antiderivative: the part %s %s\n", t, r.reason + strlen("has no elementary antiderivative "));
+    free(t);
+    free_expr(r.result);
+    return 0;
+}
+
 // actions on an expression with exp(...): simplify, differentiate, integrate (Risch)
 static int handle_exp(const char* action, Expr* raw) {
     const char* why = NULL;
     Expr* out = NULL;
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
-        RischResult r = integrate_exp(raw);
-        if (r.status == RISCH_OK) rc = print_and_free(r.result);
-        else if (r.status == RISCH_NONELEMENTARY) {        // a proof, not an error
-            char* t = expr_to_string(r.result);
-            printf("no elementary antiderivative: the part %s %s\n", t, r.reason + strlen("has no elementary antiderivative "));
-            free(t);
-            free_expr(r.result);
-            rc = 0;
-        }
-        else fprintf(stderr, "Error: could not integrate: %s.\n", r.reason);
+        rc = print_risch(integrate_exp(raw));
     } else if (strcmp(action, "differentiate") == 0 || strcmp(action, "simplify") == 0) {
         out = action[0] == 'd' ? differentiate_exp(raw, &why) : simplify_exp(raw, &why);
         if (out) rc = print_and_free(out);
@@ -156,9 +158,7 @@ static int handle_sqrt(const char* action, Expr* raw) {
     const char* why = NULL;
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
-        RischResult r = integrate_sqrt(raw);
-        if (r.status == RISCH_OK) rc = print_and_free(r.result);
-        else fprintf(stderr, "Error: could not integrate: %s.\n", r.reason);
+        rc = print_risch(integrate_sqrt(raw));
     } else if (strcmp(action, "differentiate") == 0 || strcmp(action, "simplify") == 0) {
         Expr* out = action[0] == 'd' ? differentiate_sqrt(raw, &why) : simplify_sqrt(raw, &why);
         if (out) rc = print_and_free(out);

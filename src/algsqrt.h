@@ -4,7 +4,8 @@
 // rational point), the integral becomes a rational one in t, and t = T(x, y) is substituted
 // back. Without a rational point, partial fractions and Hermite steps reduce b·y to λ/y and
 // simple poles r/(d·y), whose ln/atan or RootSum terms come from sqrtlog.c. deg U >= 3 (elliptic
-// and beyond), and poles whose residues generate only part of Q(ρ), are unsupported. Several
+// and beyond), and poles whose residues generate only part of Q(ρ), are unsupported,
+// except binomials U = x^j·(a + b·x^n): Chebyshev's theorem gives a substitution or a proof. Several
 // independent radicands (sqrtfield.c) integrate piece by piece: c_S·y_S as one root of the product
 // of the U_i in S, the roots put back unmerged; definite integrals need one root.
 #ifndef ALGSQRT_H
@@ -15,7 +16,7 @@
 #include "definite.h"
 
 bool expr_has_sqrt(const Expr* e);                          // sqrt(...) or a half-integer power
-RischResult integrate_sqrt(const Expr* f);                  // RISCH_OK or RISCH_UNSUPPORTED (never a proof)
+RischResult integrate_sqrt(const Expr* f);                  // RISCH_OK, a proof only by Chebyshev (binomials), or UNSUPPORTED
 Expr* differentiate_sqrt(const Expr* f, const char** why);  // NULL with *why on failure
 Expr* simplify_sqrt(const Expr* f, const char** why);
 

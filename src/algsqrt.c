@@ -864,13 +864,167 @@ static Expr* integrate_constant_root(const SqCtx* c, const QFn* b, const char** 
     return r;
 }
 
+// --- binomial radicands of degree >= 3: Chebyshev's theorem ---
+
+// the reason of a proof; integrate_pieces knows it by its address
+static const char CHEBYSHEV_PROOF[] = "has no elementary antiderivative (Chebyshev: x^m·(a + b·x^n)^p is elementary "
+                                      "only when p, (m + 1)/n or (m + 1)/n + p is an integer)";
+
+// b·sqrt(U) = c·x^m·(a + b·x^n)^p for U = x^j·(a + b·x^n): m2 = 2m, p2 = 2p (odd), lo = a, hi = b
+typedef struct {
+    Rational lo, hi, c;
+    int j, n, m2, p2;
+} Binomial;
+
+static void binomial_free(Binomial* B) { rat_clear(&B->lo); rat_clear(&B->hi); rat_clear(&B->c); }
+
+static int term_count(const Polynomial* p) {
+    int k = 0;
+    for (const Term* t = p->head; t; t = t->next) k++;
+    return k;
+}
+
+// *p divided by B as often as it goes (*p replaced); how often
+static int strip_factor(Polynomial** p, const Polynomial* B) {
+    for (int e = 0;; e++) {
+        PolyDivResult d = poly_divmod(*p, B);
+        bool exact = poly_is_zero(d.remainder);
+        free_polynomial(d.remainder);
+        if (!exact) { free_polynomial(d.quotient); return e; }
+        free_polynomial(*p);
+        *p = d.quotient;
+    }
+}
+
+// U = x^j·B with B = a + b·x^n (U has two terms) and b = c·x^k·B^e (j/2 + k = m, e + 1/2 = p); false otherwise
+static bool binomial_of(const Polynomial* U, const QFn* b, Binomial* out) {
+    if (term_count(U) != 2) return false;
+    const Term *hi = U->head, *lo = hi->next;
+    Polynomial* B = create_polynomial();
+    add_term(B, &hi->coeff, hi->exponent - lo->exponent);
+    add_term(B, &lo->coeff, 0);
+    Polynomial *num = poly_copy(b->num), *den = poly_copy(b->den);
+    int e = strip_factor(&num, B) - strip_factor(&den, B);
+    bool ok = term_count(num) == 1 && term_count(den) == 1;   // what is left: monomials
+    if (ok) {
+        rat_init_set(&out->lo, &lo->coeff); rat_init_set(&out->hi, &hi->coeff); rat_init(&out->c);
+        rat_div(&out->c, &num->head->coeff, &den->head->coeff);
+        out->j = lo->exponent;
+        out->n = hi->exponent - lo->exponent;
+        out->m2 = 2 * (num->head->exponent - den->head->exponent) + out->j;
+        out->p2 = 2 * e + 1;
+    }
+    free_polynomial(B); free_polynomial(num); free_polynomial(den);
+    return ok;
+}
+
+// x^k for any integer k
+static QFn x_power(int k) {
+    Rational one = rat_one_val();
+    Polynomial *p = create_polynomial(), *q = create_polynomial();
+    add_term(k >= 0 ? p : q, &one, abs(k));
+    add_term(k >= 0 ? q : p, &one, 0);
+    rat_clear(&one);
+    return qfn_from(p, q);
+}
+
+// P^k for any integer k (P ≠ 0)
+static QFn poly_ipow(const Polynomial* P, int k) {
+    Rational one = rat_one_val();
+    Polynomial* q = poly_pow(P, (unsigned)abs(k));
+    QFn r = k >= 0 ? qfn_from(q, poly_constant(&one)) : qfn_from(poly_constant(&one), q);
+    rat_clear(&one);
+    return r;
+}
+
+// the substitution u = x^n (t² = a + b·u: alpha = a, beta = b, sign +1) or u = x^-n (t² = b + a·u: alpha = b,
+// beta = a, sign -1), under which c·x^m·(a + b·x^n)^p·dx = sign·(c/n)·u^k·t^p2·du, du = 2t/beta·dt
+typedef struct {
+    const Rational *alpha, *beta;
+    int k, sign;
+} Subst;
+
+// R(t) = sign·(2c/(n·beta))·((t² - alpha)/beta)^k·t^(p2 + 1)
+static QFn binomial_integrand(const Binomial* B, const Subst* S) {
+    Rational s, nb, ib, ab;
+    rat_init(&s); rat_init(&nb); rat_init(&ib); rat_init(&ab);
+    Rational n = rat_from_int(B->n * S->sign), one = rat_one_val();
+    rat_mul(&nb, &n, S->beta);
+    rat_div(&s, &B->c, &nb);
+    rat_add(&s, &s, &s);                                      // 2c/(sign·n·beta)
+    rat_div(&ib, &one, S->beta);
+    rat_div(&ab, S->alpha, S->beta);
+    rat_neg(&ab, &ab);
+    Polynomial* u = create_polynomial();                      // (t² - alpha)/beta
+    add_term(u, &ib, 2);
+    add_term(u, &ab, 0);
+    QFn uk = poly_ipow(u, S->k), tp = x_power(B->p2 + 1), cs = qfn_rat(&s), m = qfn_mul(&uk, &tp), R = qfn_mul(&m, &cs);
+    qfn_free(&uk); qfn_free(&tp); qfn_free(&cs); qfn_free(&m);
+    free_polynomial(u);
+    rat_clear(&s); rat_clear(&nb); rat_clear(&ib); rat_clear(&ab); rat_clear(&n); rat_clear(&one);
+    return R;
+}
+
+// the rational integrand R(t) and t = T(x, y)
+typedef struct {
+    const QFn* R;
+    const SqFn* T;
+} Substituted;
+
+// R(T)·T' = b·y in Q(x)(y): then F(T) has derivative b·y whenever F' = R
+static bool binomial_checks(const SqCtx* c, const Substituted* s, const QFn* b) {
+    SqFn RT = qfn_at_sq(c, s->R, s->T), dT = sq_deriv(c, s->T), lhs = sq_mul(c, &RT, &dT), rhs = { qfn_zero(), qfn_copy(b) };
+    bool ok = sq_equal(&lhs, &rhs);
+    sq_free(&RT); sq_free(&dT); sq_free(&lhs); sq_free(&rhs);
+    return ok;
+}
+
+// ∫ R(t) dt with t = T(x, y) substituted back; NULL with *why
+static Expr* integrate_substituted(const SqCtx* c, const Substituted* s, const char** why) {
+    Expr* r = qfn_expr(s->R);
+    Expr* Ft = integrate(r, "x");
+    Expr* F = NULL;
+    if (!Ft) *why = integrate_error();
+    else { F = back_sum(Ft, &(Back){ c, s->T }); free_expr(Ft); }
+    free_expr(r);
+    return F;
+}
+
+// ∫ b·y for a binomial radicand U = x^j·(a + b·x^n), b·y = c·x^m·(a + b·x^n)^p: t = y (u = x^n) when
+// (m + 1)/n is an integer, t = y/x^((n + j)/2) (u = x^-n) when (m + 1)/n + p is, otherwise not elementary
+// (Chebyshev; p is never an integer here); NULL with *why (CHEBYSHEV_PROOF for a proof)
+static Expr* integrate_binomial(const SqCtx* c, const QFn* b, const char** why) {
+    Binomial B;
+    if (!binomial_of(c->U, b, &B)) {
+        *why = "square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported, "
+               "except x^m·(a + b·x^n)^p";
+        return NULL;
+    }
+    int n2 = 2 * B.n, r1 = B.m2 + 2, r2 = r1 + B.n * B.p2;   // (m + 1)/n = r1/n2, (m + 1)/n + p = r2/n2
+    bool first = B.j == 0 && r1 % n2 == 0;                     // j = 0: t² = a + b·x^n is U itself
+    Expr* F = NULL;
+    if (!first && r2 % n2) *why = CHEBYSHEV_PROOF;
+    else {
+        Subst S = first ? (Subst){ &B.lo, &B.hi, r1 / n2 - 1, 1 } : (Subst){ &B.hi, &B.lo, -r2 / n2 - 1, -1 };
+        QFn R = binomial_integrand(&B, &S);
+        SqFn T = { qfn_zero(), first ? qfn_const(1, 1) : x_power(-(B.n + B.j) / 2) };   // n + j is even here
+        Substituted s = { &R, &T };
+        if (!binomial_checks(c, &s, b)) *why = "internal check failed: the binomial substitution does not invert";
+        else F = integrate_substituted(c, &s, why);
+        qfn_free(&R); sq_free(&T);
+    }
+    binomial_free(&B);
+    return F;
+}
+
 // ∫ b·sqrt(U) for one radicand (normalized): rationally parametrized or reduced for deg U <= 2,
-// sqrt(m)·∫ b for a constant; NULL with *why
+// sqrt(m)·∫ b for a constant, Chebyshev's substitutions for a binomial; NULL with *why
 static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** why) {
     int deg = polynomial_degree(U);
-    if (deg > 2) { *why = "square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported"; return NULL; }
     SqCtx c = { poly_copy(U), NULL };
-    Expr* F = deg == 0 ? integrate_constant_root(&c, b, why) : integrate_root_part(&c, b, why);
+    Expr* F = deg == 0 ? integrate_constant_root(&c, b, why)
+            : deg <= 2 ? integrate_root_part(&c, b, why)
+                       : integrate_binomial(&c, b, why);
     free_polynomial(c.U);
     return F;
 }
@@ -1174,15 +1328,36 @@ static bool agrees_where_real(const Expr* F, const Expr* f) {
     return true;
 }
 
-// ∫ g = Σ_S ∫ c_S·y_S, the rational part first; NULL with *why
-static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, const char** why) {
+// c_S·y_S alone, as an expression
+static Expr* piece_expr(const SqfCtx* m, const Sqf* g, int S) {
+    Sqf h = { .size = g->size };
+    for (int T = 0; T < g->size; T++) h.c[T] = T == S ? qfn_copy(&g->c[S]) : qfn_zero();
+    Expr* e = sqf_expr(m, &h);
+    sqf_free(&h);
+    return e;
+}
+
+// why integrate_pieces failed, and the piece with no elementary integral when that is proved
+typedef struct {
+    const char* why;
+    Expr* part;
+} Failure;
+
+// ∫ g = Σ_S ∫ c_S·y_S, the rational part first; NULL with *out. One piece proved not elementary proves
+// it for g: the automorphisms y_i -> ±y_i carry an elementary ∫ g to elementary integrals of their
+// images, whose signed average is ∫ c_S·y_S (Liouville's form survives both steps)
+static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
     Expr* F = NULL;
-    for (int S = 0; S < g->size; S++) {
+    for (int S = 0; S < g->size && !out->part; S++) {
         if (qfn_is_zero(&g->c[S])) continue;
-        Expr* P = S == 0 ? integrate_rational_part(&g->c[0], why) : integrate_product(&(Piece){ m, S }, &g->c[S], why);
-        if (!P) { free_expr(F); return NULL; }
-        F = F ? create_add(F, P) : P;
+        const char* why = NULL;
+        Expr* P = S == 0 ? integrate_rational_part(&g->c[0], &why) : integrate_product(&(Piece){ m, S }, &g->c[S], &why);
+        if (P) { F = F ? create_add(F, P) : P; continue; }
+        if (!why) why = "internal error: a piece failed without a reason";   // never dropped silently
+        if (why == CHEBYSHEV_PROOF) out->part = piece_expr(m, g, S);   // a proof outranks an unsupported piece
+        if (!out->why || out->part) out->why = why;
     }
+    if (out->why) { free_expr(F); return NULL; }
     return F ? F : create_const(0);
 }
 
@@ -1191,16 +1366,17 @@ RischResult integrate_sqrt(const Expr* f) {
     Sqf g;
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
     if (!sqf_form(f, &m, &g)) { r.reason = m.why; sqf_ctx_free(&m); return r; }
-    const char* why = NULL;
+    Failure fail = { NULL, NULL };
     Expr* F = NULL;
-    if (!real_somewhere(&m, &g)) why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
-    else if ((F = integrate_pieces(&m, &g, &why)) && !agrees_where_real(F, f)) {
-        why = "internal check failed: the square-root integral does not differentiate back";
+    if (!real_somewhere(&m, &g)) fail.why = m.n > 1 ? "the square roots are real together on no interval" : "the square root is real on no interval (its radicand is never positive)";
+    else if ((F = integrate_pieces(&m, &g, &fail)) && !agrees_where_real(F, f)) {
+        fail.why = "internal check failed: the square-root integral does not differentiate back";
         free_expr(F);
         F = NULL;
     }
     if (F) { r.status = RISCH_OK; r.result = F; }
-    else r.reason = why;
+    else if (fail.part) r = (RischResult){ RISCH_NONELEMENTARY, fail.part, fail.why };
+    else r.reason = fail.why;
     sqf_free(&g);
     sqf_ctx_free(&m);
     return r;

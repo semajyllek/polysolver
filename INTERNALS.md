@@ -1453,10 +1453,10 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
   - `∫₀^∞ 1/(1 + x²)^(3/2) = 1`, `∫₀^∞ (sqrt(x² + 1) − x)² = 2/3`, `∫₀^∞ 1/((x + 1)·sqrt(x)) = π`.
   - `∫₋₁^½ 1/((x² + 1)·sqrt(3 − x²))` crosses the atan jump at 0.
   - `∫₀¹ sqrt(1 − x²) = π/4`, `∫₀¹ 1/sqrt(x(1 − x)) = π` and `∫₀¹ 1/sqrt(1 + x²) = ln(1 + √2)`.
-  - `∫₀¹ 1/sqrt(x³ + 1) ≈ 0.9096042426`, given as a number because the integral is elliptic.
+  - `∫₀¹ 1/sqrt(x³ + 1) ≈ 0.9096042426`, given as a number because the integral is not elementary (§11.12).
 
 **Not supported:**
-- deg U ≥ 3 once square factors are taken out (§11.11; elliptic and beyond; definite integrals give the number);
+- deg U ≥ 3 once square factors are taken out, except binomials (§11.12; elliptic and beyond; definite integrals give the number);
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
 - two radicands in a definite integral;
 - roots of rational functions;
@@ -1481,7 +1481,7 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - **Output.** `Σ A_S·y_S / D` over the lcm D of the denominators, y_S printed as `sqrt(U_i)·sqrt(U_j)`. With one root, `algsqrt.c` keeps its own form `a + b·y`.
 
 **Integration** (`algsqrt.c`). `∫ f = Σ_S ∫ c_S·y_S`, and y_S² = W_S, the product of the U_i in S.
-- **One root per piece** (a single root too, when its radicand has a square factor). Write W_S = (q·h)²·N: h² the square part of W_S's square-free decomposition, q² a constant square, N normalized. Then y_S = ±q·h·sqrt(N), and `∫ (q·h·c_S)·sqrt(N)` is a one-root integral (§11.10), so a piece needs deg N ≤ 2: `sqrt(x^2-1)/sqrt(x^4-1)` has W = (x² − 1)²·(x² + 1).
+- **One root per piece** (a single root too, when its radicand has a square factor). Write W_S = (q·h)²·N: h² the square part of W_S's square-free decomposition, q² a constant square, N normalized. Then y_S = ±q·h·sqrt(N), and `∫ (q·h·c_S)·sqrt(N)` is a one-root integral (§11.10), so a piece needs deg N ≤ 2 or a binomial N (§11.12): `sqrt(x^2-1)/sqrt(x^4-1)` has W = (x² − 1)²·(x² + 1).
 - **The roots put back.** Every sqrt(N) in that answer becomes y_S/(q·h), with 1/(q·h) folded into a constant or polynomial coefficient. This is exact: the antiderivative identities of §11.10 hold for any w with w² = N and w' = N'/(2w), and y_S/(q·h) is one (only the other direction, writing a root as a product, changes signs, and that is refused above). The merged root would be wrong where the roots are imaginary: sqrt(x)·sqrt(x − 1) = −sqrt(x² − x) for x < 0.
 - **Canonical form.** The swap is textual, so it can leave folds such as `sqrt(3)·sqrt(x)/sqrt(3)` or `/(x + 1)/(x + 1)`. Each maximal algebraic subtree with a root (a coefficient, a summand, an ln or atan argument) is then converted back through the field and printed canonically, unless that is longer: rationalizing through conjugates can grow an ln argument such as (A − √3)/(A + √3). The pass is idempotent, because the canonical form of a canonical form is itself. `∫ sqrt(3)·sqrt(x)/(x + 1)` comes out as `2·sqrt(3)·sqrt(x) − 2·sqrt(3)·atan(sqrt(x))`.
 - **Real somewhere.** The integrand must be real on some interval: between consecutive real roots of the square-free part of Π U_i (isolating intervals refined until a point strictly between them is not a root), every y_S with c_S ≠ 0 has W_S > 0. `sqrt(x - 2) + sqrt(1 - x)` is refused. With one root this is the never-positive test of §11.10.
@@ -1489,9 +1489,29 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - **Examples.**
   - `∫ sqrt(x)·sqrt(x + 1) = (x/2 + 1/4)·sqrt(x)·sqrt(x + 1) − 1/8·ln|2x + 1 + 2·sqrt(x)·sqrt(x + 1)|`.
   - `∫ 1/(sqrt(x) + sqrt(x + 1)) = −2/3·x·sqrt(x) + (2/3·x + 2/3)·sqrt(x + 1)`, through the conjugate.
-  - `∫ 1/(sqrt(x)·sqrt(2 + 3x)·sqrt(2 − 3x))` is refused: its only piece is the cubic triple product.
+  - `∫ 1/(sqrt(x)·sqrt(x + 1)·sqrt(x + 2))` is refused: its only piece is the cubic triple product (a binomial one, such as `sqrt(x)·sqrt(2 + 3x)·sqrt(2 − 3x)`, goes to §11.12).
 
 **Tests.** `test_reg_integrate_two_roots` pins 11 answers, each checked by its numeric derivative, 5 refusals by reason (cubic product, dependent root, never real together, real together on no interval, a fifth root) and 3 simplify/differentiate forms. On the Rubi benchmark, 571 of the 1,289 problems refused for two roots before are solved, 0 wrong; 704 have a product of degree 3 or more. Taking squares out also solves 10 one-root integrals refused as elliptic before, such as `1/sqrt(x^3-5x^2+3x+9)` = `1/sqrt((x-3)^2·(x+1))`.
+
+### 11.12 Binomial radicands: Chebyshev's theorem (`algsqrt.c`)
+
+**When it applies.** A one-root piece b·sqrt(U) with deg U ≥ 3 (after squares are taken out, §11.11) is a binomial differential when U = x^j·B has two terms, B = a + b·x^n (j = 0 or 1, as U is square-free), and dividing b by B as often as it goes leaves a monomial: b = c·x^k·B^e. Then b·sqrt(U) = c·x^m·B^p (on x > 0; for x < 0 the substitution x → −x gives the same form) with m = k + j/2 and p = e + 1/2. Everything else of degree 3 or more stays unsupported (`1/((x+2)*sqrt(x^3+1))`).
+
+**The theorem.** For rational m, n, p and a, b ≠ 0, ∫ x^m·(a + b·x^n)^p is elementary exactly when p, (m + 1)/n or (m + 1)/n + p is an integer (Chebyshev, 1853). Here p is never an integer, so the answer is decided by the other two, kept as integers over 2n.
+- **(m + 1)/n an integer** (only with j = 0): u = x^n and t = sqrt(a + b·u) = y give `c·x^m·B^p·dx = (c/n)·u^((m+1)/n − 1)·t^(2p)·du`, du = 2t/b·dt, u = (t² − a)/b.
+- **(m + 1)/n + p an integer:** write B^p = x^(np)·(b + a·x^−n)^p; u = x^−n and t = sqrt(b + a·u) = y/x^((n+j)/2) (n + j is even here, so T is in Q(x)(y)) give `−(c/n)·u^k'·t^(2p)·du`, k' = −(m + 1)/n − p − 1, du = 2t/a·dt.
+- **Neither:** the piece has no elementary antiderivative. The result is `RISCH_NONELEMENTARY` with that piece, the only proofs on the square-root path.
+
+**Exactness.** R(t) is rational; R(T)·T' = b·y is checked exactly in Q(x)(y) before R is integrated (by `integrate`) and t = T is substituted back as for a parametrization (§11.10). As there, T need only satisfy T² = t²(T) formally, so x^((n+j)/2) needs no absolute value.
+
+**Several pieces.** One piece proved non-elementary proves it for the whole integrand, whatever the other pieces do: the automorphisms y_i → ±y_i of Q(x)(y_1, .., y_n) carry Liouville's form of an elementary ∫ f to that of each image, and the signed average of the images is c_S·y_S. So `integrate_pieces` keeps going past an unsupported piece to look for a proof, which `1/((x+2)*sqrt(x^3+2)) + 1/sqrt(x^3+1)` gets.
+
+**Examples.**
+- `∫ x²/sqrt(x³ + 1) = 2/3·sqrt(x³ + 1)`, `∫ 1/(x·sqrt(x³ + 1)) = 1/3·ln|(y − 1)/(y + 1)|` (first case).
+- `∫ sqrt(x⁶ + 1)/x⁴` and `∫ sqrt(x)·sqrt(x³ + 1)` = `∫ sqrt(x⁴ + x)` (second case; j = 1, n = 3).
+- `1/sqrt(x³ + 1)`, `sqrt(1 − x⁴)`, `1/sqrt(x³ + x)` and `1/(sqrt(x)·sqrt(2 + 3x)·sqrt(2 − 3x))` (the binomial 4x − 9x³) are proved non-elementary; definite integrals of them give the number with "no elementary antiderivative".
+
+**Tests.** `test_reg_integrate_chebyshev` pins 9 answers, each checked by its numeric derivative, and 7 proofs. On the Rubi benchmark, 154 problems refused as elliptic before are solved and 201 proved non-elementary, every one with an elliptic or hypergeometric answer in Rubi; 0 wrong.
 
 ## 12. CLI Pipeline
 

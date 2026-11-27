@@ -661,6 +661,14 @@ static double quadrature(const SqrtShape* s, const Rational* lo, const Rational*
 
 #define AGREE_SQRT 1e-8 // relative agreement required between the exact value and the quadrature
 
+// why F gives no exact value: the reason, or that a proof leaves only the number (F's part freed)
+static const char* no_antiderivative(RischResult* F) {
+    if (F->status != RISCH_NONELEMENTARY) return F->reason;
+    free_expr(F->result);
+    F->result = NULL;
+    return "no elementary antiderivative, so only the numeric value is given";
+}
+
 static DefiniteResult fail(const char* error) { return (DefiniteResult){ NULL, 0, error, NULL }; }
 
 static const char* const POLE_ERROR = "the integrand has a pole in [a, b], so the integral diverges";
@@ -688,7 +696,7 @@ static DefiniteResult finite_range(const Expr* f, const Rational* a, const Ratio
         Expr* v = F.status == RISCH_OK ? exact_difference(F.result, s.U, (const Rational*[]){ a, b }) : NULL;
         bool ok = true;
         double d = v ? expr_eval(v, 0, &ok) : 0;
-        if (F.status != RISCH_OK) r.note = F.reason;
+        if (F.status != RISCH_OK) r.note = no_antiderivative(&F);
         else if (!v) r.note = "the antiderivative could not be evaluated exactly at a bound";
         else if (ok && fabs(d - r.approx) <= AGREE_SQRT * (1 + fabs(r.approx))) r.exact = v;
         else r.note = "internal check failed: exact value disagrees with quadrature";
@@ -840,7 +848,7 @@ static Expr* exact_tail(const SqrtShape* s, const Rational* c, const char** why)
     Expr* f = shape_expr(s);
     RischResult F = integrate_sqrt(f);
     free_expr(f);
-    *why = F.status == RISCH_OK ? "the antiderivative could not be evaluated exactly at infinity" : F.reason;
+    *why = F.status == RISCH_OK ? "the antiderivative could not be evaluated exactly at infinity" : no_antiderivative(&F);
     if (F.status != RISCH_OK) return NULL;
     Expr* M = merged_logs(F.result);
     Expr* Fu = at_reciprocal(M);

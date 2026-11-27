@@ -347,12 +347,13 @@ no elementary antiderivative: the part -1 / ln(abs(x)) (Risch: its residues are 
 
 ### Square roots
 
-Here the input has square roots `sqrt(U)` of polynomials, or powers like `x^(3/2)`. Roots of the same U up to a constant square are one root: `sqrt(4x+4)` is `2*sqrt(x+1)`. `simplify` and `differentiate` work for any U, and `integrate` for deg U <= 2 once square factors are taken out (`sqrt((x-3)^2*(x+1))` integrates like `sqrt(x+1)`).
+Here the input has square roots `sqrt(U)` of polynomials, or powers like `x^(3/2)`. Roots of the same U up to a constant square are one root: `sqrt(4x+4)` is `2*sqrt(x+1)`. `simplify` and `differentiate` work for any U, and `integrate` for deg U <= 2 once square factors are taken out (`sqrt((x-3)^2*(x+1))` integrates like `sqrt(x+1)`), and for binomials of any degree.
 - **With a rational parametrization.** The conic y² = U is parametrized rationally: `t = y` for linear U, Euler's `t = y + s·x` when the leading coefficient is `s²`, otherwise a line through a rational point. The rational function of t is integrated exactly and substituted back, after checking that the parametrization inverts exactly.
+- **Binomials (Chebyshev).** For U = x^j·(a + b·x^n) of degree 3 or more (j = 0 or 1) and an integrand c·x^k·(a + b·x^n)^e·sqrt(U), that is x^m·(a + b·x^n)^p with p a half-integer, Chebyshev's theorem decides: the integral is elementary exactly when (m+1)/n or (m+1)/n + p is an integer. Then the substitution t = sqrt(U) (u = x^n) or t = sqrt(U)/x^((n+j)/2) (u = x^-n) makes it rational, checked exactly; otherwise the answer is a proof that there is no elementary antiderivative (`1/sqrt(x^3+1)`, `sqrt(1-x^4)`).
 - **Without one.** A conic with no rational point (`3 - x^2`: x² + y² = 3 has none) is reduced directly. Partial fractions and Hermite steps leave `λ·∫ 1/sqrt(U)` and simple poles `r/(d·sqrt(U))`. Those give real ln/atan terms with square-root coefficients when the roots of d combine through a norm (every linear d, and `x^2+1`), otherwise a RootSum.
 
 These are reported as not supported:
-- degree 3 or more (elliptic integrals and beyond);
+- degree 3 or more, except the binomials above (elliptic integrals and beyond, such as `1/((x+2)*sqrt(x^3+1))`);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
 - roots of rational functions;
@@ -412,8 +413,17 @@ $ ./polysolver differentiate "x*sqrt(1-x^2)"
 $ ./polysolver simplify "1/(1+sqrt(x+1))"
 (-1 + sqrt(x + 1)) / x
 
+$ ./polysolver integrate "x^2/sqrt(x^3+1)"
+2/3 * sqrt(x^3 + 1)
+
+$ ./polysolver integrate "x^11*sqrt(x^4-2)"
+(1/14x^12 - 1/35x^8 - 8/105x^4 - 32/105) * sqrt(x^4 - 2)
+
 $ ./polysolver integrate "1/sqrt(x^3+1)"
-Error: could not integrate: square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported.
+no elementary antiderivative: the part sqrt(x^3 + 1) / (x^3 + 1) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
+
+$ ./polysolver integrate "1/((x+2)*sqrt(x^3+1))"
+Error: could not integrate: square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported, except x^m·(a + b·x^n)^p.
 
 $ ./polysolver integrate "1/(x*sqrt(3-x^2))"
 -1/3 * sqrt(3) * ln(abs(1 + 1/3 * sqrt(3) * sqrt(-x^2 + 3))) + 1/3 * sqrt(3) * ln(abs(x))
@@ -473,7 +483,7 @@ $ ./polysolver integrate "1/((x+3)*sqrt(x^2+2))" 0 inf
 1/11 * sqrt(11) * ln(3 + sqrt(11) + sqrt(2)) - 1/11 * sqrt(11) * ln(abs(3 - sqrt(11) + sqrt(2))) ~ 0.5885807669
 
 $ ./polysolver integrate "1/sqrt(x^3+1)" 0 1
-~ 0.9096042426 (square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported)
+~ 0.9096042426 (no elementary antiderivative, so only the numeric value is given)
 
 $ ./polysolver integrate "1/sqrt(x^2+1)" 0 inf
 Error: the integrand does not decay faster than 1/x, so the integral diverges at infinity.
@@ -905,13 +915,13 @@ simplify_exp:  1 + exp(x)
   - `PS_RISCH_NONELEMENTARY` with the part that has no elementary integral (a proof);
   - `PS_RISCH_UNSUPPORTED` with a reason.
 - **`ps_integrate_rootsum`** works like `ps_integrate` but always keeps a `RootSum` instead of rewriting it in radicals.
-- **`ps_integrate_sqrt(f)`** handles square roots of polynomials of degree 2 or less (several radicands when each product of them that occurs has degree 2 or less). It returns `PS_RISCH_OK` with the antiderivative, or `PS_RISCH_UNSUPPORTED` with a reason; it never claims non-elementarity. `ps_differentiate_sqrt` and `ps_simplify_sqrt` work for any polynomial radicand, and `ps_integrate_definite_sqrt(f, &bounds)` gives definite integrals with a square root (rational or infinite bounds) in a `ps_definite_result`.
+- **`ps_integrate_sqrt(f)`** handles square roots of polynomials of degree 2 or less (several radicands when each product of them that occurs has degree 2 or less), and binomial radicands of any degree. It returns `PS_RISCH_OK` with the antiderivative, `PS_RISCH_NONELEMENTARY` with the part that has none when Chebyshev's theorem proves it (binomials), or `PS_RISCH_UNSUPPORTED` with a reason. `ps_differentiate_sqrt` and `ps_simplify_sqrt` work for any polynomial radicand, and `ps_integrate_definite_sqrt(f, &bounds)` gives definite integrals with a square root (rational or infinite bounds) in a `ps_definite_result`.
 
 ```c
 // examples/integrate.c
 // Indefinite integrals: rational functions (ps_integrate), exp/ln/sin/cos (ps_integrate_exp, the
-// Risch algorithm, which also proves when no elementary antiderivative exists), and one square
-// root of a quadratic (ps_integrate_sqrt).
+// Risch algorithm, which also proves when no elementary antiderivative exists), and square roots
+// (ps_integrate_sqrt: quadratics, and binomials by Chebyshev's theorem).
 #include "polysolver.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -924,14 +934,19 @@ static void rational(const char* text) {
     free(s); ps_expr_free(F); ps_expr_free(f);
 }
 
-static void risch(const char* text) {
-    ps_expr* f = ps_parse(text);
-    ps_risch_result r = ps_integrate_exp(f);
+// an answer, a proof (the part with no elementary antiderivative), or the reason it is unsupported
+static void show(const char* text, ps_risch_result r) {
     char* s = r.result ? ps_expr_to_string(r.result) : NULL;
     if (r.status == PS_RISCH_OK) printf("∫ %-22s = %s\n", text, s);
     else if (r.status == PS_RISCH_NONELEMENTARY) printf("∫ %-22s : no elementary antiderivative (the part %s)\n", text, s);
     else printf("∫ %-22s : unsupported (%s)\n", text, r.reason);
-    free(s); ps_expr_free(r.result); ps_expr_free(f);
+    free(s); ps_expr_free(r.result);
+}
+
+static void risch(const char* text) {
+    ps_expr* f = ps_parse(text);
+    show(text, ps_integrate_exp(f));
+    ps_expr_free(f);
 }
 
 int main(void) {
@@ -948,13 +963,11 @@ int main(void) {
     risch("exp(x^2)");                            // proved non-elementary
     risch("ln(x)/(x+1)");
 
-    const char* roots[] = { "sqrt(x^2+1)", "1/sqrt(1-x^2)", "x/sqrt(x+1)" };
-    for (size_t i = 0; i < 3; i++) {              // ps_integrate_sqrt: PS_RISCH_OK or PS_RISCH_UNSUPPORTED
+    const char* roots[] = { "sqrt(x^2+1)", "1/sqrt(1-x^2)", "x/sqrt(x+1)", "x^2/sqrt(x^3+1)", "1/sqrt(x^3+1)" };
+    for (size_t i = 0; i < 5; i++) {              // ps_integrate_sqrt: a proof only by Chebyshev's theorem
         ps_expr* f = ps_parse(roots[i]);
-        ps_risch_result r = ps_integrate_sqrt(f);
-        char* s = r.result ? ps_expr_to_string(r.result) : NULL;
-        printf("∫ %-22s = %s\n", roots[i], s ? s : r.reason);
-        free(s); ps_expr_free(r.result); ps_expr_free(f);
+        show(roots[i], ps_integrate_sqrt(f));
+        ps_expr_free(f);
     }
 
     const char* why = NULL;                       // ps_differentiate_exp: the same expressions
@@ -1184,8 +1197,8 @@ det      = 9999999999999999997900000000000000000021/99999999999999999999
 What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
 - When a logarithm's coefficient is an algebraic number of degree 3 or more, the answer is an exact `RootSum(q(t), t -> t * ln(S(t, x)))`: the sum of `t·ln(S(t, x))` over the roots of `q`. For rational functions this happens only when the roots aren't known in closed form. Over exp, ln or tan (and an outer ln) the RootSum is always kept, with S a polynomial in the tower written as `Σ t^i·(…)`; definite integrals over it give the numeric value.
-- Square roots: one radicand per expression, integrated for degree 2 or less. These are reported as not supported:
-  - `1/sqrt(x^3+1)` (elliptic);
+- Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
+  - `1/((x+2)*sqrt(x^3+1))` (elliptic, not a binomial);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
   - square roots with exp/ln/sin/cos, or of rational functions;
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
