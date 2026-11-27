@@ -2568,7 +2568,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "sqrt(x)*exp(x)", "sqrt(x^2)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "sqrt(x)*exp(x)", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2722,7 +2722,6 @@ static void test_reg_integrate_rational_radicand(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[][2] = {
-        { "sqrt(1+1/x^2)", "absolute value" },                    // sqrt(x²) in the denominator
         { "sqrt(-1/(x^2+1))", "never positive" },
         { "sqrt((2x+3)/(x^2+1))", "degree 3" },                   // the product is cubic
         { "sqrt(sqrt(x)+1)", "another square root" },
@@ -2843,7 +2842,6 @@ static void test_reg_integrate_exp_root(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[][2] = {
-        { "1/sqrt(-1 + ((exp(x)+exp(-x))/2)^2)", "absolute value" },   // 1/|sinh(x)|: u - 1 has the root 1
         { "sqrt(-exp(x))", "real on no interval" },                    // real for u < 0 only
         { "x*sqrt(exp(x))", "together with exp" },                     // x outside an exp
         { "sqrt(exp(x^2))", "together with exp" },
@@ -2871,7 +2869,7 @@ static void test_reg_integrate_trig_root(void) {
         { "sqrt(1+sin(x))", "-2 * cos(x) * sqrt(sin(x) + 1) / (sin(x) + 1)" },
         { "sqrt(tan(x))", "1/4 * sqrt(2) * ln(abs(tan(x) - sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) - 1) - 1/4 * sqrt(2) * ln(abs(tan(x) + sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) + 1)" },
         { "sqrt(sin(x)^2+1)*cos(x)", "1/2 * sin(x) * sqrt(sin(x)^2 + 1) + 1/2 * ln(abs(sin(x) + sqrt(sin(x)^2 + 1)))" },
-        { "sin(2x)/sqrt(1+cos(x)^2)", "-2 * sqrt(-sin(x)^2 + 2)" },
+        { "sin(2x)/sqrt(1+cos(x)^2)", "-2 * sqrt(cos(x)^2 + 1)" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
@@ -2890,7 +2888,7 @@ static void test_reg_integrate_trig_root(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[][2] = {
-        { "sqrt(1-sin(x)^2)", "|cos|" },                           // |cos(x)|, not y0
+        { "sqrt(sin(x)*tan(x))", "|cos|" },                        // sin²/cos: a root meeting y0 in every map
         { "1/sqrt(2+cos(x))", "degree 3" },                        // elliptic in every map
         { "x*sqrt(sin(x))", "together with" },                     // x outside sin
     };
@@ -3032,6 +3030,54 @@ static void test_reg_definite_sqrt(void) {
     printf("  test_reg_definite_sqrt PASSED (%zu exact, %zu errors, 3 numeric)\n", sizeof cases / sizeof cases[0], sizeof errors / sizeof errors[0]);
 }
 
+// |p| = sqrt(p²) as a sign root: ∫ c·|p|·y = (|p|/p)·∫ c·p·y between the roots of p; definite integrals
+// split at the rational roots of p inside, |p| = ±p on each piece
+static void test_reg_integrate_abs(void) {
+    const char* ok[][2] = {
+        { "sqrt(x^2)", "1/2x * sqrt(x^2)" },
+        { "1/sqrt(x^2)", "sqrt(x^2) / x * ln(abs(x))" },
+        { "x*sqrt((x+1)^2)", "(1/3x^3 + 1/2x^2) * sqrt(x^2 + 2x + 1) / (x + 1)" },
+        { "sqrt(x^2*(x+1)^2)", "(1/3x^2 + 1/2x) * sqrt(x^2 + 2x + 1) * sqrt(x^2) / (x + 1)" },
+        { "sqrt(x^6)", "1/4x^3 * sqrt(x^2)" },
+        { "sqrt(1+1/x^2)", "sqrt(x^2) / x * (sqrt(x^2 + 1) - ln(abs(x + 1 + sqrt(x^2 + 1))) + ln(abs(x - 1 + sqrt(x^2 + 1))))" },
+        { "sqrt(x^2)*sqrt(x+1)", "(2/5x^2 + 2/15x - 4/15) * sqrt(x^2) * sqrt(x + 1) / x" },
+        { "sqrt(1-sin(x)^2)", "sqrt(cos(x)^2) / cos(x) * sin(x)" },
+        { "sqrt(1+tan(x)^2)", "sqrt(cos(x)^2) / cos(x) * -ln(abs((-1 + sin(x)) / cos(x)))" },
+        { "1/sqrt(-1 + ((exp(x)+exp(-x))/2)^2)", "sqrt(exp(2x) - 2 * exp(x) + 1) / (exp(x) - 1) * (-ln(exp(x) + 1) + ln(abs(exp(x) - 1)))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "abs: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* exact[][4] = {                                     // f, a, b, the value
+        { "sqrt((x-1)^2)", "0", "2", "1" },
+        { "x*sqrt((x-1)^2)", "0", "3", "29/6" },
+        { "sqrt(x^2*(x-1)^2)", "-1", "2", "11/6" },
+        { "sqrt(x^2)", "1", "-1", "-1" },
+        { "sqrt(x^2)/(x^2+1)^2", "-inf", "inf", "1" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) {
+        DefiniteResult d = definite_sqrt_str(exact[i][0], exact[i][1], exact[i][2]);
+        assert(d.exact && !d.error);
+        expect_str(expr_to_string(d.exact), exact[i][3]);
+        definite_free(&d);
+    }
+    DefiniteResult d = definite_sqrt_str("sqrt((x^2-2)^2)", "0", "2");  // |x² - 2| changes sign at sqrt(2)
+    assert(d.error && strstr(d.error, "irrational"));
+    definite_free(&d);
+    Expr* f = parse_input("1/(sqrt(x^2)-x)");                          // 0 for x > 0
+    RischResult r = integrate_sqrt(f);
+    assert(r.status == RISCH_UNSUPPORTED && strstr(r.reason, "zero on an interval"));
+    free_expr(f);
+    printf("  test_reg_integrate_abs PASSED (%zu exact, %zu definite, 2 refused)\n", sizeof ok / sizeof ok[0], sizeof exact / sizeof exact[0]);
+}
+
+
 // random integrands of test_prop_integrate_sqrt on [0, 1/2] ([-1, 1/2] with no rational point), where every kind of U is positive:
 // the exact value always passes the run-time quadrature check
 static void test_prop_definite_sqrt(void) {
@@ -3138,6 +3184,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_exp_root);
     RUN(test_reg_integrate_trig_root);
     RUN(test_reg_definite_sqrt);
+    RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");
     RUN(test_prop_factor_roundtrip);

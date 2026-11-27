@@ -357,9 +357,11 @@ These are reported as not supported:
 - degree 3 or more, except the binomials above (elliptic integrals and beyond, such as `1/((x+2)*sqrt(x^3+1))`);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
-- roots of other roots (`sqrt(1+sqrt(x))`), and roots of rational functions with a square in the denominator (`sqrt(1+1/x^2)` is sqrt(x^2+1)/|x|);
+- roots of other roots (`sqrt(1+sqrt(x))`);
 - square roots mixed with ln, or with exp, sin or cos when x also appears outside them or an argument is not k·x;
-- roots that are |cos| or |sin| (`sqrt(1-sin(x)^2)`).
+- a few roots that are |cos| or |sin| times something in every map (`sqrt(sin(x)*tan(x))`), and definite integrals where an absolute value changes sign at an irrational point (`sqrt((x^2-2)^2)` on [0, 2]).
+
+**Absolute values.** `sqrt(h^2)` is |h|: the answer keeps the root, as in `sqrt(x^2)` → `1/2x * sqrt(x^2)` and `1/sqrt(x^2)` → `sqrt(x^2) / x * ln(abs(x))`, valid on each interval where h ≠ 0 (as ln|x| is). Definite integrals split at the rational roots of h: `sqrt((x-1)^2)` on [0, 2] is 1. This also covers `sqrt(1+1/x^2)`, `sqrt(1-sin(x)^2)` (|cos x|) and 1/sqrt(cosh²x − 1) = 1/|sinh x| written with exp.
 
 **With exp.** An integrand built from `exp(k*x)` (k an integer, x nowhere else) and square roots, hyperbolic functions included, is integrated in u = exp(g·x): `exp(x)/sqrt(exp(2x)-3)` gives `ln(abs(exp(x) + sqrt(exp(2x) - 3)))`. Only u > 0 matters, so a square factor with no root u > 0 leaves its root (sqrt(1 + sinh²x) is cosh x, `sqrt(1 + ((exp(x)-exp(-x))/2)^2)` integrates to `1/2 * exp(x) - 1/2 / exp(x)`), and proofs in u hold in x (sqrt(sinh x) is elliptic).
 

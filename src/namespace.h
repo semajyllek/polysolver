@@ -355,6 +355,7 @@
 #define sqf_cuts_free psi_sqf_cuts_free
 #define sqf_deriv psi_sqf_deriv
 #define sqf_expr psi_sqf_expr
+#define sqf_fix_signs psi_sqf_fix_signs
 #define sqf_form psi_sqf_form
 #define sqf_form_dx psi_sqf_form_dx
 #define sqf_free psi_sqf_free
@@ -366,6 +367,8 @@
 #define sqf_root_expr psi_sqf_root_expr
 #define sqf_root_product psi_sqf_root_product
 #define sqf_same_poly psi_sqf_same_poly
+#define sqf_sign_mask psi_sqf_sign_mask
+#define sqf_sign_product psi_sqf_sign_product
 #define sqf_take psi_sqf_take
 #define sqf_trig_ctx psi_sqf_trig_ctx
 #define sqrt_agrees psi_sqrt_agrees

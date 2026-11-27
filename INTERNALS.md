@@ -1385,7 +1385,7 @@ Examples:
 - Products use y² = U, and inverses use the conjugate: `1/(a + b·y) = (a − b·y)/(a² − b²·U)`. The norm is zero only for 0, because U is not a square.
 - `sqrt(g)` normalizes g = c·w (w primitive, positive leading coefficient) to `r·sqrt(±m·w)` with |c| = r²·m, so `sqrt(4x+4) = 2·sqrt(x+1)`.
 - Expressions with several radicands are elements of a larger field (§11.11). Definite integrals need one.
-- A constant square (`sqrt(4/9)`) is rational. A negative constant, or a perfect square (`sqrt(x^2) = |x|`), is refused.
+- A constant square (`sqrt(4/9)`) is rational. A negative constant is refused; a perfect square (`sqrt(x^2) = |x|`) becomes a sign root (§11.16).
 - Half-integer powers `g^(n/2)` are `sqrt(g)^n`.
 
 The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
@@ -1532,7 +1532,7 @@ A one-root piece b·sqrt(U) with deg U ≥ 3 first tries u = x^n, for the larges
 **Only u > 0.** Real x gives u > 0 only, so the integral runs with `SqfCtx.domain = SQF_POSITIVE`:
 - **real somewhere** cuts the line also at 0 and samples only u > 0 (`sqrt(-exp(x))` is refused);
 - the u-level check samples only u > 0;
-- **squares come out.** A square factor h² of a radicand (or of its denominator) whose h has no root u > 0 (isolating intervals refined off 0) leaves the root as ±h, the sign of h on u > 0. `sqrt(1 + sinh²x)` is sqrt((u² + 1)²/(4u²)) = (u² + 1)/(2u) = cosh x. A factor with a root u > 0 stays and is refused as an absolute value: `1/sqrt(cosh²x − 1)` is 1/|sinh x|, (u − 1)² under the root.
+- **squares come out.** A square factor h² of a radicand (or of its denominator) whose h has no root u > 0 (isolating intervals refined off 0) leaves the root as ±h, the sign of h on u > 0. `sqrt(1 + sinh²x)` is sqrt((u² + 1)²/(4u²)) = (u² + 1)/(2u) = cosh x. A factor with a root u > 0 stays, as a sign root (§11.16): `1/sqrt(cosh²x − 1)` is 1/|sinh x|, (u − 1)² under the root.
 
 **Proofs.** Elementarity is the same in u and in x (G(ln(u)/g) is elementary when G is), so a proof in u is one in x, its part p(u) reported as p(e^(g·x))·g·e^(g·x): `exp(x)/sqrt(exp(3x) + 1)` is 1/sqrt(u³ + 1), and `sqrt(sinh x)` is elliptic.
 
@@ -1556,7 +1556,19 @@ sin and cos of m·θ come from m rotations of (cos θ, sin θ) in the field (`tr
 
 RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 2*tan(x) + 2)` has one over 16t⁴ + 8t² + 5.
 
-**Tests.** `test_reg_integrate_trig_root` pins 10 answers (one with a RootSum), 2 proofs and 3 refusals. On the Rubi benchmark, 111 problems are solved (13 of them with a RootSum put back, with the exp ones) and 1 proved, 0 wrong; of the rest, 76 need |cos| or |sin|.
+**Tests.** `test_reg_integrate_trig_root` pins 10 answers (one with a RootSum), 2 proofs and 3 refusals. On the Rubi benchmark, 111 problems are solved (13 of them with a RootSum put back, with the exp ones) and 1 proved, 0 wrong; of the rest, 76 needed |cos| or |sin|, now mostly sign roots (§11.16).
+
+### 11.16 Absolute values: sign roots (`sqrtfield.c`, `algsqrt.c`, `sqrtdef.c`)
+
+**Sign roots.** A radicand that is a perfect square r²·h² (after normalization, U = w a square) used to be refused, since y² = h² makes Q(x)(y) no field. Now sqrt(r²h²) = |r|·|h| with |h| = Π |p|^e over h = Π p^e (p irreducible, primitive, lc > 0): p^e for even e, p^(e−1)·|p| for odd e (`abs_value`). Each |p| is a *sign root* y = sqrt(p²) (`SqfCtx.sign`): y² = p² and y' = (p'/p)·y, the usual root rules, so arithmetic and the derivative are unchanged, and y/p = ±1 is constant wherever p ≠ 0. Sign roots are skipped in the independence check (p² changes no squareness), and two different p are independent. An element such as |x| − x has no inverse (its norm is 0): dividing by it is refused ("zero on an interval").
+
+**Integration.** A piece c·y_S with sign roots T ⊂ S is (y_T/P_T)·(c·P_T)·y_(S−T), P_T = Π p_i, and y_T/P_T is locally constant, so `∫ c·y_S = (y_T/P_T)·∫ (c·P_T)·y_(S−T)` (`integrate_signed`), the answer on each interval between roots of the p_i (as ln|x| is), put back in canonical form: `∫ sqrt(x²) = 1/2x·sqrt(x²)`, `∫ 1/sqrt(x²) = sqrt(x²)/x·ln|x|`. Proofs carry over (a constant ±1 changes no elementarity).
+
+**On a domain.** For u = e^x, sin or cos, squares whose base has no root in the domain still leave the root as ±h (§11.14); the others become sign roots: `1/sqrt(cosh²x − 1)` = 1/|sinh x|, (u − 1)² with u = 1 inside. A written root equal to the reserved y0 is still refused, but another map may see |cos| as a sign root (u = cos: sqrt(1 − sin²) = |u|). With a reserved root, sqrt(P/Q) for Q > 0 everywhere is taken as sqrt(P·Q)/Q, which keeps 1 + u² (tan) out of the split: `sin(x)/sqrt(sin(2x))`. All three maps are tried and the shortest answer kept.
+
+**Definite integrals** (`definite_signed`). [a, b] is cut at the rational roots of the sign roots' p strictly inside (a linear p has its exact root; an irreducible p of degree ≥ 2 has irrational roots only, and one inside is refused: `sqrt((x² − 2)²)` on [0, 2]). On each piece |p_i| = s_i·p_i with s_i the sign of p_i inside (`sqf_fix_signs`), and the integrand without sign roots goes to the ordinary definite integral (rational or one root), the pieces summed: `∫₀³ x·|x − 1| = 29/6`, `∫₋₁² |x(x − 1)| = 11/6`.
+
+**Tests.** `test_reg_integrate_abs` pins 10 answers, 5 definite values and 2 refusals. On the Rubi benchmark, 135 problems are solved (the 53 refused as absolute values, most of the 76 |cos| or |sin|, and others), 0 wrong; 22 |cos| or |sin| cases remain (`sqrt(sin(x)·tan(x))`).
 
 ## 12. CLI Pipeline
 

@@ -25,10 +25,13 @@ typedef struct {
 
 // the radicands, each ±m·w (w primitive, lc(w) > 0, m a square-free integer), and why a conversion failed;
 // on a domain other than the line, a square h² with no root inside comes out of a root as ±h; with trig,
-// sin/cos convert through U[0], which no written root may reuse (the first `reserved` roots)
+// sin/cos convert through U[0], which no written root may reuse (the first `reserved` roots). A sign root
+// (sign[i]) is |p| = sqrt(p²) for an irreducible p: y_i² = p² and y_i' = (p'/p)·y_i like any root, and
+// y_i/p = ±1 is constant where p ≠ 0
 typedef struct {
     int n;
     Polynomial* U[SQF_ROOTS];
+    bool sign[SQF_ROOTS];
     const char* why;
     SqfDomain domain;
     const SqfTrig* trig;
@@ -54,6 +57,9 @@ Sqf sqf_deriv(const SqfCtx* c, const Sqf* f);
 Expr* sqf_expr(const SqfCtx* c, const Sqf* f);     // Σ c_S·y_S over one denominator
 Expr* sqf_root_expr(const SqfCtx* c, int S);       // y_S as sqrt(U_i)·sqrt(U_j)·...
 Polynomial* sqf_root_product(const SqfCtx* c, int S); // the product of the U_i for i in S
+int sqf_sign_mask(const SqfCtx* c);                // the sign roots as a bit mask
+Polynomial* sqf_sign_product(const SqfCtx* c, int T); // Π p_i over the sign roots |p_i| in T
+Sqf sqf_fix_signs(const SqfCtx* c, const Sqf* f, const int* sgn); // each sign root |p_i| as sgn[i]·p_i
 
 Polynomial* sqf_normal_radicand(const Polynomial* g, Rational* r); // U with sqrt(g) = r·sqrt(U)
 bool sqf_is_square(const Polynomial* p);           // a square in Q[x] (content and factors)

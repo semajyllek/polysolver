@@ -947,8 +947,136 @@ static DefiniteResult infinite_range(const Expr* f, const Bounds* ab) {
     return r;
 }
 
+// --- absolute values: |p| = sqrt(p²) as ±p between the roots of p ---
+
+// the split points of a range: its ends and the real roots of P strictly inside, in the range's direction
+typedef struct {
+    Rational x[SQF_ROOTS];
+    int n;
+} Splits;
+
+// q strictly inside the open interval (a, b)
+static bool strictly_in(const Rational* q, const Rational* a, const Rational* b) { return rat_cmp(q, a) > 0 && rat_cmp(q, b) < 0; }
+
+// x (finite) beyond lo and before hi, either of which may be infinite
+static bool between_ends(const Rational* x, const Endpoint* lo, const Endpoint* hi, int strict) {
+    return (lo->inf < 0 || rat_cmp(x, lo->x) >= strict) && (hi->inf > 0 || rat_cmp(x, hi->x) <= -strict);
+}
+
+// an irreducible p of degree >= 2 (only irrational roots) has a root strictly between the ends
+static bool irrational_inside(const Polynomial* p, const Endpoint* lo, const Endpoint* hi) {
+    RootIntervalList L = isolate_real_roots(p);
+    Rational w, half;
+    rat_init(&w); rat_init(&half);
+    mpq_set_ui(half.val, 1, 2);
+    bool in = false;
+    for (int i = 0; i < L.count && !in; i++) {
+        RootInterval* r = &L.items[i];
+        for (int it = 0; it < 256 && ((!lo->inf && strictly_in(lo->x, &r->lo, &r->hi)) || (!hi->inf && strictly_in(hi->x, &r->lo, &r->hi))); it++) {
+            rat_sub(&w, &r->hi, &r->lo); rat_mul(&w, &w, &half); refine_root(r, p, &w);   // off the ends
+        }
+        in = between_ends(&r->lo, lo, hi, 0) && between_ends(&r->hi, lo, hi, 0);
+    }
+    rat_clear(&w); rat_clear(&half);
+    root_interval_list_free(&L);
+    return in;
+}
+
+// the roots of the sign roots' p strictly between the ends lo < hi (either may be infinite), sorted; false
+// when one inside is irrational (no exact split)
+static bool inner_roots(const SqfCtx* m, const Endpoint* lo, const Endpoint* hi, Splits* sp) {
+    for (int i = 0; i < m->n; i++) {
+        if (!m->sign[i]) continue;
+        Polynomial* p = sqf_sign_product(m, 1 << i);
+        bool linear = polynomial_degree(p) == 1, bad = !linear && irrational_inside(p, lo, hi);
+        if (linear) {                                          // the root -p0/p1
+            Rational p0, p1, r;
+            rat_init(&p0); rat_init(&p1); rat_init(&r);
+            poly_coeff(&p0, p, 0); poly_coeff(&p1, p, 1);
+            rat_div(&r, &p0, &p1); rat_neg(&r, &r);
+            if (between_ends(&r, lo, hi, 1)) rat_init_set(&sp->x[sp->n++], &r);
+            rat_clear(&p0); rat_clear(&p1); rat_clear(&r);
+        }
+        free_polynomial(p);
+        if (bad) return false;
+    }
+    for (int a = 1; a < sp->n; a++)                            // sorted (at most four roots)
+        for (int b = a; b > 0 && rat_cmp(&sp->x[b], &sp->x[b - 1]) < 0; b--) mpq_swap(sp->x[b].val, sp->x[b - 1].val);
+    return true;
+}
+
+// a point strictly inside (lo, hi): the middle, or one past the finite end
+static void inside(const Endpoint* lo, const Endpoint* hi, Rational* pt) {
+    Rational one = rat_one_val(), half;
+    rat_init(&half);
+    mpq_set_ui(half.val, 1, 2);
+    if (lo->inf && hi->inf) mpq_set_ui(pt->val, 0, 1);
+    else if (lo->inf) rat_sub(pt, hi->x, &one);
+    else if (hi->inf) rat_add(pt, lo->x, &one);
+    else { rat_add(pt, lo->x, hi->x); rat_mul(pt, pt, &half); }
+    rat_clear(&one); rat_clear(&half);
+}
+
+static DefiniteResult definite_piece(const SqfCtx* m, const Sqf* g, const Bounds* ab);
+
+// ∫_a^b f for f with sign roots |p_i|: cut at the rational roots of Π p_i inside, on each piece |p_i| = ±p_i
+// (the sign of p_i inside), then the plain definite integral; an error when a root inside is irrational
+static DefiniteResult definite_signed(const SqfCtx* m, const Sqf* g, const Bounds* ab) {
+    bool down = !ab->a.inf && !ab->b.inf ? rat_cmp(ab->a.x, ab->b.x) > 0 : ab->a.inf > 0 || ab->b.inf < 0;
+    const Endpoint *lo = down ? &ab->b : &ab->a, *hi = down ? &ab->a : &ab->b;
+    Splits sp = { .n = 0 };
+    DefiniteResult r = { create_const(0), 0, NULL, NULL };
+    if (!inner_roots(m, lo, hi, &sp)) { free_expr(r.exact); r = fail("an absolute value whose sign changes at an irrational point inside [a, b] is not supported"); }
+    for (int k = 0; k <= sp.n && !r.error; k++) {              // the piece from point k - 1 to point k
+        Endpoint pl = k == 0 ? *lo : (Endpoint){ &sp.x[k - 1], 0, false }, ph = k == sp.n ? *hi : (Endpoint){ &sp.x[k], 0, false };
+        Bounds piece = down ? (Bounds){ ph, pl } : (Bounds){ pl, ph };
+        r = combine(r, definite_piece(m, g, &piece));
+    }
+    for (int k = 0; k < sp.n; k++) rat_clear(&sp.x[k]);
+    return r;
+}
+
+// one piece: the signs of the p_i inside it fixed, then the integrand without sign roots
+static DefiniteResult definite_piece(const SqfCtx* m, const Sqf* g, const Bounds* ab) {
+    bool down = !ab->a.inf && !ab->b.inf ? rat_cmp(ab->a.x, ab->b.x) > 0 : ab->a.inf > 0 || ab->b.inf < 0;
+    Rational pt, v;
+    rat_init(&pt); rat_init(&v);
+    inside(down ? &ab->b : &ab->a, down ? &ab->a : &ab->b, &pt);
+    int sgn[SQF_ROOTS] = { 0 };
+    for (int i = 0; i < m->n; i++) {
+        if (!m->sign[i]) continue;
+        Polynomial* p = sqf_sign_product(m, 1 << i);
+        poly_eval_rat(&v, p, &pt);
+        sgn[i] = rat_is_negative(&v) ? -1 : 1;
+        free_polynomial(p);
+    }
+    Sqf h = sqf_fix_signs(m, g, sgn);
+    Expr* e = sqf_expr(m, &h);
+    DefiniteResult r = expr_has_sqrt(e) ? integrate_definite_sqrt(e, ab) : integrate_definite(e, ab);
+    free_expr(e);
+    sqf_free(&h);
+    rat_clear(&pt); rat_clear(&v);
+    return r;
+}
+
+// f's sign roots, if any: *m and *g hold its form (free them when true)
+static bool signed_form(const Expr* f, SqfCtx* m, Sqf* g) {
+    *m = (SqfCtx){ .n = 0 };
+    if (!sqf_form(f, m, g)) { sqf_ctx_free(m); return false; }
+    if (sqf_sign_mask(m)) return true;
+    sqf_free(g); sqf_ctx_free(m);
+    return false;
+}
+
 DefiniteResult integrate_definite_sqrt(const Expr* f, const Bounds* ab) {
     if (ab->a.pi || ab->b.pi) return fail("multiples of pi as bounds are not supported with square roots");
+    SqfCtx m;
+    Sqf g;
+    if (signed_form(f, &m, &g)) {
+        DefiniteResult r = definite_signed(&m, &g, ab);
+        sqf_free(&g); sqf_ctx_free(&m);
+        return r;
+    }
     if (ab->a.inf || ab->b.inf) return infinite_range(f, ab);
     return finite_range(f, ab->a.x, ab->b.x);
 }

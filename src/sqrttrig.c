@@ -1,7 +1,8 @@
 // Square roots together with sin and cos of k·x (integers k, x nowhere else): x = tan(g·t), sin(g·t) or
 // cos(g·t) maps Q(sin, cos) onto Q(x)(y0) as differential fields (D_t = g·(1 + x²)·D_x, g·y0·D_x or
 // -g·y0·D_x), so ∫ f dt is the algebraic ∫ f·dt/dx dx (algsqrt.c), exact, its proofs proofs in t;
-// then x and y0 are put back as tan, sin or cos (y0 = 1/cos, cos or sin). Tried in that order.
+// then x and y0 are put back as tan, sin or cos (y0 = 1/cos, cos or sin). All three are tried; the shortest
+// answer is kept, or else a proof.
 #include "algsqrt.h"
 #include <stdlib.h>
 #include <string.h>
@@ -138,11 +139,22 @@ RischResult integrate_trig_root(const Expr* f) {
     RischResult r = { RISCH_UNSUPPORTED, NULL, "a square root together with exp, ln, sin or cos is not supported yet" };
     if (!trig_scan(f, &g) || !g) return r;
     const char* why = NULL;
-    for (int k = SQF_TAN; k <= SQF_COS; k++) {
+    RischResult best = { RISCH_UNSUPPORTED, NULL, NULL };
+    size_t best_len = 0;
+    for (int k = SQF_TAN; k <= SQF_COS; k++) {                // every map: the shortest answer, else a proof
         r = through(f, &(SqfTrig){ (SqfTrigKind)k, g });
-        if (r.status != RISCH_UNSUPPORTED) return r;
-        if (!why || strstr(why, "another square root")) why = r.reason;   // the first informative reason
+        if (r.status == RISCH_UNSUPPORTED) {
+            if (!why || strstr(why, "another square root")) why = r.reason;   // the first informative reason
+            continue;
+        }
+        char* t = expr_to_string(r.result);
+        size_t len = strlen(t);
+        free(t);
+        bool better = best.status == RISCH_UNSUPPORTED || (r.status == RISCH_OK && (best.status != RISCH_OK || len < best_len));
+        if (better) { free_expr(best.result); best = r; best_len = len; }
+        else free_expr(r.result);
     }
+    if (best.status != RISCH_UNSUPPORTED) return best;
     r.reason = why;
     return r;
 }

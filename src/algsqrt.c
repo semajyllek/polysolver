@@ -1375,6 +1375,23 @@ static Expr* piece_expr(const SqfCtx* m, const Sqf* g, int S) {
     return e;
 }
 
+// ∫ c·y_S: with sign roots T in S, y_T = (y_T/P_T)·P_T, y_T/P_T = ±1 constant where no p_i vanishes, so
+// ∫ c·y_S = (y_T/P_T)·∫ (c·P_T)·y_(S - T), the answer on each interval between roots of the p_i; NULL with *why
+static Expr* integrate_signed(const Piece* p, const QFn* c, const char** why) {
+    int T = p->S & sqf_sign_mask(p->m), R = p->S & ~T;
+    Polynomial* PT = sqf_sign_product(p->m, T);
+    QFn pt = qfn_poly(PT), cp = qfn_mul(c, &pt);
+    Expr* P = R == 0 ? integrate_rational_part(&cp, why) : integrate_product(&(Piece){ p->m, R }, &cp, why);
+    if (P && T) {
+        Expr* G = create_mul(create_div(sqf_root_expr(p->m, T), create_poly_expr(poly_copy(PT))), P);
+        P = tidy(p->m, G);                                    // sqrt(x^2) / x * (1/2x^2) -> 1/2x * sqrt(x^2)
+        free_expr(G);
+    }
+    qfn_free(&pt); qfn_free(&cp);
+    free_polynomial(PT);
+    return P;
+}
+
 // why integrate_pieces failed, and the piece with no elementary integral when that is proved
 typedef struct {
     const char* why;
@@ -1389,7 +1406,7 @@ static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
     for (int S = 0; S < g->size && !out->part; S++) {
         if (qfn_is_zero(&g->c[S])) continue;
         const char* why = NULL;
-        Expr* P = S == 0 ? integrate_rational_part(&g->c[0], &why) : integrate_product(&(Piece){ m, S }, &g->c[S], &why);
+        Expr* P = integrate_signed(&(Piece){ m, S }, &g->c[S], &why);
         if (P) { F = F ? create_add(F, P) : P; continue; }
         if (!why) why = "internal error: a piece failed without a reason";   // never dropped silently
         if (why == CHEBYSHEV_PROOF) out->part = piece_expr(m, g, S);   // a proof outranks an unsupported piece

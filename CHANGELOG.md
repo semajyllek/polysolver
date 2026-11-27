@@ -44,6 +44,11 @@
   (was 303), 0 wrong.
 - **RootSums put back** through u = e^x, tan, sin or cos (`rootsum_map_terms`): `sqrt(tan(x)^2+2*tan(x)+2)`
   integrates. Rubi benchmark: 5,648 solved (was 5,635), 0 wrong.
+- **Absolute values:** `sqrt(h^2)` is |h| through sign roots |p| = sqrt(p²), the answer keeping the root
+  (`sqrt(x^2)` → `1/2x * sqrt(x^2)`), valid between the roots of h; definite integrals split at the
+  rational roots (`sqrt((x-1)^2)` on [0, 2] is 1). |cos| and |sin| integrate through the other maps
+  (`sqrt(1-sin(x)^2)`), and every trig map is tried for the shortest answer. Rubi benchmark: 5,783 solved
+  (was 5,648), 0 wrong.
 
 ## 0.1.0
 
