@@ -26,6 +26,9 @@
   quotient is positive (`sqrt(x/(1-x))` uses `sqrt(x)` and `sqrt(1-x)`; `sqrt(-1/x)` is `1/sqrt(-x)`).
   `sqrt(1/x)`, `sqrt((x+1)/(x-1))` and `1/(x*sqrt(1/x+1))` integrate. Roots of roots now have their own
   message. Rubi benchmark: 5,380 solved (was 5,348), 0 wrong.
+- **u = x^n:** a square root of a polynomial in x^n, times x^(n-1) and a function of x^n, is integrated
+  in u = x^n at a lower degree (`x/sqrt(x^4+x^2+1)`, `x*sqrt((1-x^2)/(1+x^2))`); proofs in u hold in x
+  (`x/sqrt(x^6+1)`). Rubi benchmark: 5,465 solved (was 5,380), 0 wrong.
 
 ## 0.1.0
 

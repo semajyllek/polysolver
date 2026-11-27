@@ -1456,7 +1456,7 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
   - `∫₀¹ 1/sqrt(x³ + 1) ≈ 0.9096042426`, given as a number because the integral is not elementary (§11.12).
 
 **Not supported:**
-- deg U ≥ 3 once square factors are taken out, except binomials (§11.12; elliptic and beyond; definite integrals give the number);
+- deg U ≥ 3 once square factors are taken out, except binomials and powers of x (§11.12, §11.13; elliptic and beyond; definite integrals give the number);
 - on conics without a rational point, residues generating a proper subfield of Q(ρ);
 - two radicands in a definite integral;
 - roots of roots, and of rational functions whose denominator has a square factor (sqrt(x²) = |x|);
@@ -1513,6 +1513,15 @@ The derivative is `D(a + b·y) = a' + (b' + b·U'/(2U))·y`.
 - `1/sqrt(x³ + 1)`, `sqrt(1 − x⁴)`, `1/sqrt(x³ + x)` and `1/(sqrt(x)·sqrt(2 + 3x)·sqrt(2 − 3x))` (the binomial 4x − 9x³) are proved non-elementary; definite integrals of them give the number with "no elementary antiderivative".
 
 **Tests.** `test_reg_integrate_chebyshev` pins 9 answers, each checked by its numeric derivative, and 7 proofs. On the Rubi benchmark, 154 problems refused as elliptic before are solved and 201 proved non-elementary, every one with an elliptic or hypergeometric answer in Rubi; 0 wrong.
+
+### 11.13 Powers of x: u = x^n (`algsqrt.c`)
+
+A one-root piece b·sqrt(U) with deg U ≥ 3 first tries u = x^n, for the largest n > 1 dividing every exponent of U (U = V(x^n)) such that x·b = C(x^n) (the exponents of x·b's reduced numerator and denominator all ≡ the same r mod n). Then `∫ b·sqrt(U) dx = (1/n)·∫ (C(u)/u)·sqrt(V(u)) du`, integrated as a one-root piece of degree deg U / n (recursively: parametrization, reduction, another power, or Chebyshev), and u = x^n is substituted back through `back_sum`, which now maps sqrt(V(u)) to sqrt(V(x^n)) = sqrt(U). The answer is exact because d/dx F(x^n) = n·x^(n−1)·F'(x^n), and checked as every square-root integral is. Elementarity is the same in u and in x (F(u^(1/n)) is elementary when F is), so a proof in u is one in x: `x/sqrt(x^6+1)` reduces to `1/(2·sqrt(u³ + 1))`. When no n fits, Chebyshev's test (§11.12) follows.
+
+- `∫ x·sqrt((1 − x²)/(1 + x²))` (with §11.11: the piece sqrt(1 − x⁴)/(1 + x²)·x), `∫ x/sqrt(x⁴ + x² + 1)`, `∫ x⁵/sqrt(x¹² − x⁶ + 2)` (n = 6).
+- `x/sqrt(x^6+x^2+1)` stays elliptic: u = x² gives the cubic u³ + u + 1.
+
+**Tests.** `test_reg_integrate_power` pins 8 answers, 2 proofs and 1 refusal. On the Rubi benchmark, 85 problems refused as elliptic before are solved, 0 wrong.
 
 ## 12. CLI Pipeline
 

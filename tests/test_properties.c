@@ -2670,7 +2670,7 @@ static void test_reg_integrate_chebyshev(void) {
         { "1/(x*sqrt(x^3+1))", "-1/3 * ln(abs(1 + sqrt(x^3 + 1))) + 1/3 * ln(abs(-1 + sqrt(x^3 + 1)))" },
         { "x^5*(x^3+1)^(3/2)", "(2/21x^9 + 16/105x^6 + 2/105x^3 - 4/105) * sqrt(x^3 + 1)" },
         { "1/(x^3*sqrt(x^4+1))", "-1/2 * sqrt(x^4 + 1) / x^2" },
-        { "sqrt(x^6+1)/x^4", "-1/3 * sqrt(x^6 + 1) / x^3 + 1/6 * ln(abs((x^3 + sqrt(x^6 + 1)) / x^3)) - 1/6 * ln(abs((-x^3 + sqrt(x^6 + 1)) / x^3))" },
+        { "sqrt(x^6+1)/x^4", "-1/3 * sqrt(x^6 + 1) / x^3 + 1/3 * ln(abs(x^3 + sqrt(x^6 + 1)))" },
         { "x^11*sqrt(x^4-2)", "(1/14x^12 - 1/35x^8 - 8/105x^4 - 32/105) * sqrt(x^4 - 2)" },
         { "sqrt(x)*sqrt(x^3+1)", "1/3x * sqrt(x) * sqrt(x^3 + 1) + 1/6 * ln(abs((x^2 + sqrt(x) * sqrt(x^3 + 1)) / x^2)) - 1/6 * ln(abs((-x^2 + sqrt(x) * sqrt(x^3 + 1)) / x^2))" },
         { "x^2*(1+x^3)^(-3/2)", "-2/3 * sqrt(x^3 + 1) / (x^3 + 1)" },
@@ -2747,6 +2747,45 @@ static void test_reg_integrate_rational_radicand(void) {
     }
     printf("  test_reg_integrate_rational_radicand PASSED (%zu exact, %zu refused, %zu forms)\n",
            sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0], sizeof forms / sizeof forms[0]);
+}
+
+// u = x^n for U = V(x^n) and x·b = C(x^n): (1/n)·∫ (C(u)/u)·sqrt(V(u)) du, of lower degree; proofs carry over
+static void test_reg_integrate_power(void) {
+    const char* ok[][2] = {
+        { "x*sqrt((1-x^2)/(1+x^2))", "1/2 * sqrt(-x^2 + 1) * sqrt(x^2 + 1) - atan((-1 + sqrt(-x^2 + 1) * sqrt(x^2 + 1)) / x^2)" },
+        { "x^2*sqrt((1-x^3)/(1+x^3))", "1/3 * sqrt(-x^3 + 1) * sqrt(x^3 + 1) - 2/3 * atan((-1 + sqrt(-x^3 + 1) * sqrt(x^3 + 1)) / x^3)" },
+        { "x/sqrt(x^4+x^2+1)", "1/2 * ln(abs(2x^2 + 1 + 2 * sqrt(x^4 + x^2 + 1)))" },
+        { "x^3/sqrt(x^4+3x^2+2)", "1/2 * sqrt(x^4 + 3x^2 + 2) - 3/4 * ln(abs(2x^2 + 3 + 2 * sqrt(x^4 + 3x^2 + 2)))" },
+        { "x/((x^2+2)*sqrt(x^4+1))", "1/10 * sqrt(5) * ln(abs((x^2 + 2 + sqrt(x^4 + 1) - sqrt(5)) / (x^2 + 2 + sqrt(x^4 + 1) + sqrt(5))))" },
+        { "x*sqrt(x^4+x^2+1)", "(1/4x^2 + 1/8) * sqrt(x^4 + x^2 + 1) + 3/16 * ln(abs(2x^2 + 1 + 2 * sqrt(x^4 + x^2 + 1)))" },
+        { "x^2/sqrt(x^6+1)", "1/3 * ln(abs(x^3 + sqrt(x^6 + 1)))" },
+        { "x^5/sqrt(x^12-x^6+2)", "1/6 * ln(abs(2x^6 - 1 + 2 * sqrt(x^12 - x^6 + 2)))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "power: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "x/sqrt(x^6+1)", "x^3/sqrt(x^12+1)" };  // 1/(2·sqrt(u³ + 1)), 1/(4·sqrt(u³ + 1)) in u
+    for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
+        Expr* f = parse_input(proved[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_NONELEMENTARY && r.result && strstr(r.reason, "Chebyshev"));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "x/sqrt(x^6+x^2+1)" };                   // u = x²: still a cubic, not a binomial
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && strstr(r.reason, "degree 3"));
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_power PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
 // U for a trial: linear, a square leading coefficient (Euler), -a·x² + b·x + k² (the point (0, k)),
@@ -2977,6 +3016,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_two_roots);
     RUN(test_reg_integrate_chebyshev);
     RUN(test_reg_integrate_rational_radicand);
+    RUN(test_reg_integrate_power);
     RUN(test_reg_definite_sqrt);
     RUN(test_lrt_direct);
     printf("\nProperty Tests (seed %s):\n", env ? env : "default");

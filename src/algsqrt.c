@@ -410,6 +410,7 @@ static Expr* back(const Expr* F, const Back* B) {
         case EXPR_NEG: return create_neg(back(F->operand, B));
         case EXPR_LN: return create_ln(back(F->ln_arg, B));
         case EXPR_ATAN: return create_atan(back(F->fn_arg, B));
+        case EXPR_SQRT: return create_sqrt(back(F->fn_arg, B));   // sqrt(V(u)) -> sqrt(V(x^n)); constants unchanged
         case EXPR_ROOTSUM: return F->rootsum.s ? back_rootsum(F, B) : expr_copy(F);
         default: return expr_copy(F);                         // constants: sqrt(2), cos(pi/5), ...
     }
@@ -1017,14 +1018,80 @@ static Expr* integrate_binomial(const SqCtx* c, const QFn* b, const char** why) 
     return F;
 }
 
+// --- the substitution u = x^n ---
+
+static int gcd_int_small(int a, int b) { return b ? gcd_int_small(b, a % b) : a; }
+
+// the gcd of p's exponents (0 for a constant)
+static int exponent_gcd(const Polynomial* p) {
+    int g = 0;
+    for (const Term* t = p->head; t; t = t->next) g = gcd_int_small(t->exponent, g);
+    return g;
+}
+
+// the residue mod n shared by all of p's exponents, -1 when they differ
+static int exponent_residue(const Polynomial* p, int n) {
+    int r = p->head->exponent % n;
+    for (const Term* t = p->head; t; t = t->next) if (t->exponent % n != r) return -1;
+    return r;
+}
+
+// Σ c_k·x^((k - r)/n) for p = Σ c_k·x^k, every k ≡ r (mod n)
+static Polynomial* exponents_down(const Polynomial* p, int r, int n) {
+    Polynomial* q = create_polynomial();
+    for (const Term* t = p->head; t; t = t->next) add_term(q, &t->coeff, (t->exponent - r) / n);
+    return q;
+}
+
+// x·b = C(x^n) for C ∈ Q(u): *C = C/n, false when x·b is not a function of x^n
+static bool power_coefficient(const QFn* b, int n, QFn* C) {
+    QFn x = x_power(1), xb = qfn_mul(b, &x);
+    int r = exponent_residue(xb.num, n);
+    bool ok = r >= 0 && exponent_residue(xb.den, n) == r;    // reduced: num and den share the power x^r
+    if (ok) {
+        QFn q = qfn_from(exponents_down(xb.num, r, n), exponents_down(xb.den, r, n)), k = qfn_const(1, n);
+        *C = qfn_mul(&q, &k);
+        qfn_free(&q); qfn_free(&k);
+    }
+    qfn_free(&x); qfn_free(&xb);
+    return ok;
+}
+
+static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** why);
+
+// ∫ b·sqrt(U) for U = V(x^n), x·b = C(x^n), the largest such n > 1: (1/n)·∫ (C(u)/u)·sqrt(V(u)) du of
+// lower degree, then u = x^n (exact: d/dx F(x^n) = n·x^(n-1)·F'(x^n)); elementary in u exactly when in x,
+// so a proof carries over. NULL with *why unset when no n fits
+static Expr* integrate_by_power(const SqCtx* c, const QFn* b, const char** why) {
+    int g = exponent_gcd(c->U);
+    QFn C;
+    int n = g;
+    while (n > 1 && (g % n || !power_coefficient(b, n, &C))) n--;
+    if (n < 2) return NULL;
+    Polynomial* V = exponents_down(c->U, 0, n);
+    QFn iu = x_power(-1), B = qfn_mul(&C, &iu);
+    Expr* Fu = integrate_one_root(V, &B, why);
+    Expr* F = NULL;
+    if (Fu) {
+        SqFn T = { x_power(n), qfn_zero() };
+        F = back_sum(Fu, &(Back){ c, &T });
+        sq_free(&T); free_expr(Fu);
+    }
+    free_polynomial(V); qfn_free(&C); qfn_free(&iu); qfn_free(&B);
+    return F;
+}
+
 // ∫ b·sqrt(U) for one radicand (normalized): rationally parametrized or reduced for deg U <= 2,
-// sqrt(m)·∫ b for a constant, Chebyshev's substitutions for a binomial; NULL with *why
+// sqrt(m)·∫ b for a constant; deg U >= 3 through u = x^n when U and b allow it, else Chebyshev's
+// substitutions for a binomial; NULL with *why
 static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** why) {
     int deg = polynomial_degree(U);
     SqCtx c = { poly_copy(U), NULL };
+    *why = NULL;
     Expr* F = deg == 0 ? integrate_constant_root(&c, b, why)
             : deg <= 2 ? integrate_root_part(&c, b, why)
-                       : integrate_binomial(&c, b, why);
+                       : integrate_by_power(&c, b, why);
+    if (!F && !*why) F = integrate_binomial(&c, b, why);     // no n fits
     free_polynomial(c.U);
     return F;
 }
