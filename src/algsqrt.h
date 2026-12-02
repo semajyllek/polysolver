@@ -59,6 +59,8 @@ bool conic_param(const Polynomial* U, ConicParam* out);
 void conic_param_free(ConicParam* C);                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
 RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
+// Q with ∫ b·sqrt(U) = Q·sqrt(U) exactly, for any deg U (algpart.c); false when there is none
+bool algebraic_antiderivative(const Polynomial* U, const QFn* b, QFn* Q);
 RischResult integrate_sqrt_parts(const Expr* f);                       // sqrtparts.c: by parts, ln of algebraic functions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
 

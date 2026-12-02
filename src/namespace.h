@@ -22,6 +22,7 @@
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_term ps_poly_add_term
+#define algebraic_antiderivative psi_algebraic_antiderivative
 #define approx_complex_roots psi_approx_complex_roots
 #define c_solve_rde psi_c_solve_rde
 #define canonicalize ps_canonicalize

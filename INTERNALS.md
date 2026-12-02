@@ -1662,7 +1662,21 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Proofs.** Σ G_i·ln(H_i) is elementary, so if ∫ f were elementary then ∫ R would be too. A proof for ∫ R is therefore a proof for ∫ f. A G_i that is not algebraic proves nothing: other choices of parts might work.
 
-**Tests.** `test_reg_integrate_sqrt_parts` pins 5 answers and 2 refusals. On the Rubi benchmark, 37 problems are solved, such as `ln(x + sqrt(1 + x^2))`, `x*ln(x)/sqrt(x^2-1)` and the `x^k*ln(-1+4x+4*sqrt(x^2-x))` family, with 0 wrong.
+**Powers of x.** When ln parts do not apply and f has exp, sin or cos, `power_parts` writes f = Σ x^k·g_k (k ≤ 6) with x only inside exp, sin and cos in each g_k (`x_outside`; x^0 is never built, since it would count as x). Each G_k = ∫ g_k must have no x outside those functions either; then ∫ f = Σ x^k·G_k − ∫ (Σ k·x^(k−1)·G_k − g_0), the rest one power lower, so the recursion through `integrate_sqrt` ends. G's leading constant is printed in front (2·x·sin(x)…). This is what Rubi's paired rows such as `x/cosh(x)^(3/2) + x*sqrt(cosh(x))` need: each term alone is elliptic, the sum is d/dx of an algebraic function (§11.21).
+
+**Tests.** `test_reg_integrate_sqrt_parts` pins 5 answers and 2 refusals. On the Rubi benchmark, 37 problems are solved, such as `ln(x + sqrt(1 + x^2))`, `x*ln(x)/sqrt(x^2-1)` and the `x^k*ln(-1+4x+4*sqrt(x^2-x))` family, with 0 wrong; powers of x add about 33 more.
+
+### 11.21 Algebraic antiderivatives under one root of any degree (`algpart.c`)
+
+**Problem.** ∫ b·y, y = sqrt(U), deg U ≥ 3, b ∈ Q(x). The integral is generally elliptic, but it may be Q·y with Q ∈ Q(x): exactly when Q' + Q·U'/(2U) = b.
+
+**Ansatz.** b = N/M. At a pole of order e + 1 of b, Q has a pole of order e (at a root of U too: the coefficient there is (1/2 − e)·c ≠ 0), so Q = A/W with W = gcd(M, M'). At infinity Q ~ x^d gives b ~ (d + n/2)·x^(d−1), n = deg U, so d = deg b + 1, or d = −n/2 when n is even and the leading terms cancel. That bounds deg A ≤ deg W + d (at most 63 unknowns).
+
+**Solve.** Multiplying out: (2U·(A'·W − A·W') + A·W·U')·M = 2U·N·W², linear in A's coefficients; columns L(x^i) and the right side go into one augmented matrix, `matrix_rref`, free unknowns 0. The solution is checked exactly (Q' + Q·U'/(2U) − b = 0 in Q(x)); none means "not of this form", never a proof.
+
+**Where.** `integrate_one_root` for deg U ≥ 3, after u = x^n and Chebyshev's substitutions found nothing, and never in place of a Chebyshev proof. The trig and exp maps reach it too: sqrt(cos(x)) becomes the root of a cubic in u = cos(x).
+
+**Tests.** `test_reg_integrate_alg_part` pins 6 answers (with powers of x by parts), one Chebyshev proof that stays a proof, and one refusal. With §11.20's powers of x, 52 more Rubi problems are solved, 0 wrong.
 
 ## 12. CLI Pipeline
 

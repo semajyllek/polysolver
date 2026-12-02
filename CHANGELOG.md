@@ -98,6 +98,10 @@
 - **ln of algebraic functions by parts** (`sqrtparts.c`): f = A + Σ B_i·ln(H_i), all algebraic, integrates as
   Σ G_i·ln(H_i) + ∫ (A − Σ G_i·H_i'/H_i) when each G_i = ∫ B_i is algebraic: `ln(x+sqrt(1+x^2))`, `x*ln(x)/sqrt(x^2-1)`,
   `x^2*ln(-1+4*x+4*sqrt(x^2-x))`, `ln(sqrt((x+1)/x)+1)`. Rubi benchmark: 6,203 solved, 0 wrong.
+- **Algebraic antiderivatives under roots of any degree** (`algpart.c`): ∫ b·sqrt(U) = Q·sqrt(U), Q rational, decided by
+  a linear system for Q' + Q·U'/(2U) = b (`(2+5*x^4)*sqrt(2*x+x^5)`, `(x^4-1)/(1+x^4)^(3/2)`, `1/cos(x)^(3/2) + sqrt(cos(x))`).
+  **Powers of x by parts** (`sqrtparts.c`): ∫ x^k·g = x^k·G − k·∫ x^(k−1)·G when g has x only inside exp, sin or cos
+  (`x/cos(x)^(3/2) + x*sqrt(cos(x))`, `x^2*sqrt(exp(x))`, the sinh/cosh/sech/csch pairs). Rubi benchmark: 6,255 solved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

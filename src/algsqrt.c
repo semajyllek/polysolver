@@ -1103,6 +1103,12 @@ static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** 
             : deg <= 2 ? integrate_root_part(&c, b, why)
                        : integrate_by_power(&c, b, why);
     if (!F && !*why) F = integrate_binomial(&c, b, why);     // no n fits
+    QFn Q;
+    if (!F && deg >= 3 && *why != CHEBYSHEV_PROOF && algebraic_antiderivative(U, b, &Q)) {
+        F = times_root(&Q, U);                                 // ∫ b·y = Q·y exactly (algpart.c)
+        *why = NULL;
+        qfn_free(&Q);
+    }
     free_polynomial(c.U);
     return F;
 }
@@ -1617,8 +1623,8 @@ RischResult integrate_sqrt(const Expr* f) {
     }
     if (r.status != RISCH_UNSUPPORTED || !r.reason || !(strstr(r.reason, "together with") || strstr(r.reason, "different or non-linear"))) return r;
     RischResult s = integrate_sqrt_substituted(f);            // u = sqrt(a·x + b) or ln(x)
-    if (s.status != RISCH_UNSUPPORTED || !expr_has_ln(f)) return s.status != RISCH_UNSUPPORTED ? s : r;
-    RischResult p = integrate_sqrt_parts(f);                  // ∫ B·ln(H) = G·ln(H) - ∫ G·H'/H (sqrtparts.c)
+    if (s.status != RISCH_UNSUPPORTED) return s;
+    RischResult p = integrate_sqrt_parts(f);                  // by parts: B·ln(H) or x^k·g (sqrtparts.c)
     return p.status != RISCH_UNSUPPORTED ? p : r;
 }
 

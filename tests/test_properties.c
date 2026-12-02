@@ -2844,7 +2844,7 @@ static void test_reg_integrate_exp_root(void) {
     }
     const char* refused[][2] = {
         { "sqrt(-exp(x))", "real on no interval" },                    // real for u < 0 only
-        { "x*sqrt(exp(x))", "together with exp" },                     // x outside an exp
+        { "x*sqrt(exp(x)+x)", "together with exp" },                   // x outside an exp, under the root
         { "sqrt(exp(x^2))", "together with exp" },
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
@@ -2936,7 +2936,7 @@ static void test_reg_integrate_substituted(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result); free_expr(f);
     }
-    const char* refused[] = { "x*sqrt(exp(x))", "1/(x*sqrt(ln(2x)))" };  // ln 2 would stay
+    const char* refused[] = { "x*sqrt(exp(x)+x)", "1/(x*sqrt(ln(2x)))" };  // ln 2 would stay
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i]);
         RischResult r = integrate_sqrt(f);
@@ -3135,6 +3135,36 @@ static void test_reg_integrate_sqrt_parts(void) {
         free_expr(f);
     }
     printf("  test_reg_integrate_sqrt_parts PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
+// purely algebraic antiderivatives under a root of any degree (algpart.c: Q' + Q·U'/(2U) = b by a linear system),
+// and parts with powers of x (sqrtparts.c: ∫ x^k·g = x^k·G - k·∫ x^(k-1)·G); Chebyshev's proofs stay proofs
+static void test_reg_integrate_alg_part(void) {
+    const char* ok[][2] = {
+        { "(2+5*x^4)*sqrt(2*x+x^5)", "(2/3x^5 + 4/3x) * sqrt(x^5 + 2x)" },
+        { "(x^4-1)/(1+x^4)^(3/2)", "-x * sqrt(x^4 + 1) / (x^4 + 1)" },
+        { "(x^4-1)/(x^2*sqrt(x^4+x^2+1))", "sqrt(x^4 + x^2 + 1) / x" },
+        { "1/cos(x)^(3/2)+sqrt(cos(x))", "2 * sin(x) * sqrt(cos(x)) / cos(x)" },
+        { "x/cos(x)^(3/2)+x*sqrt(cos(x))", "2 * x * sin(x) * sqrt(cos(x)) / cos(x) + 4 * sqrt(cos(x))" },
+        { "x^2*sqrt(exp(x))", "2 * x^2 * sqrt(exp(x)) - 8 * x * sqrt(exp(x)) + 16 * sqrt(exp(x))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "algebraic part: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        free_expr(r.result); free_expr(f);
+    }
+    Expr* f = parse_input("1/sqrt(x^4+1)");                        // still Chebyshev's proof
+    RischResult r = integrate_sqrt(f);
+    assert(r.status == RISCH_NONELEMENTARY);
+    free_expr(r.result); free_expr(f);
+    f = parse_input("x*sqrt(cos(x))");                             // the cofactor's integral is elliptic: refused
+    r = integrate_sqrt(f);
+    assert(r.status == RISCH_UNSUPPORTED && !r.result);
+    free_expr(f);
+    printf("  test_reg_integrate_alg_part PASSED (%zu exact, 1 proof, 1 refused)\n", sizeof ok / sizeof ok[0]);
 }
 
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
@@ -3459,6 +3489,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_cube_even);
     RUN(test_reg_integrate_monomial_power);
     RUN(test_reg_integrate_sqrt_parts);
+    RUN(test_reg_integrate_alg_part);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 1,588 not answered today.
+problems in our input language each item would unblock, out of 1,536 not answered today.
 
 ## First: reach and trust
 
@@ -34,8 +34,8 @@ depend on, the languages most users work in, and integrals they can actually sta
 
 ## Square roots
 
-7. **Square roots with exp, ln, sin or cos beyond the substitutions (L)** [141: 58 with ln, such as
-   `ln(1+x)/(x*sqrt(1+x^2))` (a cofactor whose antiderivative has logs: by parts is not enough), 83 with exp, sin or cos, such as `x/sech(x)^(3/2)`]: the Risch algorithm over
+7. **Square roots with exp, ln, sin or cos beyond the substitutions (L)** [46: 9 with ln, such as
+   `ln(1+x)/(x*sqrt(1+x^2))` (a cofactor whose antiderivative has logs: by parts is not enough), 37 with exp, sin or cos, such as `x/sech(x)^(3/2)`]: the Risch algorithm over
    an algebraic extension.
 8. **Definite integrals with square roots at multiples of π, or with several square roots (S).**
 9. **Poles whose residues generate only part of the roots' field (M),** such as
@@ -47,7 +47,7 @@ depend on, the languages most users work in, and integrals they can actually sta
     shifted cubics (Trager's log part would cover them), and 51 with special-function answers that need a
     proof; the cube roots of even quadratics have closed forms], roots of roots whose inner radicand
     is cubic or quartic, such as `sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)` [12], two bases that do not combine such as `x^(1/3)*sqrt(x+1)` [12],
-    and the elliptic cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [989, of which 251
+    and the elliptic cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [995, 60 elementary in Rubi (answers with logarithms: Trager's log part); purely algebraic answers are found already; of the 995, 251
     are products of two or three roots such as `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))`].
 11. **Fractional powers beyond indefinite integrals (M):** `simplify`, `differentiate` and definite
     integrals of `x^(1/3)` and the like, and fractional powers with exp, ln, sin or cos [50] or of
