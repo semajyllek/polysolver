@@ -526,6 +526,9 @@ $ ./polysolver integrate "1/((2-x^2)*(x^2-1)^(1/4))"
 $ ./polysolver integrate "1/((1+x^2)^(1/3)*(9+x^2))"
 1/12 * atan(1/3 * x) + 1/12 * atan(1/3 * (1 - (x^2 + 1)^(1/3))^2 / x) - 1/24 * sqrt(3) * ln(abs((x + sqrt(3) * (1 - (x^2 + 1)^(1/3))) / (x - sqrt(3) * (1 - (x^2 + 1)^(1/3)))))
 
+$ ./polysolver integrate "1/(1+(x^3)^(2/3))"
+atan(x)
+
 $ ./polysolver integrate "(1+x^3)^(1/3)"
 no elementary antiderivative: the part (1 + x^3)^(1/3) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
@@ -537,6 +540,8 @@ $ ./polysolver integrate "x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))"
 ```
 
 Cube roots of even quadratics, k/((x² + c)·(a + b·x²)^(1/3)) with a > 0 and b·c = 9a or −3a, are elementary although no substitution reaches them (genus 1, poles at irrational points); they use four closed forms, scaled to the coefficients and checked like any answer (`1/((3-x^2)*(1+x^2)^(1/3))`).
+
+Powers of a monomial are folded first: (c·x^m)^(p/q) is c^(p/q)·x^(m·p/q) when m is odd (both are real only for x > 0, where they agree) or when m·p/q is an even integer (`(x^6)^(1/3)` is x² everywhere). So `1/(1+(x^3)^(2/3))` gives `atan(x)`, valid for x > 0, where the integrand is real. Powers that equal |x|^r on the whole line, such as `(x^4)^(1/4)`, are left alone.
 
 These are reported as not supported: other algebraic integrands (`1/((x+1)*(x^3+2)^(1/3))`, `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.
 

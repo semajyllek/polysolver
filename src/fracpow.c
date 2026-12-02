@@ -1340,11 +1340,11 @@ static Coef sqrt_coef(const Rational* r) {
     return c;
 }
 
-// r^(1/3) exactly when r is a cube (into *c); false otherwise
-static bool exact_cbrt(const Rational* r, Rational* c) {
+// r^(1/q) exactly when r is a q-th power (into *c); false otherwise
+static bool exact_root(const Rational* r, unsigned long q, Rational* c) {
     mpz_t n, d;
     mpz_init(n); mpz_init(d);
-    bool exact = mpz_root(n, mpq_numref(r->val), 3) && mpz_root(d, mpq_denref(r->val), 3);
+    bool exact = mpz_root(n, mpq_numref(r->val), q) && mpz_root(d, mpq_denref(r->val), q);
     if (exact) { mpq_set_num(c->val, n); mpq_set_den(c->val, d); mpq_canonicalize(c->val); }
     mpz_clear(n); mpz_clear(d);
     return exact;
@@ -1392,7 +1392,7 @@ static Expr* cube_even_quadratic(const Expr* f, const QFn* B) {
         Rational ba, cr;
         rat_init(&ba); rat_init(&cr);
         rat_div(&ba, &Q.b, &Q.a);
-        bool plus = !rat_is_negative(&ba), cube = exact_cbrt(&Q.a, &cr);
+        bool plus = !rat_is_negative(&ba), cube = exact_root(&Q.a, 3, &cr);
         rat_abs(&ba, &ba);
         Rational third = rat_from_si(1, 3);
         Expr* a3 = cube ? create_const_rat(&cr) : create_pow(create_const_rat(&Q.a), create_const_rat(&third));
@@ -2139,7 +2139,68 @@ static RischResult by_split(const Expr* f) {
     return r;
 }
 
+// --- powers of monomials: (c·x^m)^(p/q) ---
+
+// (c·x^m)^(p/q) as c^(p/q)·x^(m·p/q) where that is exact wherever the power is real: m odd (real for x > 0
+// only, unless m·p/q is an integer), or m even with m·p/q an even integer (|x|^(m·p/q) = x^(m·p/q)); NULL otherwise
+static Expr* power_of_monomial(const Expr* e) {
+    Rational r, c, k;
+    rat_init(&r); rat_init(&c); rat_init(&k);
+    Expr* out = NULL;
+    Expr* b = radical_exponent(e, &r) && e->type == EXPR_BINOP ? canonicalize(e->binop.left) : NULL;
+    const Term* t = b && b->type == EXPR_POLY ? b->poly->head : NULL;
+    bool bare = t && t->exponent == 1 && rat_is_one(&t->coeff);               // x^(p/q) itself: nothing to fold
+    bool mono = t && !bare && !t->next && t->exponent > 0 && !rat_is_negative(&t->coeff) && mpz_fits_ulong_p(mpq_denref(r.val));
+    if (mono && exact_root(&t->coeff, mpz_get_ui(mpq_denref(r.val)), &c)) {
+        rat_set_si(&k, t->exponent, 1);
+        rat_mul(&k, &k, &r);                                     // the power of x: m·p/q
+        bool whole = rat_integral(&k), even = whole && mpz_even_p(mpq_numref(k.val));
+        if (t->exponent % 2 ? true : even) {
+            Rational p = rat_from_si(1, 1);
+            mpq_set_z(p.val, mpq_numref(r.val));
+            Expr* cp = create_pow(create_const_rat(&c), create_const_rat(&p));   // (c^(1/q))^p, an exact constant
+            out = create_mul(cp, create_pow(create_var("x"), create_const_rat(&k)));
+            rat_clear(&p);
+        }
+    }
+    if (b) free_expr(b);
+    rat_clear(&r); rat_clear(&c); rat_clear(&k);
+    return out;
+}
+
+// f with every power of a monomial rewritten by power_of_monomial; *changed when any was
+static Expr* fold_monomials(const Expr* f, bool* changed) {
+    Expr* m = power_of_monomial(f);
+    if (m) { *changed = true; return m; }
+    switch (f->type) {
+        case EXPR_NEG: return create_neg(fold_monomials(f->operand, changed));
+        case EXPR_BINOP: {
+            Expr *l = fold_monomials(f->binop.left, changed), *r = fold_monomials(f->binop.right, changed);
+            Expr* (*make[])(Expr*, Expr*) = { [OP_ADD] = create_add, [OP_SUB] = create_sub, [OP_MUL] = create_mul,
+                                               [OP_DIV] = create_div, [OP_POW] = create_pow };
+            return make[f->binop.op](l, r);
+        }
+        default: return expr_copy(f);                             // powers inside ln, exp, sqrt, ...: left alone
+    }
+}
+
+// g (f with its monomial powers folded) integrated: by the root paths while a root is left, else as a
+// rational function; the answer checked against f itself, so only where f is real
+static RischResult through_monomials(const Expr* f, const Expr* g) {
+    RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
+    if (expr_has_sqrt(g)) r = integrate_sqrt(g);
+    else if ((r.result = integrate((Expr*)g, "x"))) r.status = RISCH_OK;
+    else r.reason = "a power of x^m was folded, but the rest is not a rational function";
+    if (r.status == RISCH_NONELEMENTARY) { free_expr(r.result); return (RischResult){ RISCH_UNSUPPORTED, NULL, "a power of x^m led to a proof only for x > 0" }; }
+    if (r.status == RISCH_OK && !verified(r.result, f, &r.reason)) { free_expr(r.result); r.result = NULL; r.status = RISCH_UNSUPPORTED; }
+    return r;
+}
+
 RischResult integrate_fracpow(const Expr* f) {
+    bool changed = false;
+    Expr* g = fold_monomials(f, &changed);
+    if (changed) { RischResult m = through_monomials(f, g); free_expr(g); return m; }
+    free_expr(g);
     RischResult r = fracpow_core(f);
     if (r.status == RISCH_UNSUPPORTED) { RischResult s = by_split(f); if (s.status == RISCH_OK) { r = s; } }
     if (r.status == RISCH_UNSUPPORTED && (!r.reason || strstr(r.reason, "different bases") || strstr(r.reason, "other than a rational")))

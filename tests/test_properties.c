@@ -3080,6 +3080,35 @@ static void test_reg_integrate_cube_even(void) {
     printf("  test_reg_integrate_cube_even PASSED (%zu exact)\n", sizeof ok / sizeof ok[0]);
 }
 
+// powers of monomials (fracpow.c): (c·x^m)^(p/q) folded to c^(p/q)·x^(m·p/q) for m odd (real for x > 0 only), or
+// for m even when m·p/q is an even integer; |x|-like powers ((x^4)^(1/4) = |x|) are left alone and refused
+static void test_reg_integrate_monomial_power(void) {
+    const char* ok[][2] = {
+        { "1/(1+(x^3)^(2/3))", "atan(x)" },
+        { "1/(1+4*(x^6)^(1/3))", "1/2 * atan(2x)" },
+        { "(8*x^3)^(1/3)", "x^2" },
+        { "(x^3)^(5/6)", "2/7x^3 * sqrt(x)" },
+        { "1/(x+(x^9)^(1/3))", "ln(abs(x)) - 1/2 * ln(abs(x^2 + 1))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "monomial power: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "(x^4)^(1/4)", "1/(1+(x^2)^(1/4))" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_monomial_power PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
 // ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
 static void test_reg_rootsum_real(void) {
@@ -3400,6 +3429,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_nested);
     RUN(test_reg_integrate_pullback);
     RUN(test_reg_integrate_cube_even);
+    RUN(test_reg_integrate_monomial_power);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

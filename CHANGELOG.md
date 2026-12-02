@@ -92,6 +92,9 @@
 - **Cube roots of even quadratics:** k/((x² + c)·(a + b·x²)^(1/3)) with a > 0 and b·c = 9a or −3a (genus 1,
   poles at irrational points, beyond any substitution) by four closed forms scaled to the coefficients,
   checked like any answer: `1/((3-x^2)*(1+x^2)^(1/3))`, `1/((1+x^2)^(1/3)*(9+x^2))`. All 11 such Rubi rows; 6,162 solved, 0 wrong.
+- **Powers of monomials:** (c·x^m)^(p/q) is folded to c^(p/q)·x^(m·p/q) before integrating, for m odd (real for x > 0
+  only) or m·p/q an even integer, and the answer is checked against the original integrand: `1/(1+(x^3)^(2/3))` is
+  `atan(x)`, `1/(1+4*(x^6)^(1/3))` is `1/2 * atan(2x)`. Rubi benchmark: 6,166 solved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 
