@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Benchmark with parameters:** `tools/bench_rubi.py --params` runs the Rubi problems that have symbolic
+  parameters, each specialized once (a = 2, b = 3, c = 5, ..., m = 2, n = 3, p = 1/2), into
+  `bench/RUBI-PARAMS.md`; `--sample N` runs a seeded sample. Proofs there are never confirmed by Rubi's
+  generic answer, and a refutation needs Rubi's specialized answer to differentiate back.
+- **Fixes it found:** integer powers of fractions are rational functions (`(2+3/x)^3`, `1/(2+3/x)^2`
+  used to be rejected even by `simplify`); a square root with a square factor and a constant rest
+  (`sqrt(3*x^2)`, `sqrt(5*(2+3x)^2)`) keeps |h| (it failed its self-check: the sign was lost).
 - **Benchmark:** `tools/bench_rubi.py` runs Rubi's test suite (72,678 integrals) and checks every
   answer by differentiation and every non-elementary proof against Rubi's answer; results in
   `bench/RUBI.md`.

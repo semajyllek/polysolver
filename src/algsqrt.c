@@ -1159,8 +1159,18 @@ typedef struct {
     const QFn* k;
 } Swap;
 
+// e is sqrt(N); a constant N may come back as a constant node (sqrt(3) from ∫ x·sqrt(3), N = 3)
 static bool is_root(const Expr* e, const Swap* w) {
-    return e->type == EXPR_SQRT && e->fn_arg->type == EXPR_POLY && sqf_same_poly(e->fn_arg->poly, w->N);
+    if (e->type != EXPR_SQRT) return false;
+    const Expr* radicand = e->fn_arg;
+    if (radicand->type == EXPR_POLY) return sqf_same_poly(radicand->poly, w->N);
+    if (radicand->type != EXPR_CONST || polynomial_degree(w->N) > 0) return false;
+    Rational constant;                                       // N's constant term (0 for the zero polynomial)
+    rat_init(&constant);
+    poly_coeff(&constant, w->N, 0);
+    bool same = rat_eq(&constant, &radicand->constant);
+    rat_clear(&constant);
+    return same;
 }
 
 // a·y for a ∈ Q(x), a ≠ 0: (A·y)/D, a constant A folded in front

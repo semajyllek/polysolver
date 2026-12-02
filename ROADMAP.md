@@ -21,8 +21,12 @@ depend on, the languages most users work in, and integrals they can actually sta
 4. **Symbolic parameters and several variables (L).** `∫ 1/(x^2+a^2)`, with case splits where
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and 641 more are
-    outside our language for other reasons: inverse trig functions, floats, I). Until then the
-    benchmark could also run them with small integers substituted for the parameters.
+    outside our language for other reasons: inverse trig functions, floats, I). `tools/bench_rubi.py --params` runs them with one integer specialization
+    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 46,850 distinct integrands, 26,573 solved, 5,608
+    proved, 0 wrong. Of its 14,668 misses, 11,057 are a square root with exp, ln, sin or cos (item 7; p = 1/2
+    makes most trig problems such roots), 2,164 fractional powers or elliptic radicands (items 10, 11), 353
+    non-polynomial arguments (item 18), and 180 self-check failures on several roots whose signs differ
+    between intervals (`x^(7/2)/sqrt(2+3/x)` on (-3/2, 0)).
 
 ## Measurement
 

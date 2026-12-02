@@ -1272,6 +1272,18 @@ void test_parse_complex_expression() {
     printf("  test_parse_complex_expression PASSED\n");
 }
 
+// integer powers of fractions are rational functions: (2 + 3/x)^-2 = x^2/(2x + 3)^2
+void test_power_of_fraction() {
+    Expr* e = parse_and_simplify("(2+3/x)^-2");
+    assert(e && e->type == EXPR_RATIONAL_FN);
+    char* s = expr_to_string(e);
+    assert(strcmp(s, "(x^2) / (4x^2 + 12x + 9)") == 0);
+    free(s); free_expr(e);
+    assert(!parse_and_simplify("(1/x - 1/x)^-1"));          // 0^-1: division by zero
+    assert(!parse_and_simplify("(2+3/x)^(1/2)"));           // a fractional exponent: not rational
+    printf("  test_power_of_fraction PASSED\n");
+}
+
 void test_rational_arithmetic_stress() {
     // ((1/7 + 1/11) * 77) should be exactly 18
     Rational a = rat_from_si(1, 7);
@@ -1801,6 +1813,7 @@ void run_tests() {
     test_solve_quartic();
     test_solve_degree5_partial();
     test_parse_complex_expression();
+    test_power_of_fraction();
     test_rational_arithmetic_stress();
     test_power_of_binomial();
     test_gmp_large_coefficients();

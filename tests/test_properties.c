@@ -2542,6 +2542,8 @@ static void test_reg_integrate_sqrt(void) {
         { "(1+sqrt(x))^2/x", "x + ln(abs(x)) + 4 * sqrt(x)" },                              // a + b·y: both parts
         { "sqrt(4x+4)+sqrt(x+1)", "(2x + 2) * sqrt(x + 1)" },                               // 2·sqrt(x + 1): one radicand
         { "sqrt(2)*x", "1/2x^2 * sqrt(2)" },                                                // a constant radicand
+        { "sqrt(3*x^2)", "1/2x * sqrt(3x^2)" },                                             // |x|·sqrt(3): the sign kept
+        { "sqrt(3*(x+1)^2)", "(1/2x^2 + x) * sqrt(3x^2 + 6x + 3) / (x + 1)" },
         { "1/sqrt(3-x^2)", "atan(x / sqrt(-x^2 + 3))" },                                    // no rational point: reduction
         { "sqrt(3-x^2)", "1/2x * sqrt(-x^2 + 3) + 3/2 * atan(x / sqrt(-x^2 + 3))" },
         { "x^2*sqrt(5-2x^2)", "(1/4x^3 - 5/16x) * sqrt(-2x^2 + 5) + 25/32 * sqrt(2) * atan(sqrt(2) * x / sqrt(-2x^2 + 5))" },

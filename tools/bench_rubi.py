@@ -7,6 +7,8 @@
     python3 tools/bench_rubi.py --sympy 200        # also SymPy's integrate on a seeded sample (this file's numbers;
                                                    # SymPy's verdicts are reused from ~/.cache when the sample is unchanged)
     python3 tools/bench_rubi.py --check-conversion # our integrands against SymPy's Mathematica parser
+    python3 tools/bench_rubi.py --params           # the problems with parameters, each specialized once (PARAM_VALUES),
+                                                   # into bench/RUBI-PARAMS.md; --sample N runs a seeded sample of N
 
 The suite stays outside git; only the summary (bench/RUBI.md) is committed. A problem is in our
 language when its variable is x and its integrand has no symbolic parameters (a, b, n, ...),
@@ -39,6 +41,7 @@ SUITE_COMMIT = "32b79cedb8a5a80e82e6db9f67e9cdf88cf11217"
 CACHE = os.path.expanduser("~/.cache/polysolver")
 SUITE = os.path.join(CACHE, "rubi")
 CPU_LIMIT = 10  # seconds of CPU per CLI call
+DEFAULT_OUT = os.path.join(ROOT, "bench", "RUBI.md")
 
 # Mathematica head -> CLI text around the converted argument u
 TEMPLATES = {
@@ -55,6 +58,11 @@ CLI_NAMES = {"x", "exp", "ln", "sin", "cos", "tan", "sqrt"}
 ELEMENTARY = {"x", "E", "Pi", "I", "Rt", "Log", "Sqrt", "Exp", "Sin", "Cos", "Tan", "Cot", "Sec", "Csc",
               "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch", "ArcTan", "ArcTanh", "ArcCot", "ArcCoth",
               "ArcSin", "ArcCos", "ArcSinh", "ArcCosh", "ArcSec", "ArcCsc", "ArcSech", "ArcCsch"}
+# one specialization of Rubi's parameters for --params: distinct coefficients (so a - b, b^2 - 4ac stay nonzero), all
+# positive (one sign case per family), small exponents; F, the base of F^(c(a + b x)), becomes E
+PARAM_VALUES = {"a": "2", "b": "3", "c": "5", "d": "7", "e": "11", "f": "13", "g": "17", "h": "19",
+                "A": "4", "B": "6", "C": "10", "F": "E", "m": "2", "n": "3", "p": "(1/2)", "q": "2", "r": "3",
+                "k": "2", "j": "3"}
 WIDE = ["7.13", "9.37", "12.71", "13.7", "17.3", "27.3", "53.9", "101.3", "-7.13", "-13.7", "-27.3", "-101.3"]
 POINTS = ["0.37", "1.23", "2.07", "0.81", "3.31", "0.13", "1.71", "2.93", "4.17", "-0.58", "-1.41", "-2.29"]
 
@@ -153,6 +161,20 @@ def convert(s):
 def in_language(p):
     """The CLI integrand of a problem, or None."""
     return convert(p["integrand"]) if p["var"] == "x" else None
+
+
+def specialize(text):
+    """Mathematica text with each parameter (a whole name, not a call's head) replaced by its PARAM_VALUES value;
+    names outside the table stay, so convert rejects the problem."""
+    return re.sub(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?![A-Za-z0-9\[])",
+                  lambda m: PARAM_VALUES.get(m.group(), m.group()), text)
+
+
+def specialized(p):
+    """The CLI integrand of a problem with parameters, specialized, or None (in our language already, or still not)."""
+    if p["var"] != "x" or in_language(p):
+        return None
+    return convert(specialize(p["integrand"]))
 
 
 UNSOLVED = {"Int", "Unintegrable", "CannotIntegrate"}  # Rubi's own failures: no evidence either way
@@ -283,6 +305,8 @@ def verdict(prob, code, out, err):
     if code != 0:
         return "unsupported" if "not supported" in err or "could not" in err else "rejected"
     if out.startswith("no elementary antiderivative"):
+        if prob.get("params"):
+            return params_proof_verdict(prob)
         kind = rubi_kind(prob["answer"])               # Rubi elementary refutes the proof
         return {"elementary": "wrong-nonelementary", "special": "nonelementary"}.get(kind, "nonelementary-unconfirmed")
     try:
@@ -291,21 +315,53 @@ def verdict(prob, code, out, err):
         return "unchecked"
 
 
+def params_proof_verdict(prob):
+    """A proof on a specialized problem: Rubi's generic answer in special functions may be elementary at these values,
+    so it confirms nothing; an elementary one refutes the proof only if, specialized, it differentiates back."""
+    if rubi_kind(prob["answer"]) != "elementary":
+        return "nonelementary-unconfirmed"
+    try:
+        refuted = cs.cpu_limited(20, rubi_answer_holds, prob)
+    except Exception:                                  # unreadable, or past the limit
+        refuted = None
+    return "wrong-nonelementary" if refuted else "nonelementary-unconfirmed"
+
+
+def rubi_answer_holds(prob):
+    """Rubi's answer, specialized, differentiates to our specialized integrand (SymPy's Mathematica parser)."""
+    from sympy.parsing.mathematica import parse_mathematica
+    F = parse_mathematica(specialize(prob["answer"])).subs(sp.Symbol("x"), cs.x)
+    return derivative_ok_expr(prob["cli"], F) is True
+
+
+def derivative_ok_expr(integrand, F):
+    """d/dx F == integrand, F a SymPy expression."""
+    return matches(numeric(cs.x, cs.to_sympy(integrand)), numeric(cs.x, sp.diff(F, cs.x)))
+
+
 def solve_one(cli, prob):
     """Run and judge one problem."""
     code, out, err, cpu = run_cli(cli, prob["cli"])
     return dict(prob, code=code, out=out, err=err, cpu=cpu, verdict=verdict(prob, code, out, err))
 
 
-def load(only):
-    """Every problem in the suite, tagged with its file and CLI integrand (None outside our language)."""
-    probs = []
+def load(only, params=False):
+    """Every problem in the suite, tagged with its file and CLI integrand (None outside our language); with params,
+    the CLI integrand is the specialized one of a problem with parameters, None for the others and for repeats of
+    an integrand seen before (in our language or specialized)."""
+    probs, seen = [], set()
     for path in sorted(glob.glob(os.path.join(SUITE, "**", "*.m"), recursive=True)):
         rel = os.path.relpath(path, SUITE)
         if only and only not in rel:
             continue
         for p in problems(path):
             probs.append(dict(p, file=rel, cli=in_language(p)))
+    if params:
+        seen = {p["cli"] for p in probs if p["cli"]}
+        for p in probs:
+            cli = specialized(p)
+            p["cli"], p["params"] = (cli if cli not in seen else None), True
+            seen.add(cli)
     return probs
 
 
@@ -350,7 +406,8 @@ def conversion_ok(prob):
     points (complex values allowed); None when SymPy's parser cannot read it."""
     from sympy.parsing.mathematica import parse_mathematica
     try:
-        theirs = numeric(cs.x, parse_mathematica(prob["integrand"]).subs(sp.Symbol("x"), cs.x))
+        text = specialize(prob["integrand"]) if prob.get("params") else prob["integrand"]
+        theirs = numeric(cs.x, parse_mathematica(text).subs(sp.Symbol("x"), cs.x))
     except Exception:
         return None
     ours = numeric(cs.x, cs.to_sympy(prob["cli"]))
@@ -411,15 +468,25 @@ def table(rows, total_by_group):
     return "\n".join(lines)
 
 
-def summary(rows, total_by_group, sympy_lines):
-    """bench/RUBI.md: how the run was made, then the table."""
+PARAMS_NOTE = ("This run takes the problems with symbolic parameters, each specialized once: " +
+               ", ".join(f"{k} = {v}" for k, v in PARAM_VALUES.items()) + " (other names: left out). *ours* counts "
+               "the specialized integrands in our input language, less repeats of each other and of the plain run's. "
+               "One specialization exercises one sign case and one exponent per family. Rubi's answer is generic: "
+               "one in special functions can be elementary at these values, so every proof is *nonelementary-unconfirmed*, "
+               "and *wrong-nonelementary* means Rubi's elementary answer, specialized, differentiates back.")
+
+
+def summary(rows, total_by_group, sympy_lines, params=False):
+    """bench/RUBI.md (or RUBI-PARAMS.md): how the run was made, then the table."""
     version = open(os.path.join(ROOT, "VERSION")).read().strip()
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     return "\n".join([
-        "# Rubi benchmark", "",
+        "# Rubi benchmark" + (", parameters specialized" if params else ""), "",
         f"polysolver {version} ({commit}) on Rubi's MathematicaSyntaxTestSuite at {SUITE_COMMIT[:7]}, "
-        f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 200`.", "",
-        "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). "
+        f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py "
+        f"{'--params' if params else '--sympy 200'}`.", "",
+        *([PARAMS_NOTE, ""] if params else []),
+        ("" if params else "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). ") +
         "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
         "answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is "
         "an honest refusal; *rejected* is input the parser or simplifier does not take (such as 2^x). "
@@ -436,25 +503,31 @@ def main():
     ap.add_argument("--cli", default=os.path.join(ROOT, "polysolver"))
     ap.add_argument("-j", "--jobs", type=int, default=4)
     ap.add_argument("--sympy", type=int, default=0, help="also run SymPy on a seeded sample of this many")
-    ap.add_argument("--out", default=os.path.join(ROOT, "bench", "RUBI.md"))
+    ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--check-conversion", action="store_true", help="compare our integrands with SymPy's Mathematica parser")
+    ap.add_argument("--params", action="store_true", help="the problems with parameters, specialized (bench/RUBI-PARAMS.md)")
+    ap.add_argument("--sample", type=int, default=0, help="only a seeded sample of this many (no summary file)")
     a = ap.parse_args()
     if a.fetch:
         return fetch()
-    probs = load(a.only)
-    if a.check_conversion:
-        return check_conversion(probs, a.jobs)
+    probs = load(a.only, a.params)
     total = Counter(section(p["file"]) for p in probs)
     ours = [p for p in probs if p["cli"]]
+    if a.sample:
+        ours = random.Random(1).sample(ours, min(a.sample, len(ours)))
+    if a.check_conversion:
+        return check_conversion(ours, a.jobs)
     with ProcessPoolExecutor(a.jobs) as ex:     # processes: mpmath's precision is global, not per thread
         rows = list(ex.map(partial(solve_one, a.cli), ours, chunksize=16))
     os.makedirs(CACHE, exist_ok=True)
-    tag = "-only" if a.only else ""                       # a partial run keeps the full run's files
+    tag = ("-params" if a.params else "") + ("-only" if a.only or a.sample else "")   # a partial run keeps the full run's files
     with open(os.path.join(CACHE, f"rubi-results{tag}.jsonl"), "w") as f:   # every row, for reading the misses
         f.writelines(json.dumps(r) + "\n" for r in rows)
     sympy_lines = compare_sympy(rows, a.sympy, a.jobs, tag) if a.sympy else []
-    md = summary(rows, total, sympy_lines)
-    if not a.only:
+    md = summary(rows, total, sympy_lines, a.params)
+    if a.params and a.out == DEFAULT_OUT:
+        a.out = os.path.join(ROOT, "bench", "RUBI-PARAMS.md")
+    if not a.only and not a.sample:
         os.makedirs(os.path.dirname(a.out), exist_ok=True)
         open(a.out, "w").write(md + "\n")
     print(md)

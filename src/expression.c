@@ -791,6 +791,32 @@ static Expr* canon_int_pow(Polynomial* lp, Polynomial* rp) {
     return wrap_ratfn(num, powered);
 }
 
+// a fraction num/den of polynomials, owned
+typedef struct {
+    Polynomial *num, *den;
+} Fraction;
+
+static void fraction_free(Fraction* f) {
+    free_polynomial(f->num);
+    free_polynomial(f->den);
+}
+
+// base^exponent for a fraction base and a constant integer exponent ((2 + 3/x)^3); NULL otherwise; consumes both
+static Expr* canon_ratfn_pow(Fraction base, Fraction exponent) {
+    long power = 0;
+    bool constant = polynomial_degree(exponent.den) == 0 && rat_is_one(&exponent.den->head->coeff);
+    bool ok = constant && exact_int_exponent(exponent.num, &power);
+    fraction_free(&exponent);
+    long degree = polynomial_degree(base.num) > polynomial_degree(base.den) ? polynomial_degree(base.num)
+                                                                           : polynomial_degree(base.den);
+    long magnitude = power < 0 ? -power : power;
+    if (!ok || magnitude > MAX_POW_DEGREE / (degree > 0 ? degree : 1)) { fraction_free(&base); return NULL; }
+    Polynomial* num_power = poly_pow(base.num, (unsigned)magnitude);       // coprime already: no gcd needed
+    Polynomial* den_power = poly_pow(base.den, (unsigned)magnitude);
+    fraction_free(&base);
+    return power >= 0 ? wrap_ratfn(num_power, den_power) : wrap_ratfn(den_power, num_power);   // zero base: NULL
+}
+
 static Expr* canon_poly_op(BinOp op, Polynomial* lp, Polynomial* rp) {
     switch (op) {
         case OP_ADD: {
@@ -943,10 +969,8 @@ Expr* canonicalize(Expr* expr) {
                     free_polynomial(rn); free_polynomial(rd);
                     return wrap_ratfn(num, den);
                 }
-                case OP_POW:                               // a power of a fraction (or a fractional exponent): not here
-                    free_polynomial(ln); free_polynomial(ld);
-                    free_polynomial(rn); free_polynomial(rd);
-                    return NULL;
+                case OP_POW:                               // a power of a fraction: integer exponents only
+                    return canon_ratfn_pow((Fraction){ln, ld}, (Fraction){rn, rd});
             }
             return NULL;
         }
