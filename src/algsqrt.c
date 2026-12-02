@@ -2,6 +2,7 @@
 // rational parametrization of y² = U or a reduction (deg U <= 2); with several roots (converted
 // in sqrtfield.c), the integral piece by piece over their products.
 #include "algsqrt.h"
+#include "fracpow.h"
 #include "sqrtfield.h"
 #include "rootreal.h"
 #include "expfield.h"
@@ -164,7 +165,7 @@ static Expr* sqrt_action(const Expr* e, bool deriv, const char** why) {
 Expr* simplify_sqrt(const Expr* e, const char** why) { return sqrt_action(e, false, why); }
 Expr* differentiate_sqrt(const Expr* e, const char** why) { return sqrt_action(e, true, why); }
 
-// a sqrt node, or a power whose exponent is not an integer
+// a sqrt node, or a power whose exponent is not an integer (half-integers and other fractions)
 bool expr_has_sqrt(const Expr* e) {
     switch (e->type) {
         case EXPR_SQRT: return true;
@@ -176,9 +177,9 @@ bool expr_has_sqrt(const Expr* e) {
             if (e->binop.op != OP_POW) return false;
             Rational k;
             rat_init(&k);
-            bool half = sqf_constant_of(e->binop.right, &k) && mpz_cmp_ui(mpq_denref(k.val), 2) == 0;
+            bool frac = sqf_constant_of(e->binop.right, &k) && mpz_cmp_ui(mpq_denref(k.val), 1) != 0;
             rat_clear(&k);
-            return half;
+            return frac;
         }
         default: return false;
     }
@@ -869,7 +870,7 @@ static Expr* integrate_constant_root(const SqCtx* c, const QFn* b, const char** 
 // --- binomial radicands of degree >= 3: Chebyshev's theorem ---
 
 // the reason of a proof; integrate_pieces knows it by its address
-static const char CHEBYSHEV_PROOF[] = "has no elementary antiderivative (Chebyshev: x^m·(a + b·x^n)^p is elementary "
+const char CHEBYSHEV_PROOF[] = "has no elementary antiderivative (Chebyshev: x^m·(a + b·x^n)^p is elementary "
                                       "only when p, (m + 1)/n or (m + 1)/n + p is an integer)";
 
 // b·sqrt(U) = c·x^m·(a + b·x^n)^p for U = x^j·(a + b·x^n): m2 = 2m, p2 = 2p (odd), lo = a, hi = b
@@ -1351,20 +1352,36 @@ static double complex eval_c(const Expr* e, double x, bool* ok) {
 // x < -1, where the merged root has the other sign); central differences with a loose tolerance
 // (terms of F can cancel far below their size): a guard against a wrong sign or factor in putting
 // the roots back, each piece having been checked on its own
-static bool agrees_where_real(const Expr* F, const Expr* f, SqfDomain d) {
-    static const double pts[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
-    for (size_t i = 0; i < sizeof pts / sizeof pts[0]; i++) {
-        if (!sqf_in_domain(d, pts[i])) continue;             // x > 0 for x = e^(g·t), |x| < 1 for sin, cos
+// the points, the domain they must lie in, and the relative tolerance
+typedef struct {
+    const double* pts;
+    int n;
+    SqfDomain d;
+    double rel;
+} Agree;
+
+static const double FIXED_POINTS[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
+
+// how many points agree, or -1 at a disagreement
+static int agree_count(const Expr* F, const Expr* f, const Agree* a) {
+    int checked = 0;
+    for (int i = 0; i < a->n; i++) {
+        if (!sqf_in_domain(a->d, a->pts[i])) continue;        // x > 0 for x = e^(g·t), |x| < 1 for sin, cos
         bool ok = true;
-        double x0 = pts[i], s = 1e-4 * (1 + fabs(x0)), v = real_of(eval_c(f, x0, &ok), &ok);
+        double x0 = a->pts[i], s = 1e-4 * (1 + fabs(x0)), v = real_of(eval_c(f, x0, &ok), &ok);
         double complex F0 = eval_c(F, x0, &ok);
         double complex d1 = (eval_c(F, x0 + s, &ok) - eval_c(F, x0 - s, &ok)) / (2 * s);
         double complex d2 = (eval_c(F, x0 + s / 2, &ok) - eval_c(F, x0 - s / 2, &ok)) / s;
-        double tol = 1e-4 * (1 + fabs(v)) + 1e-11 * (1 + cabs(F0)) / s;   // gross errors: a sign, a factor
+        double tol = a->rel * (1 + fabs(v)) + a->rel * 1e-7 * (1 + cabs(F0)) / s;   // 1e-4: gross errors only
         if (!ok || !isfinite(v) || !isfinite(cabs(F0)) || !isfinite(cabs(d2)) || fabs(v) > 1e6 || cabs(d1 - d2) > tol) continue;
-        if (cabs(d2 - v) > tol) return false;
+        if (cabs(d2 - v) > tol) return -1;
+        checked++;
     }
-    return true;
+    return checked;
+}
+
+static bool agrees_where_real(const Expr* F, const Expr* f, SqfDomain d) {
+    return agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], d, 1e-4 }) >= 0;
 }
 
 // c_S·y_S alone, as an expression
@@ -1555,9 +1572,19 @@ static RischResult integrate_exp_root(const Expr* f, long g) {
 }
 
 bool sqrt_agrees(const Expr* F, const Expr* f) { return agrees_where_real(F, f, SQF_LINE); }
+int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n) {
+    int fixed = agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], SQF_LINE, 1e-6 });
+    int more = fixed < 0 ? -1 : agree_count(F, f, &(Agree){ pts, n, SQF_LINE, 1e-6 });
+    return more < 0 ? -1 : fixed + more;
+}
 
 RischResult integrate_sqrt(const Expr* f) {
+    if (expr_has_fracpow(f)) return integrate_fracpow(f);     // cube roots and beyond: fracpow.c
     RischResult r = integrate_sqrt_plain(f);
+    if (r.status == RISCH_UNSUPPORTED && r.reason && strstr(r.reason, "another square root")) {
+        RischResult n = integrate_fracpow(f);                 // sqrt(1 + sqrt(x)): t = sqrt(x) first
+        if (n.status != RISCH_UNSUPPORTED) return n;
+    }
     if (r.status != RISCH_UNSUPPORTED || !r.reason || !(strstr(r.reason, "together with") || strstr(r.reason, "different or non-linear"))) return r;
     RischResult s = integrate_sqrt_substituted(f);            // u = sqrt(a·x + b) or ln(x)
     return s.status != RISCH_UNSUPPORTED ? s : r;

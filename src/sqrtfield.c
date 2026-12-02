@@ -585,7 +585,8 @@ static bool conv_pow(const Expr* e, SqfCtx* c, Sqf* out) {
     bool ok = sqf_constant_of(e->binop.right, &k);
     long num = ok ? mpz_get_si(mpq_numref(k.val)) : 0, den = ok ? mpz_get_si(mpq_denref(k.val)) : 0;
     ok = ok && (den == 1 || den == 2) && mpz_fits_slong_p(mpq_numref(k.val)) && labs(num) <= 256;
-    if (!ok) c->why = "exponents must be integers or halves of integers (up to 256)";
+    if (!ok) c->why = den <= 2 ? "exponents must be integers or halves of integers (up to 256)"
+                                     : "cube roots and other fractional powers beyond square roots are supported only by indefinite integration";
     Sqf base;
     if (ok && den == 2) ok = conv_radical(e->binop.left, c, &base);
     else if (ok) ok = conv(e->binop.left, c, &base);

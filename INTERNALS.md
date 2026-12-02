@@ -1599,6 +1599,44 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 
 **Tests.** `test_reg_rootsum_real` pins 4 forms (each checked by its derivative), 3 definite values and 1 RootSum kept (`1/(x^4+x+1)`); three definite tests that expected only a number now expect an exact value.
 
+### 11.19 Fractional powers (`fracpow.c`)
+
+**When.** `integrate_sqrt` sends an integrand with a power whose exponent has a denominator of 3 or more here (`expr_has_fracpow`), and also one the square-root path refuses as "a square root of another square root". `expr_has_sqrt` is true for any non-integer power, so `simplify`, `differentiate` and definite integrals refuse these with a reason instead of the old "not a polynomial".
+
+**One base.** `scan` collects the radicals (`sqrt(B)` counts as B^(1/2)). Their bases must be one rational function B, not a constant, and N = lcm of the denominators is at most 36. For e = 0, the lowest and the highest exponent of B (`candidates`), V = B/x^e is written as a function of w = x^k (k the gcd of its exponents) and factored. It must be λ·L1^a1·L2^a2 with L1 and L2 monic linear in w (L2 may be absent), gcd(a1, N) = 1 and, with an L2, N | a1 + a2 (m = (a1 + a2)/N).
+
+**The substitution.** Take y = B^(1/N)·x^(−e/N)·L2(x^k)^(−m), principal values. Then y^N = λ·M^a1 with M = L1/L2, for every complex x, because only integer powers of principal roots are taken.
+- With α·a1 + β·N = 1, s = y^α·M^β has s^N = μ·M, μ = λ^α, a Möbius function of w. So w = W(s) = (μ·c1 − c2·s^N)/(s^N − μ), or s^N/μ − c1 without an L2.
+- Also y = λ^β·s^a1.
+- Each radical B^(p/q), with j = N·p/q, is therefore x^(e·j/N)·L2(W)^(m·j)·λ^(β·j)·s^(a1·j).
+- `to_y` turns f into x^J·G with G rational in s. Polynomials must be x^j·A(x^k), and the J of two summands must differ by a multiple of k.
+- When (J + 1)/k = m' is an integer, f dx = W^(m'−1)·G·W'/k ds, a rational integral (capped at degree 240).
+- e = 0 with V linear is the first case of Chebyshev's theorem, (m + 1)/n an integer. e = n, with V = (b·w + a)/w, is the second, (m + 1)/n + p an integer.
+
+**Back in x.** The rational summands of the answer are first added into one fraction (`rational_first`). Each fraction num(s)/den(s) is then written as Σ_r A_r(x)·s^r with s^N = μ·M(x^k).
+- A denominator D_r·s^r with one power is inverted: s^(i−r) = s^(i−r+N)/s^N.
+- The powers s^r for 0 < r < N are B^(α·r/N)·x^(−e·α·r/N)·R^r with R = L2^(−m·α)·M^β. The whole powers of B and x fold into A_r, leaving B^(k/N) with 0 < k < N, and `sqrt(B)` for a half.
+- A fraction base is printed with a positive leading numerator coefficient.
+
+**Other changes.**
+- **Shift** (`by_shift`): for a polynomial base, x = t + c with c = −b_(n−1)/(n·b_n), then the polynomials are composed back exactly. `1/(x^3-3x^2+7x-5)^(1/3)` becomes (t³ + 4t)^(−1/3), a power of t times a linear function of t².
+- **u = B** (`by_inner`): f = R·B^p with R/B' a rational function of B, whose numerator and denominator are B-adic with constant digits. Then ∫ S(u)·u^p du is taken and u = B is composed back.
+- **Several bases** (`by_combining`): a product R·Π B_i^(p_i) is integrated as R·(Π B_i^(N·p_i))^(1/N), with P^(−1/N) for a reciprocal. This equals f where f is real up to the sign conventions of principal roots, and the final check against f decides.
+- **Inner roots** (`by_inner_root`): roots of one linear L, at any depth, under other radicals. With t = L^(1/M) they become powers of t, x = (t^M − b)/a and dx = (M/a)·t^(M−1) dt. Back, t^i = L^(i div M)·L^((i mod M)/M).
+
+**The check.** Every answer is differentiated numerically and compared with f to about 1e-6 (`sqrt_agree_points`). The points are the fixed ones plus points placed by the real roots of f's polynomials and radical bases: inside each gap, just beyond both ends, and far out, so that `(x - 20)^(1/3)` is checked above 20. At least 3 points must agree. An answer with too few points where f is real and the answer evaluates (a RootSum, say) is refused with that reason, not passed unchecked.
+
+**Proofs.** Only when no substitution applies: f = c·x^m·B^p (`mono_split`, cofactor a monomial), B = x^j·(a + b·x^n) of two terms, and none of p, (m' + 1)/n, (m' + 1)/n + p an integer, with m' = m + j·p. Chebyshev's theorem holds for rational m, n and p. A sum, or another cofactor, is never a proof (`1/((3-x^2)*(1+x^2)^(1/3))` is elementary by other means and is refused).
+
+**Results.** Of Rubi's 462 problems with such powers, 221 are solved and 57 proved, each proof matching a special-function answer in Rubi (hypergeometric, elliptic), with 0 wrong. Roots of linear roots add 16 of the 95 that were "a square root of another square root". Still refused (elementary in Rubi + special functions in Rubi):
+- 103 that fit no substitution (52 + 51), such as the Goursat-type `1/((3-x^2)*(1+x^2)^(1/3))`; the 51 are likely non-elementary but have no proof here;
+- 79 roots of non-linear roots (76 + 3), such as `sqrt(1+sqrt(1+x^2))`;
+- 50 with exp, ln, sin or cos, inside the base (24) or beside it (26);
+- 19 with constant bases such as `2^(1/3)` (7 + 12);
+- 12 with two bases that do not combine (4 + 8).
+
+**Tests.** `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
+
 ## 12. CLI Pipeline
 
 The `cli/main.c` entry point ties everything together:

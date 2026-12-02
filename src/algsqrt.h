@@ -16,8 +16,8 @@
 #include "definite.h"
 #include "sqrtfield.h"
 
-bool expr_has_sqrt(const Expr* e);                          // sqrt(...) or a half-integer power
-RischResult integrate_sqrt(const Expr* f);                  // RISCH_OK, a proof only by Chebyshev (binomials), or UNSUPPORTED
+bool expr_has_sqrt(const Expr* e);                          // sqrt(...) or a non-integer power
+RischResult integrate_sqrt(const Expr* f);                  // RISCH_OK, a proof only by Chebyshev (binomials), or UNSUPPORTED; also B^(p/q) (fracpow.c)
 Expr* differentiate_sqrt(const Expr* f, const char** why);  // NULL with *why on failure
 Expr* simplify_sqrt(const Expr* f, const char** why);
 
@@ -47,6 +47,9 @@ typedef struct {
 } SqrtSetup;
 RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (times dt/dx with trig) in x
 bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
+// F' ≈ f to about 1e-6 at fixed points and pts[0 .. n-1] where f is real: how many agree, -1 at a disagreement
+int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n);
+extern const char CHEBYSHEV_PROOF[];                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
 RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)

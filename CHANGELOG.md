@@ -58,6 +58,20 @@
   `1/(x^4+x^2+2)` have real antiderivatives and exact definite values (`1/(x^4+x^2+2)` on the whole line
   is `1/14 * sqrt(-14 + 28 * sqrt(2)) * pi`). 137 of Rubi's 254 RootSum answers are now written this way.
   An atan's sum factor is printed with a positive leading term (7 golden outputs, equal values).
+- **Fractional powers:** `x^(1/3)`, `(1-x^3)^(2/3)`, `((1+x)/(1-x))^(1/4)` and other powers B^(p/q) of one
+  rational base integrate through y = B^(1/N) (`fracpow.c`): when B, after a power of x, is a product of at
+  most two linear powers in x^k, w = x^k is rational in a root s of a Möbius function, and the integrand
+  becomes rational in s. Also tried: a shift x = t + c, u = B (`(2x-3)*(x^2-3x)^(2/3)`), several bases in
+  one product combined (`(1+x)^(1/3)*(1-x+x^2)^(1/3)`), and t = L^(1/M) for roots of a linear L inside
+  other roots (`(1+x^(1/4))^(1/3)/sqrt(x)`, and now `sqrt(1+sqrt(x))`). Chebyshev's theorem proves
+  c·x^m·(a + b·x^n)^p non-elementary for any rational p (`(1+x^3)^(1/3)`). Answers are checked by
+  differentiation to about 1e-6 at 3 points or more where the integrand is real, placed by the roots of
+  its polynomials (so `(x-20)^(1/3)` is checked above 20); otherwise they are refused. Printing:
+  `x^(1/3)` without parentheses around x, `/ (3x)` instead of `/ 3x`, which read back as (…/3)·x, and
+  parentheses around a fraction under a power. Rubi benchmark: 6,072 solved (was 5,836) and 371 proved
+  (was 314), 0 wrong; 79% answered (was 75%).
+- **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
+  `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 
 ## 0.1.0
 

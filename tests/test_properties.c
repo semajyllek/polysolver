@@ -2569,7 +2569,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x)+1)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^2+1)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2725,7 +2725,7 @@ static void test_reg_integrate_rational_radicand(void) {
     const char* refused[][2] = {
         { "sqrt(-1/(x^2+1))", "never positive" },
         { "sqrt((2x+3)/(x^2+1))", "degree 3" },                   // the product is cubic
-        { "sqrt(sqrt(x)+1)", "another square root" },
+        { "sqrt(sqrt(x^2+1)+1)", "another square root" },
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i][0]);
@@ -2944,6 +2944,54 @@ static void test_reg_integrate_substituted(void) {
         free_expr(f);
     }
     printf("  test_reg_integrate_substituted PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+}
+
+// fractional powers B^(p/q) (fracpow.c): one base, y = B^(1/N) through λ·L1^a1·L2^a2 in x^k (Möbius, Chebyshev's
+// two cases), after a shift, u = B, several bases combined in one product, or t = L^(1/M) for inner roots;
+// Chebyshev's proof for c·x^m·(a + b·x^n)^p; everything else refused
+static void test_reg_integrate_fracpow(void) {
+    const char* ok[][2] = {
+        { "x^(1/3)/(1+x)", "3 * x^(1/3) - ln(abs(1 + x^(1/3))) + 1/2 * ln(abs(1 - x^(1/3) + x^(2/3))) - sqrt(3) * atan((-1 + 2 * x^(1/3)) / sqrt(3))" },
+        { "1/(x^(1/4)+x^(1/3))", "-12 * x^(1/12) + 6 * x^(1/6) - 4 * x^(1/4) + 3 * x^(1/3) - 12/5 * x^(5/12) + 2 * sqrt(x) - 12/7 * x^(7/12) + 3/2 * x^(2/3) + 12 * ln(abs(1 + x^(1/12)))" },
+        { "x^5*(1+x^3)^(1/3)", "(1/7x^6 + 1/28x^3 - 3/28) * (x^3 + 1)^(1/3)" },
+        { "1/(x^2*(1+x^4)^(3/4))", "-1 / x * (x^4 + 1)^(1/4)" },                         // (m + 1)/n + p = -1
+        { "(1 + 1/x^2)^(5/3)/x^3", "(-3/16x^4 - 3/8x^2 - 3/16) / x^4 * ((x^2 + 1) / x^2)^(2/3)" },
+        { "1/((x - 1)^2*(x + 1))^(1/3)", "-ln(abs(-1 + 1 / (x - 1) * (x^3 - x^2 - x + 1)^(1/3))) + 1/2 * ln(abs(1 + 1 / (x - 1) * (x^3 - x^2 - x + 1)^(1/3) + 1 / (x^2 - 2x + 1) * (x^3 - x^2 - x + 1)^(2/3))) - sqrt(3) * atan((1 + 2 / (x - 1) * (x^3 - x^2 - x + 1)^(1/3)) / sqrt(3))" },
+        { "(-3 + 2*x)*(-3*x + x^2)^(2/3)", "(3/5x^2 - 9/5x) * (x^2 - 3x)^(2/3)" },                   // u = B
+        { "(x-1)/(3*x^2-6*x+4)^(1/3)", "1/4 * (3x^2 - 6x + 4)^(2/3)" },                            // x = t + 1
+        { "(1 + x)^(1/4)/(1 - x)^(1/4)/x^2", "(x - 1) / x * ((x + 1) / (-x + 1))^(1/4) - 1/2 * ln(abs(1 + ((x + 1) / (-x + 1))^(1/4))) + 1/2 * ln(abs(-1 + ((x + 1) / (-x + 1))^(1/4))) - atan(((x + 1) / (-x + 1))^(1/4))" },
+        { "(1 + x^(1/4))^(1/3)/sqrt(x)", "(-9/7 + 3/7 * x^(1/4) + 12/7 * sqrt(x)) * (1 + x^(1/4))^(1/3)" },   // t = x^(1/4)
+        { "(1 + sqrt(x + 3))^(1/3)", "(6/7x + 27/14 + 3/14 * sqrt(x + 3)) * (1 + sqrt(x + 3))^(1/3)" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "fracpow: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "(1+x^3)^(1/3)", "1/(x^6*(2+3*x^2)^(3/4))", "(x-1)^2*(3*x^2-6*x+4)^(1/3)" };
+    for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
+        Expr* f = parse_input(proved[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_NONELEMENTARY && r.result);
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "1/((3 - x^2)*(1 + x^2)^(1/3))", "x^(1/3)*sqrt(x+1)", "exp(x)*x^(1/3)", "2^(1/3)*x" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    const char* why = NULL;                                        // simplify and differentiate refuse them
+    Expr* g = parse_input("x^(1/3)");
+    assert(!simplify_sqrt(g, &why) && why && strstr(why, "indefinite"));
+    free_expr(g);
+    printf("  test_reg_integrate_fracpow PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
@@ -3263,6 +3311,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_exp_root);
     RUN(test_reg_integrate_trig_root);
     RUN(test_reg_integrate_substituted);
+    RUN(test_reg_integrate_fracpow);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

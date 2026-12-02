@@ -138,34 +138,50 @@ static Expr* poly_of_expr(const Polynomial* p, const Expr* X) {
     return sum ? sum : create_const(0);
 }
 
-// the polynomial mapper and its context, for RootSum terms
+// the fraction mapper and its context, for RootSum terms
+typedef struct {
+    Expr* (*frac)(const Polynomial*, const Polynomial*, const void*);
+    const void* ctx;
+} FracMap;
+
+static Expr* map_term(const Expr* c, const void* m) {
+    const FracMap* fm = m;
+    return expr_map_fractions(c, fm->frac, fm->ctx);
+}
+
+Expr* expr_map_fractions(const Expr* e, Expr* (*frac)(const Polynomial*, const Polynomial*, const void*), const void* ctx) {
+    switch (e->type) {
+        case EXPR_VAR: { Polynomial* x = create_polynomial(); Rational one = rat_one_val(); add_term(x, &one, 1); rat_clear(&one);
+                         Expr* r = frac(x, NULL, ctx); free_polynomial(x); return r; }
+        case EXPR_POLY: return frac(e->poly, NULL, ctx);
+        case EXPR_RATIONAL_FN: return frac(e->ratfn.num, e->ratfn.den, ctx);
+        case EXPR_NEG: return create_neg(expr_map_fractions(e->operand, frac, ctx));
+        case EXPR_LN: return create_ln(expr_map_fractions(e->ln_arg, frac, ctx));
+        case EXPR_ATAN: return create_atan(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_EXP: return create_exp(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_SIN: return create_sin(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_COS: return create_cos(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_SQRT: return create_sqrt(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_BINOP: return create_binop(e->binop.op, expr_map_fractions(e->binop.left, frac, ctx), expr_map_fractions(e->binop.right, frac, ctx));
+        case EXPR_ROOTSUM: return rootsum_map_terms(e, map_term, &(FracMap){ frac, ctx });
+        default: return expr_copy(e);                          // constants
+    }
+}
+
+// a polynomial mapper as a fraction mapper: num and den each mapped
 typedef struct {
     Expr* (*poly)(const Polynomial*, const void*);
     const void* ctx;
 } PolyMap;
 
-static Expr* map_term(const Expr* c, const void* m) {
+static Expr* poly_frac(const Polynomial* num, const Polynomial* den, const void* m) {
     const PolyMap* pm = m;
-    return expr_map_polys(c, pm->poly, pm->ctx);
+    Expr* n = pm->poly(num, pm->ctx);
+    return den ? create_div(n, pm->poly(den, pm->ctx)) : n;
 }
 
 Expr* expr_map_polys(const Expr* e, Expr* (*poly)(const Polynomial*, const void*), const void* ctx) {
-    switch (e->type) {
-        case EXPR_VAR: { Polynomial* x = create_polynomial(); Rational one = rat_one_val(); add_term(x, &one, 1); rat_clear(&one);
-                         Expr* r = poly(x, ctx); free_polynomial(x); return r; }
-        case EXPR_POLY: return poly(e->poly, ctx);
-        case EXPR_RATIONAL_FN: return create_div(poly(e->ratfn.num, ctx), poly(e->ratfn.den, ctx));
-        case EXPR_NEG: return create_neg(expr_map_polys(e->operand, poly, ctx));
-        case EXPR_LN: return create_ln(expr_map_polys(e->ln_arg, poly, ctx));
-        case EXPR_ATAN: return create_atan(expr_map_polys(e->fn_arg, poly, ctx));
-        case EXPR_EXP: return create_exp(expr_map_polys(e->fn_arg, poly, ctx));
-        case EXPR_SIN: return create_sin(expr_map_polys(e->fn_arg, poly, ctx));
-        case EXPR_COS: return create_cos(expr_map_polys(e->fn_arg, poly, ctx));
-        case EXPR_SQRT: return create_sqrt(expr_map_polys(e->fn_arg, poly, ctx));
-        case EXPR_BINOP: return create_binop(e->binop.op, expr_map_polys(e->binop.left, poly, ctx), expr_map_polys(e->binop.right, poly, ctx));
-        case EXPR_ROOTSUM: return rootsum_map_terms(e, map_term, &(PolyMap){ poly, ctx });
-        default: return expr_copy(e);                          // constants
-    }
+    return expr_map_fractions(e, poly_frac, &(PolyMap){ poly, ctx });
 }
 
 static Expr* poly_at(const Polynomial* p, const void* X) { return poly_of_expr(p, X); }
@@ -476,7 +492,8 @@ static bool is_tan(const Expr* e) {
 // emit a / b with minimal parenthesization
 static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     bool lp = is_sum(left);
-    bool rp = (right->type == EXPR_BINOP && !is_tan(right)) || is_sum(right);
+    bool monic_power = right->type == EXPR_POLY && right->poly->head && !right->poly->head->next && rat_is_one(&right->poly->head->coeff);
+    bool rp = (right->type == EXPR_BINOP && !is_tan(right)) || is_sum(right) || (right->type == EXPR_POLY && !monic_power);   // / (3x), not / 3x
     if (lp) sb_append(sb, "(");
     expr_to_string_impl(left, sb);
     if (lp) sb_append(sb, ")");
@@ -484,6 +501,28 @@ static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     if (rp) sb_append(sb, "(");
     expr_to_string_impl(right, sb);
     if (rp) sb_append(sb, ")");
+}
+
+// the exponent: parentheses around a fraction or anything but a plain number (2^(1/6), not 2^1/6)
+static void emit_exponent(const Expr* exp, StrBuf* sb) {
+    const Expr *l = exp->binop.left, *r = exp->binop.right;   // a parsed 1/3: (1/3), not (1 / 3)
+    if (exp->type == EXPR_BINOP && exp->binop.op == OP_DIV && l->type == EXPR_CONST && r->type == EXPR_CONST) {
+        sb_append(sb, "(");
+        expr_to_string_impl(l, sb);
+        sb_append(sb, "/");
+        expr_to_string_impl(r, sb);
+        sb_append(sb, ")");
+        return;
+    }
+    bool plain = exp->type == EXPR_CONST && mpz_cmp_ui(mpq_denref(exp->constant.val), 1) == 0 && !is_neg_const(exp);
+    if (!plain) sb_append(sb, "(");
+    expr_to_string_impl(exp, sb);
+    if (!plain) sb_append(sb, ")");
+}
+
+// x alone: a polynomial base that needs no parentheses
+static bool is_plain_x(const Expr* e) {
+    return e->type == EXPR_POLY && e->poly->head && !e->poly->head->next && e->poly->head->exponent == 1 && rat_is_one(&e->poly->head->coeff);
 }
 
 // emit base^exp, rendering negative exponents as fractions
@@ -496,22 +535,19 @@ static void emit_pow(const Expr* base, const Expr* exp, StrBuf* sb) {
         sb_append(sb, ")");
         if (!rat_is_one(&pos_exp)) {
             sb_append(sb, "^");
-            char* s = rat_to_string(&pos_exp);
-            sb_append(sb, s);
-            free(s);
+            Expr* e = create_const_rat(&pos_exp);
+            emit_exponent(e, sb);
+            free_expr(e);
         }
         rat_clear(&pos_exp);
         return;
     }
-    bool needs_parens = (base->type == EXPR_BINOP && !is_tan(base)) || base->type == EXPR_POLY;
+    bool needs_parens = (base->type == EXPR_BINOP && !is_tan(base)) || (base->type == EXPR_POLY && !is_plain_x(base)) || base->type == EXPR_RATIONAL_FN;
     if (needs_parens) sb_append(sb, "(");
     expr_to_string_impl(base, sb);
     if (needs_parens) sb_append(sb, ")");
     sb_append(sb, "^");
-    bool frac = exp->type == EXPR_CONST && mpz_cmp_ui(mpq_denref(exp->constant.val), 1) != 0; // 2^(1/6), not 2^1/6
-    if (frac) sb_append(sb, "(");
-    expr_to_string_impl(exp, sb);
-    if (frac) sb_append(sb, ")");
+    emit_exponent(exp, sb);
 }
 
 // cos(pi/7), sin(3*pi/10), ...

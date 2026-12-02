@@ -18,6 +18,7 @@
 #include <time.h>
 #include <gmp.h>
 
+#define CHEBYSHEV_PROOF psi_CHEBYSHEV_PROOF
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_term ps_poly_add_term
@@ -90,11 +91,13 @@
 #define expr_copy ps_expr_copy
 #define expr_eval ps_expr_eval
 #define expr_has_exp psi_expr_has_exp
+#define expr_has_fracpow psi_expr_has_fracpow
 #define expr_has_ln psi_expr_has_ln
 #define expr_has_rootsum psi_expr_has_rootsum
 #define expr_has_sqrt psi_expr_has_sqrt
 #define expr_has_trig psi_expr_has_trig
 #define expr_lead psi_expr_lead
+#define expr_map_fractions psi_expr_map_fractions
 #define expr_map_polys psi_expr_map_polys
 #define expr_subst_x psi_expr_subst_x
 #define expr_to_string ps_expr_to_string
@@ -124,6 +127,7 @@
 #define integrate_error ps_integrate_error
 #define integrate_exp ps_integrate_exp
 #define integrate_expsum psi_integrate_expsum
+#define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
@@ -377,6 +381,7 @@
 #define sqf_sign_product psi_sqf_sign_product
 #define sqf_take psi_sqf_take
 #define sqf_trig_ctx psi_sqf_trig_ctx
+#define sqrt_agree_points psi_sqrt_agree_points
 #define sqrt_agrees psi_sqrt_agrees
 #define sqrt_log_part psi_sqrt_log_part
 #define sqrt_shape psi_sqrt_shape

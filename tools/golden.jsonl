@@ -1873,3 +1873,13 @@
 {"args": ["integrate", "1/(exp(x) - 2)", "0", "2pi"], "code": 1, "out": ""}
 {"args": ["integrate", "x - 2 + exp(2*x)/(ln(x + 1) + 2)"], "code": 0, "out": "no elementary antiderivative: the part exp(2x) / (ln(abs(x + 1)) + 2) (Risch: residues over the outer ln are not constants)"}
 {"args": ["det", "[[5/4,3,0],[-7/2,-4/3,5/4],[-2/3,0,1]]"], "code": 0, "out": "19/3"}
+{"args": ["integrate", "x^(1/3)/(1+x)"], "code": 0, "out": "3 * x^(1/3) - ln(abs(1 + x^(1/3))) + 1/2 * ln(abs(1 - x^(1/3) + x^(2/3))) - sqrt(3) * atan((-1 + 2 * x^(1/3)) / sqrt(3))"}
+{"args": ["integrate", "1/(x^(1/4)+x^(1/3))"], "code": 0, "out": "-12 * x^(1/12) + 6 * x^(1/6) - 4 * x^(1/4) + 3 * x^(1/3) - 12/5 * x^(5/12) + 2 * sqrt(x) - 12/7 * x^(7/12) + 3/2 * x^(2/3) + 12 * ln(abs(1 + x^(1/12)))"}
+{"args": ["integrate", "x^8/((1-x^3)^(2/3)*(1+x^3))"], "code": 0, "out": "(-1/4x^3 + 1/4) * (-x^3 + 1)^(1/3) + 1/6 * 2^(1/3) * ln(abs((-x^3 + 1)^(1/3) - 2^(1/3))) - 1/12 * 2^(1/3) * ln(abs((-x^3 + 1)^(2/3) + 2^(1/3) * (-x^3 + 1)^(1/3) + 2^(2/3))) - 1/6 * 2^(1/3) * sqrt(3) * atan(1/3 * 2^(2/3) * sqrt(3) * (-x^3 + 1)^(1/3) + 1/3 * sqrt(3))"}
+{"args": ["integrate", "(1+x^3)^(1/3)"], "code": 0, "out": "no elementary antiderivative: the part (1 + x^3)^(1/3) (Chebyshev: x^m\u00b7(a + b\u00b7x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)"}
+{"args": ["integrate", "(1 + x)^(1/4)/(1 - x)^(1/4)/x^2"], "code": 0, "out": "(x - 1) / x * ((x + 1) / (-x + 1))^(1/4) - 1/2 * ln(abs(1 + ((x + 1) / (-x + 1))^(1/4))) + 1/2 * ln(abs(-1 + ((x + 1) / (-x + 1))^(1/4))) - atan(((x + 1) / (-x + 1))^(1/4))"}
+{"args": ["integrate", "1/(x^3 - 3*x^2 + 7*x - 5)^(1/3)"], "code": 0, "out": "-1/2 * ln(abs(-1 + 1 / (x - 1) * (x^3 - 3x^2 + 7x - 5)^(1/3))) + 1/4 * ln(abs(1 + 1 / (x - 1) * (x^3 - 3x^2 + 7x - 5)^(1/3) + 1 / (x^2 - 2x + 1) * (x^3 - 3x^2 + 7x - 5)^(2/3))) - 1/2 * sqrt(3) * atan((1 + 2 / (x - 1) * (x^3 - 3x^2 + 7x - 5)^(1/3)) / sqrt(3))"}
+{"args": ["integrate", "(-3 + 2*x)*(-3*x + x^2)^(2/3)"], "code": 0, "out": "(3/5x^2 - 9/5x) * (x^2 - 3x)^(2/3)"}
+{"args": ["integrate", "(1 + x^(1/4))^(1/3)/sqrt(x)"], "code": 0, "out": "(-9/7 + 3/7 * x^(1/4) + 12/7 * sqrt(x)) * (1 + x^(1/4))^(1/3)"}
+{"args": ["integrate", "sqrt(1+sqrt(x))"], "code": 0, "out": "(4/5x - 8/15 + 4/15 * sqrt(x)) * sqrt(1 + sqrt(x))"}
+{"args": ["integrate", "1/((3 - x^2)*(1 + x^2)^(1/3))"], "code": 1, "out": ""}

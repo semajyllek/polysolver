@@ -1,6 +1,6 @@
 # polysolver
 
-A fast C library and CLI for exact symbolic algebra: simplification, factoring, equation solving, differentiation, indefinite and definite integration (rational functions, square roots of quadratics, and exp, ln, sin and cos through the Risch algorithm), and linear algebra. Every number is an arbitrary-precision GMP rational, so nothing is ever rounded. When an integral has no elementary antiderivative, you get a proof of that, not a failure.
+A fast C library and CLI for exact symbolic algebra: simplification, factoring, equation solving, differentiation, indefinite and definite integration (rational functions, square roots and other fractional powers, and exp, ln, sin and cos through the Risch algorithm), and linear algebra. Every number is an arbitrary-precision GMP rational, so nothing is ever rounded. When an integral has no elementary antiderivative, you get a proof of that, not a failure.
 
 ```console
 $ ./polysolver factor "x^4 + 4"
@@ -37,6 +37,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - A conic without a rational point (`3 - x^2`) uses the classical reduction to `∫ 1/sqrt(U)`.
   - That is how `sqrt(x^2+1)`, `1/sqrt(1-x^2)`, `x/sqrt(x+1)` and `1/sqrt(3-x^2)` come out in closed form.
   - Definite integrals over finite ranges are exact: `∫₀¹ sqrt(1-x^2)` gives `1/4 * pi`.
+- **Fractional powers** such as `x^(1/3)`, `(x+1)^(2/3)` and `(1-x^3)^(1/3)` integrate when one root makes the integrand rational: `x^(1/3)/(1+x)`, `x^8/((1-x^3)^(2/3)*(1+x^3))` and `(1+x)^(1/4)/(1-x)^(1/4)` come out in closed form, and `(1+x^3)^(1/3)` is proved non-elementary (Chebyshev).
 - **Definite integrals**:
   - exact values with constants folded (`ln(4/3)`, `1/9 * sqrt(3) * pi`);
   - infinite bounds and bounds at rational multiples of π;
@@ -357,7 +358,7 @@ These are reported as not supported:
 - degree 3 or more, except the binomials above (elliptic integrals and beyond, such as `1/((x+2)*sqrt(x^3+1))`);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
-- roots of other roots (`sqrt(1+sqrt(x))`);
+- roots of other roots, except roots of a linear polynomial inside (`sqrt(1+sqrt(1+x^2))`; `sqrt(1+sqrt(x))` integrates);
 - square roots mixed with exp, ln, sin or cos in other ways (`ln(x - sqrt(x^2-1))`, `x*sqrt(exp(x))`);
 
 **Substitutions.** When x also appears outside exp, ln, sin or cos, two substitutions are tried: u = sqrt(a·x + b), for a root of a linear polynomial (`exp(sqrt(x))` gives `(-2 + 2 * sqrt(x)) * exp(sqrt(x))`, `ln(x)^2/x^(5/2)` and `tan(sqrt(x))/sqrt(x)` integrate, and `cos(x)/sqrt(x)` is proved non-elementary, a Fresnel integral), and u = ln(x) for G(ln x)/x (`1/(x*sqrt(4 + ln(x)^2))` gives `ln(abs(ln(abs(x)) + sqrt(ln(abs(x))^2 + 4)))`). The integral in u goes to whichever integrator fits.
@@ -506,6 +507,24 @@ Error: the square root is not real on all of [a, b].
 $ ./polysolver integrate "1/(1-x)^(3/2)" 0 1
 Error: the integrand has a pole in [a, b], so the integral diverges.
 ```
+
+
+### Fractional powers
+
+Powers `B^(p/q)` with q of 3 or more (`x^(1/3)`, `(1-x^3)^(2/3)`, `((x+1)/(x-1))^(1/4)`), of one rational function B, are integrated by a substitution that makes the integrand rational. With N the least common multiple of the q, the root y = B^(1/N) is used when B, after taking out a power of x, is a product of at most two linear powers in x^k, and the rest of the integrand is rational in x^k up to a power of x. That covers the Möbius roots `((a·x + b)/(c·x + d))^(1/N)` and both elementary cases of Chebyshev's theorem for x^m·(a + b·x^n)^p. Otherwise three changes are tried: a shift x = t + c (`1/(x^3-3x^2+7x-5)^(1/3)`), u = B when the cofactor divided by B' is rational in B (`(2x-3)*(x^2-3x)^(2/3)`), and t = L^(1/M) when roots of a linear L sit inside other roots (`(1+x^(1/4))^(1/3)/sqrt(x)`, `sqrt(1+sqrt(x))`). Several bases in one product are first combined into one root (`(1+x)^(1/3)*(1-x+x^2)^(1/3)` uses `(x^3+1)^(1/3)`). Each answer is checked by differentiation where the integrand is real, and c·x^m·(a + b·x^n)^p that fits neither case of Chebyshev's theorem is proved non-elementary.
+
+```console
+$ ./polysolver integrate "x^(1/3)/(1+x)"
+3 * x^(1/3) - ln(abs(1 + x^(1/3))) + 1/2 * ln(abs(1 - x^(1/3) + x^(2/3))) - sqrt(3) * atan((-1 + 2 * x^(1/3)) / sqrt(3))
+
+$ ./polysolver integrate "x^5*(1+x^3)^(1/3)"
+(1/7x^6 + 1/28x^3 - 3/28) * (x^3 + 1)^(1/3)
+
+$ ./polysolver integrate "(1+x^3)^(1/3)"
+no elementary antiderivative: the part (1 + x^3)^(1/3) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
+```
+
+These are reported as not supported: other algebraic integrands (`1/((3-x^2)*(1+x^2)^(1/3))`, which is elementary by other means, and `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.
 
 ### Definite integrals of rational functions
 

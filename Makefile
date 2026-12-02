@@ -104,11 +104,12 @@ examples/%: examples/%.c $(LIB_TARGET) include/polysolver.h
 examples: $(EXAMPLE_BINS)
 	@for e in $(EXAMPLE_BINS); do echo "== $$e"; ./$$e || exit 1; done
 
-# the fast lane after a change: the suite (with its CPU time) and the golden CLI corpus
+# the fast lane after a change: the suite (with its CPU time), the golden CLI corpus and the README examples
 check: $(TEST_TARGET) $(CLI_TARGET) symcheck clash
 	@grep -q '#define PS_VERSION "$(VERSION)"' include/polysolver.h || { echo "PS_VERSION in include/polysolver.h is not VERSION ($(VERSION))"; exit 1; }
 	./$(TEST_TARGET) | tail -1
 	python3 tools/golden.py
+	python3 tools/readme_examples.py
 
 # install: headers, both libraries, the CLI and a pkg-config file under $(DESTDIR)$(PREFIX)
 install: $(LIB_TARGET) $(SHARED_TARGET) $(CLI_TARGET)

@@ -422,7 +422,7 @@ def summary(rows, total_by_group, sympy_lines):
         "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). "
         "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
         "answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is "
-        "an honest refusal; *rejected* is input the parser or simplifier does not take (such as x^(1/3)). "
+        "an honest refusal; *rejected* is input the parser or simplifier does not take (such as 2^x). "
         "*real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a "
         "branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both "
         "non-elementary verdicts.", "",
