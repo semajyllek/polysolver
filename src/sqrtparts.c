@@ -5,431 +5,478 @@
 // atan or RootSum of its own, ∫ B_i·ln(H_i) = G_i·ln(H_i) - ∫ G_i·H_i'/H_i (`ln(x + sqrt(1 + x^2))`,
 // `cos(x)*ln(sin(x))`). The rest A - Σ G_i·H_i'/H_i is free of ln. Since the ln terms are elementary, a proof for
 // the rest is one for ∫ f. The answer is checked numerically. Then powers of x by parts (below).
+// Letters in the comments: f the integrand, F its antiderivative, A the log-free part, B_i a ln's cofactor, H_i a ln's
+// argument, k_i the power of that ln, G_i = ∫ B_i (the cofactor's integral), c the constant in B = c·H'/H; for powers
+// of x, g_k is the cofactor of x^k and G_k = ∫ g_k.
 #include "algsqrt.h"
 #include "tanfield.h"
 #include <stdlib.h>
 
 enum { MAX_LOGS = 4, MAX_LOG_POWER = 6 };                       // ln terms in one integrand; the power of one ln
 
-// a + Σ b[i]·ln(h[i])^k[i] (a NULL for 0; h borrowed from the integrand)
+// A + Σ B[i]·ln(H[i])^k[i] (log_free_part NULL for 0; log_arguments borrowed from the integrand)
 typedef struct {
-    Expr* a;
-    Expr* b[MAX_LOGS];
-    const Expr* h[MAX_LOGS];
-    int k[MAX_LOGS];
-    int n;
-} Lin;
+    Expr* log_free_part;
+    Expr* cofactors[MAX_LOGS];
+    const Expr* log_arguments[MAX_LOGS];
+    int log_powers[MAX_LOGS];
+    int count;
+} LinearInLogs;
 
-static void lin_free(Lin* L) {
-    if (L->a) free_expr(L->a);
-    for (int i = 0; i < L->n; i++) free_expr(L->b[i]);
-    *L = (Lin){ 0 };
+static void linear_free(LinearInLogs* linear) {
+    if (linear->log_free_part) free_expr(linear->log_free_part);
+    for (int i = 0; i < linear->count; i++) free_expr(linear->cofactors[i]);
+    *linear = (LinearInLogs){ 0 };
 }
 
-// no ln anywhere in e
-static bool ln_free(const Expr* e) { return !expr_has_ln(e); }
+// no ln anywhere in expr
+static bool ln_free(const Expr* expr) { return !expr_has_ln(expr); }
 
-// b appended to a (negated when sub): the a parts added, the ln terms appended; false when too many
-static bool lin_join(Lin* a, Lin* b, bool sub) {
-    if (a->n + b->n > MAX_LOGS) return false;
-    if (b->a) a->a = !a->a ? (sub ? create_neg(b->a) : b->a) : sub ? create_sub(a->a, b->a) : create_add(a->a, b->a);
-    for (int i = 0; i < b->n; i++) {
-        a->b[a->n] = sub ? create_neg(b->b[i]) : b->b[i];
-        a->h[a->n] = b->h[i]; a->k[a->n++] = b->k[i];
+// addend appended to sum (negated when subtract): the log-free parts added, the ln terms appended; false when too many
+static bool linear_join(LinearInLogs* sum, LinearInLogs* addend, bool subtract) {
+    if (sum->count + addend->count > MAX_LOGS) return false;
+    Expr *old = sum->log_free_part, *add = addend->log_free_part;
+    if (add) sum->log_free_part = !old ? (subtract ? create_neg(add) : add) : subtract ? create_sub(old, add) : create_add(old, add);
+    for (int i = 0; i < addend->count; i++) {
+        sum->cofactors[sum->count] = subtract ? create_neg(addend->cofactors[i]) : addend->cofactors[i];
+        sum->log_arguments[sum->count] = addend->log_arguments[i]; sum->log_powers[sum->count++] = addend->log_powers[i];
     }
-    *b = (Lin){ 0 };                                            // its parts now belong to a
+    *addend = (LinearInLogs){ 0 };                              // its parts now belong to sum
     return true;
 }
 
-// every part of L multiplied by c (divided by c when div; negated when c is NULL); c copied
-static void lin_scale(Lin* L, const Expr* c, bool div) {
-    Expr* (*op)(Expr*, Expr*) = div ? create_div : create_mul;
-    if (L->a) L->a = c ? op(L->a, expr_copy(c)) : create_neg(L->a);
-    for (int i = 0; i < L->n; i++) L->b[i] = c ? op(L->b[i], expr_copy(c)) : create_neg(L->b[i]);
+// every part of linear multiplied by factor (divided by it when divide; negated when factor is NULL); factor copied
+static void linear_scale(LinearInLogs* linear, const Expr* factor, bool divide) {
+    Expr* (*op)(Expr*, Expr*) = divide ? create_div : create_mul;
+    if (linear->log_free_part) {
+        linear->log_free_part = factor ? op(linear->log_free_part, expr_copy(factor)) : create_neg(linear->log_free_part);
+    }
+    for (int i = 0; i < linear->count; i++) {
+        linear->cofactors[i] = factor ? op(linear->cofactors[i], expr_copy(factor)) : create_neg(linear->cofactors[i]);
+    }
 }
 
-// r an integer of small size: its value in *k
-static bool rat_integral_small(const Rational* r, int* k) {
-    bool ok = mpz_cmp_ui(mpq_denref(r->val), 1) == 0 && mpz_fits_sint_p(mpq_numref(r->val));
-    if (ok) *k = (int)mpz_get_si(mpq_numref(r->val));
+// value an integer of small size: it in *small
+static bool rat_integral_small(const Rational* value, int* small) {
+    bool ok = mpz_cmp_ui(mpq_denref(value->val), 1) == 0 && mpz_fits_sint_p(mpq_numref(value->val));
+    if (ok) *small = (int)mpz_get_si(mpq_numref(value->val));
     return ok;
 }
 
-// e = ln(h)^k with h free of ln and 1 <= k <= MAX_LOG_POWER: h and k; NULL otherwise
-static const Expr* ln_power(const Expr* e, int* k) {
-    Rational r;
-    rat_init(&r);
-    const Expr* L = e;
-    *k = 1;
-    if (e->type == EXPR_BINOP && e->binop.op == OP_POW && sqf_constant_of(e->binop.right, &r) && rat_integral_small(&r, k)) L = e->binop.left;
-    rat_clear(&r);
-    bool ok = L->type == EXPR_LN && ln_free(L->ln_arg) && *k >= 1 && *k <= MAX_LOG_POWER;
-    return ok ? L->ln_arg : NULL;
+// expr = ln(H)^k with H free of ln and 1 <= k <= MAX_LOG_POWER: H returned, k in *log_power; NULL otherwise
+static const Expr* ln_power(const Expr* expr, int* log_power) {
+    Rational exponent;
+    rat_init(&exponent);
+    const Expr* log_expr = expr;
+    *log_power = 1;
+    if (expr->type == EXPR_BINOP && expr->binop.op == OP_POW && sqf_constant_of(expr->binop.right, &exponent) &&
+        rat_integral_small(&exponent, log_power)) log_expr = expr->binop.left;
+    rat_clear(&exponent);
+    bool ok = log_expr->type == EXPR_LN && ln_free(log_expr->ln_arg) && *log_power >= 1 && *log_power <= MAX_LOG_POWER;
+    return ok ? log_expr->ln_arg : NULL;
 }
 
-static bool lin_of(const Expr* e, Lin* L);
+static bool linear_of(const Expr* expr, LinearInLogs* linear);
 
-// a sum, difference, product or quotient in which ln appears linearly (or as c/ln(h)^k)
-static bool lin_binop(const Expr* e, Lin* L) {
-    const Expr *l = e->binop.left, *r = e->binop.right;
-    BinOp op = e->binop.op;
+// a sum, difference, product or quotient in which ln appears linearly (or as c/ln(H)^k)
+static bool linear_binop(const Expr* expr, LinearInLogs* linear) {
+    const Expr *left = expr->binop.left, *right = expr->binop.right;
+    BinOp op = expr->binop.op;
     if (op == OP_ADD || op == OP_SUB) {
-        Lin R = { 0 };
-        bool ok = lin_of(l, L) && lin_of(r, &R) && lin_join(L, &R, op == OP_SUB);
-        lin_free(&R);
+        LinearInLogs right_linear = { 0 };
+        bool ok = linear_of(left, linear) && linear_of(right, &right_linear) && linear_join(linear, &right_linear, op == OP_SUB);
+        linear_free(&right_linear);
         return ok;
     }
-    int k;
-    const Expr* h = op == OP_DIV && ln_free(l) ? ln_power(r, &k) : NULL;
-    if (h) { L->b[0] = expr_copy(l); L->h[0] = h; L->k[0] = -k; L->n = 1; return k == 1; }   // b/ln(h): derivative divides only
-    const Expr *c = op == OP_MUL && ln_free(l) ? l : ln_free(r) ? r : NULL, *rest = c == l ? r : l;
-    if (!c || (op != OP_MUL && op != OP_DIV) || (op == OP_DIV && c == l)) return false;  // ln·ln, ln in a denominator
-    if (!lin_of(rest, L)) return false;
-    lin_scale(L, c, op == OP_DIV);
+    int log_power;
+    const Expr* log_argument = op == OP_DIV && ln_free(left) ? ln_power(right, &log_power) : NULL;
+    if (log_argument) {                                         // B/ln(H): derivative divides only
+        linear->cofactors[0] = expr_copy(left); linear->log_arguments[0] = log_argument;
+        linear->log_powers[0] = -log_power; linear->count = 1;
+        return log_power == 1;
+    }
+    const Expr *factor = op == OP_MUL && ln_free(left) ? left : ln_free(right) ? right : NULL;
+    const Expr *rest = factor == left ? right : left;
+    if (!factor || (op != OP_MUL && op != OP_DIV) || (op == OP_DIV && factor == left)) return false;  // ln·ln, ln in a denominator
+    if (!linear_of(rest, linear)) return false;
+    linear_scale(linear, factor, op == OP_DIV);
     return true;
 }
 
-// e as a + Σ b_i·ln(h_i)^k_i with a, b_i, h_i free of ln; false otherwise (L then holds whatever was built)
-static bool lin_of(const Expr* e, Lin* L) {
-    if (ln_free(e)) { L->a = expr_copy(e); return true; }
-    int k;
-    const Expr* h = ln_power(e, &k);
-    if (h) { L->b[0] = create_const(1); L->h[0] = h; L->k[0] = k; L->n = 1; return true; }
-    switch (e->type) {
+// expr as A + Σ B_i·ln(H_i)^k_i with A, B_i, H_i free of ln; false otherwise (linear then holds whatever was built)
+static bool linear_of(const Expr* expr, LinearInLogs* linear) {
+    if (ln_free(expr)) { linear->log_free_part = expr_copy(expr); return true; }
+    int log_power;
+    const Expr* log_argument = ln_power(expr, &log_power);
+    if (log_argument) {
+        linear->cofactors[0] = create_const(1); linear->log_arguments[0] = log_argument;
+        linear->log_powers[0] = log_power; linear->count = 1;
+        return true;
+    }
+    switch (expr->type) {
         case EXPR_NEG:
-            if (!lin_of(e->operand, L)) return false;
-            lin_scale(L, NULL, false);
+            if (!linear_of(expr->operand, linear)) return false;
+            linear_scale(linear, NULL, false);
             return true;
-        case EXPR_BINOP: return lin_binop(e, L);
+        case EXPR_BINOP: return linear_binop(expr, linear);
         default: return false;
     }
 }
 
 // --- exact tests and the integrators ---
 
-// ∫ g by whichever integrator its functions call for: roots, exp/sin/cos (Risch), or rational
-static RischResult integrate_any(const Expr* g) {
-    if (expr_has_sqrt(g)) return integrate_sqrt(g);
-    if (expr_has_exp(g) || expr_has_trig(g) || expr_has_ln(g)) return integrate_exp(g);
-    Expr* F = integrate((Expr*)g, "x");
-    return F ? (RischResult){ RISCH_OK, F, NULL } : (RischResult){ RISCH_UNSUPPORTED, NULL, integrate_error() };
+// ∫ integrand by whichever integrator its functions call for: roots, exp/sin/cos (Risch), or rational
+static RischResult integrate_any(const Expr* integrand) {
+    if (expr_has_sqrt(integrand)) return integrate_sqrt(integrand);
+    if (expr_has_exp(integrand) || expr_has_trig(integrand) || expr_has_ln(integrand)) return integrate_exp(integrand);
+    Expr* antiderivative = integrate((Expr*)integrand, "x");
+    return antiderivative ? (RischResult){ RISCH_OK, antiderivative, NULL }
+                          : (RischResult){ RISCH_UNSUPPORTED, NULL, integrate_error() };
 }
 
-// d/dx e by whichever differentiator fits
-static Expr* derivative_of(const Expr* e) {
+// d/dx expr by whichever differentiator fits
+static Expr* derivative_of(const Expr* expr) {
     const char* why = NULL;
-    if (expr_has_sqrt(e)) return differentiate_sqrt(e, &why);
-    if (expr_has_exp(e) || expr_has_trig(e)) return differentiate_exp(e, &why);
-    return differentiate((Expr*)e, "x");
+    if (expr_has_sqrt(expr)) return differentiate_sqrt(expr, &why);
+    if (expr_has_exp(expr) || expr_has_trig(expr)) return differentiate_exp(expr, &why);
+    return differentiate((Expr*)expr, "x");
 }
 
-// q a rational constant, decided exactly (Q(x), the tan(H) field, the exp field, or the root field): its value in c
-static bool exact_constant(const Expr* q, Rational* c) {
+// quotient a rational constant, decided exactly (Q(x), the tan(H) field, the exp field, or the root field): its value in *value
+static bool exact_constant(const Expr* quotient, Rational* value) {
     bool ok = false;
-    if (expr_has_sqrt(q)) {
+    if (expr_has_sqrt(quotient)) {
         const char* why = NULL;
-        Expr* s = simplify_sqrt(q, &why);
-        ok = s && sqf_constant_of(s, c);
-        if (s) free_expr(s);
-    } else if (expr_has_trig(q) || expr_has_exp(q)) {
-        ExpForm F = expr_has_trig(q) ? tan_form(q) : exp_form(q);
-        if (!F.unsupported && F.f.lo == 0 && F.f.n == 1 && F.den.lo == 0 && F.den.n == 1) {
-            QFn inv = qfn_inv(&F.den.a[0]), a = qfn_mul(&F.f.a[0], &inv);   // f/den, both constant in θ
-            ok = qfn_constant(&a, c);
-            qfn_free(&a); qfn_free(&inv);
+        Expr* simplified = simplify_sqrt(quotient, &why);
+        ok = simplified && sqf_constant_of(simplified, value);
+        if (simplified) free_expr(simplified);
+    } else if (expr_has_trig(quotient) || expr_has_exp(quotient)) {
+        ExpForm form = expr_has_trig(quotient) ? tan_form(quotient) : exp_form(quotient);
+        if (!form.unsupported && form.f.lo == 0 && form.f.n == 1 && form.den.lo == 0 && form.den.n == 1) {
+            QFn den_inverse = qfn_inv(&form.den.a[0]), ratio = qfn_mul(&form.f.a[0], &den_inverse);   // f/den, both constant in θ
+            ok = qfn_constant(&ratio, value);
+            qfn_free(&ratio); qfn_free(&den_inverse);
         }
-        exp_form_free(&F);
+        exp_form_free(&form);
     } else {
-        Expr* s = canonicalize((Expr*)q);
-        ok = s && sqf_constant_of(s, c);
-        if (s) free_expr(s);
+        Expr* canonical = canonicalize((Expr*)quotient);
+        ok = canonical && sqf_constant_of(canonical, value);
+        if (canonical) free_expr(canonical);
     }
     return ok;
 }
 
-// no ln, atan or RootSum in G: an antiderivative without logarithms
-static bool log_free_answer(const Expr* G) {
-    switch (G->type) {
+// no ln, atan or RootSum in the antiderivative: one without logarithms
+static bool log_free_answer(const Expr* antiderivative) {
+    switch (antiderivative->type) {
         case EXPR_LN: case EXPR_ATAN: case EXPR_ROOTSUM: return false;
-        case EXPR_NEG: return log_free_answer(G->operand);
-        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return log_free_answer(G->fn_arg);
-        case EXPR_BINOP: return log_free_answer(G->binop.left) && log_free_answer(G->binop.right);
+        case EXPR_NEG: return log_free_answer(antiderivative->operand);
+        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return log_free_answer(antiderivative->fn_arg);
+        case EXPR_BINOP: return log_free_answer(antiderivative->binop.left) && log_free_answer(antiderivative->binop.right);
         default: return true;
     }
 }
 
-// h'/h
-static Expr* log_derivative(const Expr* h) {
-    Expr* d = derivative_of(h);
-    return d ? create_div(d, expr_copy(h)) : NULL;
+// H'/H
+static Expr* log_derivative(const Expr* log_argument) {
+    Expr* derivative = derivative_of(log_argument);
+    return derivative ? create_div(derivative, expr_copy(log_argument)) : NULL;
 }
 
-// ln(h) with h in canonical form where that is possible
-static Expr* printed_ln(const Expr* h) {
+// ln(H) with H in canonical form where that is possible
+static Expr* printed_ln(const Expr* log_argument) {
     const char* why = NULL;
-    Expr* hs = expr_has_sqrt(h) ? simplify_sqrt(h, &why) : expr_has_trig(h) || expr_has_exp(h) ? NULL : simplify((Expr*)h);
-    return create_ln(hs ? hs : expr_copy(h));
+    Expr* simplified = expr_has_sqrt(log_argument) ? simplify_sqrt(log_argument, &why)
+                       : expr_has_trig(log_argument) || expr_has_exp(log_argument) ? NULL : simplify((Expr*)log_argument);
+    return create_ln(simplified ? simplified : expr_copy(log_argument));
 }
 
-// the parts so far: the ln terms and the rest A - Σ G_i·H_i'/H_i still to integrate
+// the parts so far: the integrated terms (the ln terms, or x^k·G_k) and the rest A - Σ G_i·H_i'/H_i still to integrate
 typedef struct {
-    Expr* logs;
+    Expr* integrated;
     Expr* rest;
     const char* why;
 } Parts;
 
-// one ln term b·ln(h)^k
+// one ln term B·ln(H)^k
 typedef struct {
-    const Expr* b;
-    const Expr* h;
-    int k;
+    const Expr* cofactor;
+    const Expr* log_argument;
+    int log_power;
 } LogTerm;
 
-// b = c·h'/h exactly: c·ln(h)^(k+1)/(k+1), or c·ln|ln(h)| for k = -1, into the ln terms
-static bool derivative_divides(Parts* P, const LogTerm* t, const Expr* dl) {
-    Rational c;
-    rat_init(&c);
-    Expr* q = create_div(expr_copy(t->b), expr_copy(dl));
-    bool ok = exact_constant(q, &c) && !rat_is_zero(&c);
-    free_expr(q);
+// B = c·H'/H exactly: c·ln(H)^(k+1)/(k+1), or c·ln|ln(H)| for k = -1, into the integrated terms
+static bool derivative_divides(Parts* parts, const LogTerm* term, const Expr* log_deriv) {
+    Rational constant;
+    rat_init(&constant);
+    Expr* quotient = create_div(expr_copy(term->cofactor), expr_copy(log_deriv));
+    bool ok = exact_constant(quotient, &constant) && !rat_is_zero(&constant);
+    free_expr(quotient);
     if (ok) {
-        Expr* term;
-        if (t->k == -1) term = create_mul(create_const_rat(&c), create_ln(printed_ln(t->h)));
+        Expr* integrated_term;
+        if (term->log_power == -1) integrated_term = create_mul(create_const_rat(&constant), create_ln(printed_ln(term->log_argument)));
         else {
-            Rational d = rat_from_si(t->k + 1, 1);
-            rat_div(&c, &c, &d);
-            Expr* L = printed_ln(t->h);
-            term = create_mul(create_const_rat(&c), create_pow(L, create_const(t->k + 1)));
-            rat_clear(&d);
+            Rational new_power = rat_from_si(term->log_power + 1, 1);
+            rat_div(&constant, &constant, &new_power);
+            Expr* log_expr = printed_ln(term->log_argument);
+            integrated_term = create_mul(create_const_rat(&constant), create_pow(log_expr, create_const(term->log_power + 1)));
+            rat_clear(&new_power);
         }
-        P->logs = P->logs ? create_add(P->logs, term) : term;
+        parts->integrated = parts->integrated ? create_add(parts->integrated, integrated_term) : integrated_term;
     }
-    rat_clear(&c);
+    rat_clear(&constant);
     return ok;
 }
 
-// G = ∫ b, then G·ln(h) into the ln terms and -G·h'/h into the rest; false with P->why when G has logs
-static bool by_parts(Parts* P, const LogTerm* t, Expr* dl) {
-    RischResult g = t->k == 1 ? integrate_any(t->b) : (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
-    if (g.status != RISCH_OK || !log_free_answer(g.result)) {
-        if (g.result) free_expr(g.result);
-        free_expr(dl);
-        P->why = "integration by parts needs an antiderivative without logarithms of each ln's cofactor";
+// G = ∫ B, then G·ln(H) into the integrated terms and -G·H'/H into the rest; false with parts->why when G has logs
+static bool by_parts(Parts* parts, const LogTerm* term, Expr* log_deriv) {
+    RischResult cofactor_integral = term->log_power == 1 ? integrate_any(term->cofactor)
+                                                         : (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
+    if (cofactor_integral.status != RISCH_OK || !log_free_answer(cofactor_integral.result)) {
+        if (cofactor_integral.result) free_expr(cofactor_integral.result);
+        free_expr(log_deriv);
+        parts->why = "integration by parts needs an antiderivative without logarithms of each ln's cofactor";
         return false;
     }
-    Expr* term = create_mul(expr_copy(g.result), printed_ln(t->h));
-    P->logs = P->logs ? create_add(P->logs, term) : term;
-    P->rest = create_sub(P->rest, create_mul(g.result, dl));
+    Expr* integrated_term = create_mul(expr_copy(cofactor_integral.result), printed_ln(term->log_argument));
+    parts->integrated = parts->integrated ? create_add(parts->integrated, integrated_term) : integrated_term;
+    parts->rest = create_sub(parts->rest, create_mul(cofactor_integral.result, log_deriv));
     return true;
 }
 
 // one ln term: the derivative divides, else by parts
-static bool one_part(Parts* P, const LogTerm* t) {
-    Expr* dl = log_derivative(t->h);
-    if (!dl) { P->why = "the derivative of a logarithm's argument was not found"; return false; }
-    if (derivative_divides(P, t, dl)) { free_expr(dl); return true; }
-    return by_parts(P, t, dl);
+static bool one_part(Parts* parts, const LogTerm* term) {
+    Expr* log_deriv = log_derivative(term->log_argument);
+    if (!log_deriv) { parts->why = "the derivative of a logarithm's argument was not found"; return false; }
+    if (derivative_divides(parts, term, log_deriv)) { free_expr(log_deriv); return true; }
+    return by_parts(parts, term, log_deriv);
 }
 
-// the answer from the parts and the integral of the rest, checked against f
-static RischResult finish(Parts* P, const Expr* f) {
-    RischResult r = integrate_any(P->rest);
-    if (r.status == RISCH_NONELEMENTARY) { free_expr(P->logs); return r; }   // ∫ f elementary would make ∫ rest elementary
-    if (r.status != RISCH_OK) { free_expr(P->logs); return r; }
-    Rational z;
-    rat_init(&z);
-    bool zero = sqf_constant_of(r.result, &z) && rat_is_zero(&z);   // nothing left: no "+ 0"
-    rat_clear(&z);
-    Expr* F = zero ? P->logs : create_add(P->logs, r.result);
-    if (zero) free_expr(r.result);
-    if (sqrt_agree_points(F, f, NULL, 0) < 3) {
-        free_expr(F);
+// the answer from the parts and the integral of the rest, checked against the integrand
+static RischResult finish(Parts* parts, const Expr* integrand) {
+    RischResult rest_result = integrate_any(parts->rest);
+    // ∫ f elementary would make ∫ rest elementary
+    if (rest_result.status == RISCH_NONELEMENTARY) { free_expr(parts->integrated); return rest_result; }
+    if (rest_result.status != RISCH_OK) { free_expr(parts->integrated); return rest_result; }
+    Rational rest_constant;
+    rat_init(&rest_constant);
+    bool zero = sqf_constant_of(rest_result.result, &rest_constant) && rat_is_zero(&rest_constant);   // nothing left: no "+ 0"
+    rat_clear(&rest_constant);
+    Expr* antiderivative = zero ? parts->integrated : create_add(parts->integrated, rest_result.result);
+    if (zero) free_expr(rest_result.result);
+    if (sqrt_agree_points(antiderivative, integrand, NULL, 0) < 3) {
+        free_expr(antiderivative);
         return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the integral by parts does not differentiate back" };
     }
-    return (RischResult){ RISCH_OK, F, NULL };
+    return (RischResult){ RISCH_OK, antiderivative, NULL };
 }
 
-static RischResult log_parts(const Expr* f) {
-    Lin L = { 0 };
-    RischResult r = { RISCH_UNSUPPORTED, NULL, "ln of an algebraic function, other than linearly, is not supported yet" };
-    if (lin_of(f, &L) && L.n > 0) {
-        Parts P = { NULL, L.a ? expr_copy(L.a) : create_const(0), NULL };
+static RischResult log_parts(const Expr* integrand) {
+    LinearInLogs linear = { 0 };
+    RischResult result = { RISCH_UNSUPPORTED, NULL, "ln of an algebraic function, other than linearly, is not supported yet" };
+    if (linear_of(integrand, &linear) && linear.count > 0) {
+        Parts parts = { NULL, linear.log_free_part ? expr_copy(linear.log_free_part) : create_const(0), NULL };
         bool ok = true;
-        for (int i = 0; ok && i < L.n; i++) ok = one_part(&P, &(LogTerm){ L.b[i], L.h[i], L.k[i] });
-        if (ok) r = finish(&P, f);
-        else { if (P.logs) free_expr(P.logs); r.reason = P.why; }
-        free_expr(P.rest);
+        for (int i = 0; ok && i < linear.count; i++) {
+            ok = one_part(&parts, &(LogTerm){ linear.cofactors[i], linear.log_arguments[i], linear.log_powers[i] });
+        }
+        if (ok) result = finish(&parts, integrand);
+        else { if (parts.integrated) free_expr(parts.integrated); result.reason = parts.why; }
+        free_expr(parts.rest);
     }
-    lin_free(&L);
-    return r;
+    linear_free(&linear);
+    return result;
 }
 
-RischResult integrate_ln_parts(const Expr* f) { return log_parts(f); }
+RischResult integrate_ln_parts(const Expr* integrand) { return log_parts(integrand); }
 
 // --- polynomial parts: f = Σ x^k·g_k with x only inside exp, sin or cos in each g_k ---
 
 enum { MAX_POWER = 6 };                                         // the highest power of x taken by parts
 
-// Σ x^k·g[k] (g[k] NULL for 0)
+// Σ x^k·cofactors[k] (cofactors[k] NULL for 0)
 typedef struct {
-    Expr* g[MAX_POWER + 1];
-} XPoly;
+    Expr* cofactors[MAX_POWER + 1];
+} PowerSum;
 
-static void xp_free(XPoly* P) {
-    for (int k = 0; k <= MAX_POWER; k++) if (P->g[k]) free_expr(P->g[k]);
-    *P = (XPoly){ 0 };
+static void power_sum_free(PowerSum* sum) {
+    for (int power = 0; power <= MAX_POWER; power++) if (sum->cofactors[power]) free_expr(sum->cofactors[power]);
+    *sum = (PowerSum){ 0 };
 }
 
-// x somewhere in e outside exp, sin and cos
-static bool x_outside(const Expr* e) {
-    switch (e->type) {
+// x somewhere in expr outside exp, sin and cos
+static bool x_outside(const Expr* expr) {
+    switch (expr->type) {
         case EXPR_VAR: case EXPR_RATIONAL_FN: return true;
-        case EXPR_POLY: return polynomial_degree(e->poly) > 0;
+        case EXPR_POLY: return polynomial_degree(expr->poly) > 0;
         case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return false;
-        case EXPR_NEG: return x_outside(e->operand);
-        case EXPR_LN: return x_outside(e->ln_arg);
-        case EXPR_ATAN: case EXPR_SQRT: return x_outside(e->fn_arg);
-        case EXPR_BINOP: return x_outside(e->binop.left) || x_outside(e->binop.right);
+        case EXPR_NEG: return x_outside(expr->operand);
+        case EXPR_LN: return x_outside(expr->ln_arg);
+        case EXPR_ATAN: case EXPR_SQRT: return x_outside(expr->fn_arg);
+        case EXPR_BINOP: return x_outside(expr->binop.left) || x_outside(expr->binop.right);
         default: return false;
     }
 }
 
-// *acc + sign·t (acc NULL for 0); takes t
-static void xp_put(Expr** acc, Expr* t, int sign) {
-    if (!*acc) *acc = sign < 0 ? create_neg(t) : t;
-    else *acc = sign < 0 ? create_sub(*acc, t) : create_add(*acc, t);
+// *acc + sign·term (acc NULL for 0); takes term
+static void accumulate(Expr** acc, Expr* term, int sign) {
+    if (!*acc) *acc = sign < 0 ? create_neg(term) : term;
+    else *acc = sign < 0 ? create_sub(*acc, term) : create_add(*acc, term);
 }
 
-// a ± b into a; b emptied
-static void xp_join(XPoly* a, XPoly* b, int sign) {
-    for (int k = 0; k <= MAX_POWER; k++) if (b->g[k]) { xp_put(&a->g[k], b->g[k], sign); b->g[k] = NULL; }
+// sum ± addend into sum; addend emptied
+static void power_sum_join(PowerSum* sum, PowerSum* addend, int sign) {
+    for (int power = 0; power <= MAX_POWER; power++) {
+        if (!addend->cofactors[power]) continue;
+        accumulate(&sum->cofactors[power], addend->cofactors[power], sign);
+        addend->cofactors[power] = NULL;
+    }
 }
 
-// a·b into *out; false when a power passes MAX_POWER
-static bool xp_mul(const XPoly* a, const XPoly* b, XPoly* out) {
+// left·right into *product; false when a power passes MAX_POWER
+static bool power_sum_mul(const PowerSum* left, const PowerSum* right, PowerSum* product) {
     for (int i = 0; i <= MAX_POWER; i++) for (int j = 0; j <= MAX_POWER; j++) {
-        if (!a->g[i] || !b->g[j]) continue;
+        if (!left->cofactors[i] || !right->cofactors[j]) continue;
         if (i + j > MAX_POWER) return false;
-        xp_put(&out->g[i + j], create_mul(expr_copy(a->g[i]), expr_copy(b->g[j])), 1);
+        accumulate(&product->cofactors[i + j], create_mul(expr_copy(left->cofactors[i]), expr_copy(right->cofactors[j])), 1);
     }
     return true;
 }
 
-static bool xp_of(const Expr* e, XPoly* P);
+static bool power_sum_of(const Expr* expr, PowerSum* sum);
 
 // a polynomial's terms c·x^k
-static bool xp_poly(const Polynomial* p, XPoly* P) {
-    for (const Term* t = p->head; t; t = t->next) {
-        if (t->exponent > MAX_POWER) return false;
-        xp_put(&P->g[t->exponent], create_const_rat(&t->coeff), 1);
+static bool power_sum_poly(const Polynomial* poly, PowerSum* sum) {
+    for (const Term* term = poly->head; term; term = term->next) {
+        if (term->exponent > MAX_POWER) return false;
+        accumulate(&sum->cofactors[term->exponent], create_const_rat(&term->coeff), 1);
     }
     return true;
 }
 
 // a sum, product or quotient (the denominator free of x outside exp, sin, cos), or x^k
-static bool xp_binop(const Expr* e, XPoly* P) {
-    const Expr *l = e->binop.left, *r = e->binop.right;
-    Rational k;
-    rat_init(&k);
+static bool power_sum_binop(const Expr* expr, PowerSum* sum) {
+    const Expr *left = expr->binop.left, *right = expr->binop.right;
+    Rational exponent;
+    rat_init(&exponent);
     bool ok = false;
-    if (e->binop.op == OP_POW) {
-        ok = l->type == EXPR_VAR && sqf_constant_of(r, &k) && mpz_cmp_ui(mpq_denref(k.val), 1) == 0 &&
-             !rat_is_negative(&k) && mpz_cmp_ui(mpq_numref(k.val), MAX_POWER) <= 0;
-        if (ok) P->g[mpz_get_ui(mpq_numref(k.val))] = create_const(1);
-    } else if (e->binop.op == OP_DIV) {
-        ok = !x_outside(r) && xp_of(l, P);
-        for (int i = 0; ok && i <= MAX_POWER; i++) if (P->g[i]) P->g[i] = create_div(P->g[i], expr_copy(r));
+    if (expr->binop.op == OP_POW) {
+        ok = left->type == EXPR_VAR && sqf_constant_of(right, &exponent) && mpz_cmp_ui(mpq_denref(exponent.val), 1) == 0 &&
+             !rat_is_negative(&exponent) && mpz_cmp_ui(mpq_numref(exponent.val), MAX_POWER) <= 0;
+        if (ok) sum->cofactors[mpz_get_ui(mpq_numref(exponent.val))] = create_const(1);
+    } else if (expr->binop.op == OP_DIV) {
+        ok = !x_outside(right) && power_sum_of(left, sum);
+        for (int i = 0; ok && i <= MAX_POWER; i++) {
+            if (sum->cofactors[i]) sum->cofactors[i] = create_div(sum->cofactors[i], expr_copy(right));
+        }
     } else {
-        XPoly A = { 0 }, B = { 0 };
-        ok = xp_of(l, &A) && xp_of(r, &B);
-        if (ok && e->binop.op == OP_MUL) ok = xp_mul(&A, &B, P);
-        else if (ok) { xp_join(P, &A, 1); xp_join(P, &B, e->binop.op == OP_SUB ? -1 : 1); }
-        xp_free(&A); xp_free(&B);
+        PowerSum left_sum = { 0 }, right_sum = { 0 };
+        ok = power_sum_of(left, &left_sum) && power_sum_of(right, &right_sum);
+        if (ok && expr->binop.op == OP_MUL) ok = power_sum_mul(&left_sum, &right_sum, sum);
+        else if (ok) { power_sum_join(sum, &left_sum, 1); power_sum_join(sum, &right_sum, expr->binop.op == OP_SUB ? -1 : 1); }
+        power_sum_free(&left_sum); power_sum_free(&right_sum);
     }
-    rat_clear(&k);
+    rat_clear(&exponent);
     return ok;
 }
 
-// e as Σ x^k·g_k; false otherwise (P then holds whatever was built)
-static bool xp_of(const Expr* e, XPoly* P) {
-    if (!x_outside(e)) { P->g[0] = expr_copy(e); return true; }
-    switch (e->type) {
-        case EXPR_VAR: P->g[1] = create_const(1); return true;
-        case EXPR_POLY: return xp_poly(e->poly, P);
+// expr as Σ x^k·g_k; false otherwise (sum then holds whatever was built)
+static bool power_sum_of(const Expr* expr, PowerSum* sum) {
+    if (!x_outside(expr)) { sum->cofactors[0] = expr_copy(expr); return true; }
+    switch (expr->type) {
+        case EXPR_VAR: sum->cofactors[1] = create_const(1); return true;
+        case EXPR_POLY: return power_sum_poly(expr->poly, sum);
         case EXPR_NEG: {
-            bool ok = xp_of(e->operand, P);
-            for (int i = 0; ok && i <= MAX_POWER; i++) if (P->g[i]) P->g[i] = create_neg(P->g[i]);
+            bool ok = power_sum_of(expr->operand, sum);
+            for (int i = 0; ok && i <= MAX_POWER; i++) if (sum->cofactors[i]) sum->cofactors[i] = create_neg(sum->cofactors[i]);
             return ok;
         }
-        case EXPR_BINOP: return xp_binop(e, P);
+        case EXPR_BINOP: return power_sum_binop(expr, sum);
         default: return false;
     }
 }
 
 
-// x^k (x for k = 1)
-static Expr* x_power(int k) { return k == 1 ? create_var("x") : create_pow(create_var("x"), create_const(k)); }
+// x^power (x for power = 1)
+static Expr* x_power(int power) { return power == 1 ? create_var("x") : create_pow(create_var("x"), create_const(power)); }
 
-// x^k·G written with G's leading constant in front (c·x^k·rest, not x^k·c·rest); takes G
-static Expr* times_power(Expr* G, int k) {
-    if (G->type == EXPR_NEG) { Expr* t = times_power(G->operand, k); G->operand = NULL; free_expr(G); return create_neg(t); }
-    if (G->type == EXPR_BINOP && G->binop.op == OP_DIV) { G->binop.left = times_power(G->binop.left, k); return G; }
-    if (G->type == EXPR_BINOP && G->binop.op == OP_MUL && G->binop.left->type == EXPR_CONST) {
-        G->binop.left = create_mul(G->binop.left, x_power(k));
-        return G;
+// x^k·G written with G's leading constant in front (c·x^k·rest, not x^k·c·rest); takes G (the integral)
+static Expr* times_power(Expr* integral, int power) {
+    if (integral->type == EXPR_NEG) {
+        Expr* product = times_power(integral->operand, power);
+        integral->operand = NULL; free_expr(integral);
+        return create_neg(product);
     }
-    return create_mul(x_power(k), G);
+    if (integral->type == EXPR_BINOP && integral->binop.op == OP_DIV) {
+        integral->binop.left = times_power(integral->binop.left, power);
+        return integral;
+    }
+    if (integral->type == EXPR_BINOP && integral->binop.op == OP_MUL && integral->binop.left->type == EXPR_CONST) {
+        integral->binop.left = create_mul(integral->binop.left, x_power(power));
+        return integral;
+    }
+    return create_mul(x_power(power), integral);
 }
 
 // x^k·G_k into the answer and -k·x^(k-1)·G_k into the rest, G_k = ∫ g_k free of x outside exp, sin, cos
-static bool power_part(Parts* P, const Expr* g, int k) {
-    RischResult G = integrate_any(g);
-    if (G.status != RISCH_OK || x_outside(G.result)) {
-        if (G.result) free_expr(G.result);
-        P->why = "integration by parts needs an antiderivative of each power of x's cofactor";
+static bool power_part(Parts* parts, const Expr* cofactor, int power) {
+    RischResult cofactor_integral = integrate_any(cofactor);
+    if (cofactor_integral.status != RISCH_OK || x_outside(cofactor_integral.result)) {
+        if (cofactor_integral.result) free_expr(cofactor_integral.result);
+        parts->why = "integration by parts needs an antiderivative of each power of x's cofactor";
         return false;
     }
-    Expr* dk = k == 1 ? G.result : times_power(create_mul(create_const(k), G.result), k - 1);   // no x^0
-    xp_put(&P->logs, times_power(expr_copy(G.result), k), 1);
-    P->rest = create_sub(P->rest, dk);
+    Expr* derivative_term = power == 1 ? cofactor_integral.result
+                                       : times_power(create_mul(create_const(power), cofactor_integral.result), power - 1);   // no x^0
+    accumulate(&parts->integrated, times_power(expr_copy(cofactor_integral.result), power), 1);
+    parts->rest = create_sub(parts->rest, derivative_term);
     return true;
 }
 
 // ∫ Σ x^k·g_k = Σ x^k·G_k - ∫ Σ k·x^(k-1)·G_k, the rest one power of x lower
-static RischResult power_parts(const Expr* f) {
-    XPoly X = { 0 };
-    RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
+static RischResult power_parts(const Expr* integrand) {
+    PowerSum sum = { 0 };
+    RischResult result = { RISCH_UNSUPPORTED, NULL, NULL };
     bool any = false;
-    if (xp_of(f, &X)) for (int k = 1; k <= MAX_POWER; k++) any = any || X.g[k];
+    if (power_sum_of(integrand, &sum)) for (int power = 1; power <= MAX_POWER; power++) any = any || sum.cofactors[power];
     if (any) {
-        Parts P = { NULL, X.g[0] ? expr_copy(X.g[0]) : create_const(0), NULL };
+        Parts parts = { NULL, sum.cofactors[0] ? expr_copy(sum.cofactors[0]) : create_const(0), NULL };
         bool ok = true;
-        for (int k = 1; ok && k <= MAX_POWER; k++) if (X.g[k]) ok = power_part(&P, X.g[k], k);
+        for (int power = 1; ok && power <= MAX_POWER; power++) {
+            if (sum.cofactors[power]) ok = power_part(&parts, sum.cofactors[power], power);
+        }
         if (ok) {
-            RischResult R = integrate_any(P.rest);
-            if (R.status == RISCH_OK) {
-                Expr* F = create_add(P.logs, R.result);
-                if (sqrt_agree_points(F, f, NULL, 0) >= 3) r = (RischResult){ RISCH_OK, F, NULL };
-                else { free_expr(F); r.reason = "internal check failed: the integral by parts does not differentiate back"; }
-            } else { free_expr(P.logs); if (R.result) free_expr(R.result); r.reason = R.reason; }
-        } else { if (P.logs) free_expr(P.logs); r.reason = P.why; }
-        free_expr(P.rest);
+            RischResult rest_result = integrate_any(parts.rest);
+            if (rest_result.status == RISCH_OK) {
+                Expr* antiderivative = create_add(parts.integrated, rest_result.result);
+                if (sqrt_agree_points(antiderivative, integrand, NULL, 0) >= 3) result = (RischResult){ RISCH_OK, antiderivative, NULL };
+                else {
+                    free_expr(antiderivative);
+                    result.reason = "internal check failed: the integral by parts does not differentiate back";
+                }
+            } else {
+                free_expr(parts.integrated);
+                if (rest_result.result) free_expr(rest_result.result);
+                result.reason = rest_result.reason;
+            }
+        } else { if (parts.integrated) free_expr(parts.integrated); result.reason = parts.why; }
+        free_expr(parts.rest);
     }
-    xp_free(&X);
-    return r;
+    power_sum_free(&sum);
+    return result;
 }
 
-RischResult integrate_sqrt_parts(const Expr* f) {
-    RischResult r = expr_has_ln(f) ? log_parts(f) : (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
-    if (r.status == RISCH_UNSUPPORTED && (expr_has_exp(f) || expr_has_trig(f))) {
-        RischResult p = power_parts(f);
-        if (p.status == RISCH_OK) return p;
+RischResult integrate_sqrt_parts(const Expr* integrand) {
+    RischResult result = expr_has_ln(integrand) ? log_parts(integrand) : (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
+    if (result.status == RISCH_UNSUPPORTED && (expr_has_exp(integrand) || expr_has_trig(integrand))) {
+        RischResult power_result = power_parts(integrand);
+        if (power_result.status == RISCH_OK) return power_result;
     }
-    return r;
+    return result;
 }
 
 // ln with sin/cos (from the trig integrator): u = ln(L) first (lnsubst.c), then the ln terms by parts
-RischResult integrate_ln_trig(const Expr* f) {
-    RischResult r = integrate_ln_substituted(f);
-    return r.status != RISCH_UNSUPPORTED ? r : log_parts(f);
+RischResult integrate_ln_trig(const Expr* integrand) {
+    RischResult result = integrate_ln_substituted(integrand);
+    return result.status != RISCH_UNSUPPORTED ? result : log_parts(integrand);
 }

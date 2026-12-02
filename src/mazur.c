@@ -1,6 +1,7 @@
 // Elliptic integrals of the third kind proved non-elementary by Mazur's bound. In the comments U is the radicand (a
 // squarefree cubic), b the cofactor of y = sqrt(U), P and D the numerator and denominator of the split's log part, d a
-// square class (the twist factor). For y² = U the split b·y = (Q·y)' + P/(D·y) leaves residues ρ(a)/y(a) at the places (a, ±y(a)) over the roots a of D, ρ = P/D'
+// square class (the twist factor). For y² = U the split b·y = (Q·y)' + P/(D·y) leaves residues ρ(a)/y(a) at the places
+// (a, ±y(a)) over the roots a of D, ρ = P/D'
 // (∞ is one place, its residue 0). With every residue at rational a, U(a) = d·q² puts the residues of one square
 // class d in Q·(1/sqrt(d)), classes of different d being independent over Q. By Risch and Trager, ∫ b·y elementary
 // needs each class's divisor Σ w·((a, q·sqrt(d)) - (a, -q·sqrt(d))), w = ρ(a)/q, to be torsion in the Jacobian,
@@ -237,7 +238,10 @@ static void class_scale(const Poles* poles, int head, Scale* scale) {
     for (int j = head; j < poles->count; j++)
         if (poles->pole[j].class_head == head) mpz_lcm(scale->lcm, scale->lcm, mpq_denref(poles->pole[j].weight.val));
     for (int j = head; j < poles->count; j++)
-        if (poles->pole[j].class_head == head) { integer_weight(scaled, &poles->pole[j].weight, scale); mpz_gcd(scale->gcd, scale->gcd, scaled); }
+        if (poles->pole[j].class_head == head) {
+            integer_weight(scaled, &poles->pole[j].weight, scale);
+            mpz_gcd(scale->gcd, scale->gcd, scaled);
+        }
     mpz_clear(scaled);
 }
 
@@ -294,7 +298,7 @@ static bool class_refutes(const Polynomial* cubic, const Poles* poles, int head)
 static bool cubic_refutes(const Polynomial* cubic, const QFn* cofactor) {
     HermiteLog hermite;
     if (!hermite_log_split(cubic, cofactor, &hermite)) return false;
-    Residues split = { cubic, hermite.P, hermite.D };            // the log part P/(D·y)
+    Residues split = { cubic, hermite.log_numerator, hermite.log_denominator };            // the log part P/(D·y)
     Poles poles = { .count = 0 };
     bool refutes = false;
     if (collect_poles(&split, &poles))
@@ -329,9 +333,9 @@ static bool rational_root(const Polynomial* poly, Rational* root) {
     bool found = false;
     for (int i = 0; factors && i < factors->count && !found; i++) {
         if (polynomial_degree(factors->factors[i]) != 1) continue;
-        Rational r = linear_root(factors->factors[i]);
-        rat_set(root, &r);
-        rat_clear(&r);
+        Rational linear = linear_root(factors->factors[i]);
+        rat_set(root, &linear);
+        rat_clear(&linear);
         found = true;
     }
     if (factors) free_factorization(factors);
@@ -345,7 +349,8 @@ bool quartic_as_cubic(const Polynomial* radicand, const QFn* cofactor, Cubic* ou
     if (found) {
         int num_degree = polynomial_degree(cofactor->num), den_degree = polynomial_degree(cofactor->den);
         int total_degree = num_degree > den_degree ? num_degree : den_degree;
-        Polynomial *numerator = at_inverse(cofactor->num, &root, total_degree), *denominator = at_inverse(cofactor->den, &root, total_degree);
+        Polynomial* numerator = at_inverse(cofactor->num, &root, total_degree);
+        Polynomial* denominator = at_inverse(cofactor->den, &root, total_degree);
         Polynomial* t4 = create_polynomial();
         Rational one = rat_one_val(), minus_one = rat_from_si(-1, 1);
         add_term(t4, &one, 4);
