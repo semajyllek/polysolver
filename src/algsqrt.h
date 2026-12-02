@@ -61,6 +61,16 @@ RischResult integrate_trig_root(const Expr* f);                        // sqrttr
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
 // Q with ∫ b·sqrt(U) = Q·sqrt(U) exactly, for any deg U (algpart.c); false when there is none
 bool algebraic_antiderivative(const Polynomial* U, const QFn* b, QFn* Q);
+// b·y = (Q·y)' + P/(D·y), y = sqrt(U), D the distinct factors of b's denominator off U (monic), deg P bounded by
+// deg D + genus (algpart.c); false when D = 1 or there is no such split
+typedef struct {
+    QFn Q;
+    Polynomial *P, *D;
+} HermiteLog;
+bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out);
+void hermite_log_free(HermiteLog* H);
+// ∫ b·y as Q·y plus logarithms (trager.c): residues ±sqrt(s), s rational, at the simple poles off U; NULL otherwise
+Expr* algebraic_with_logs(const Polynomial* U, const QFn* b);
 RischResult integrate_sqrt_parts(const Expr* f);                       // sqrtparts.c: by parts, ln of algebraic functions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
 

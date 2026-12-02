@@ -23,6 +23,7 @@
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_term ps_poly_add_term
 #define algebraic_antiderivative psi_algebraic_antiderivative
+#define algebraic_with_logs psi_algebraic_with_logs
 #define approx_complex_roots psi_approx_complex_roots
 #define c_solve_rde psi_c_solve_rde
 #define canonicalize ps_canonicalize
@@ -120,6 +121,8 @@
 #define from_power_sums psi_from_power_sums
 #define gcd_int psi_gcd_int
 #define get_next_token psi_get_next_token
+#define hermite_log_free psi_hermite_log_free
+#define hermite_log_split psi_hermite_log_split
 #define hermite_reduce psi_hermite_reduce
 #define hermite_split psi_hermite_split
 #define hermite_split_free psi_hermite_split_free

@@ -102,6 +102,10 @@
   a linear system for Q' + Q·U'/(2U) = b (`(2+5*x^4)*sqrt(2*x+x^5)`, `(x^4-1)/(1+x^4)^(3/2)`, `1/cos(x)^(3/2) + sqrt(cos(x))`).
   **Powers of x by parts** (`sqrtparts.c`): ∫ x^k·g = x^k·G − k·∫ x^(k−1)·G when g has x only inside exp, sin or cos
   (`x/cos(x)^(3/2) + x*sqrt(cos(x))`, `x^2*sqrt(exp(x))`, the sinh/cosh/sech/csch pairs). Rubi benchmark: 6,255 solved, 0 wrong.
+- **Trager's log part under one root of degree >= 3** (`trager.c`): after the split b·y = (Q·y)' + P/(D·y), residues ±sqrt(s),
+  s rational, give g = sqrt(s)·A + B·y from the linear conditions A + B·Z ≡ 0 (mod D^m), Z² ≡ U/s, m up to 12, and the
+  coefficients from an exact identity: `(1+x)/((2-x)*sqrt(1+x^3))`, `(2-2*x-x^2)/((2+x^2)*sqrt(1+x^3))` (atan),
+  `(1+x^2)/((1-x^2)*sqrt(1+x^4))`, `sqrt(1+x^4)/(1-x^4)`. Rubi benchmark: 6,273 solved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

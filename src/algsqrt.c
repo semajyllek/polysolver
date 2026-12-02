@@ -1092,6 +1092,18 @@ static Expr* integrate_by_power(const SqCtx* c, const QFn* b, const char** why) 
     return F;
 }
 
+// ∫ b·y as Q·y plus logarithms (trager.c), checked numerically; NULL with *why unchanged otherwise
+static Expr* with_logs(const Polynomial* U, const QFn* b, const char** why) {
+    Expr* F = algebraic_with_logs(U, b);
+    if (!F) return NULL;
+    Expr* f = times_root(b, U);
+    bool ok = sqrt_agree_points(F, f, NULL, 0) >= 3;
+    free_expr(f);
+    if (ok) { *why = NULL; return F; }
+    free_expr(F);
+    return NULL;
+}
+
 // ∫ b·sqrt(U) for one radicand (normalized): rationally parametrized or reduced for deg U <= 2,
 // sqrt(m)·∫ b for a constant; deg U >= 3 through u = x^n when U and b allow it, else Chebyshev's
 // substitutions for a binomial; NULL with *why
@@ -1109,6 +1121,7 @@ static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** 
         *why = NULL;
         qfn_free(&Q);
     }
+    if (!F && deg >= 3 && *why != CHEBYSHEV_PROOF) F = with_logs(U, b, why);   // Trager's log part (trager.c)
     free_polynomial(c.U);
     return F;
 }

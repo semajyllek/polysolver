@@ -1678,6 +1678,20 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Tests.** `test_reg_integrate_alg_part` pins 6 answers (with powers of x by parts), one Chebyshev proof that stays a proof, and one refusal. With §11.20's powers of x, 52 more Rubi problems are solved, 0 wrong.
 
+### 11.22 Trager's log part under one root (`trager.c`)
+
+**Split.** `hermite_log_split` (algpart.c) solves b = Q' + Q·U'/(2U) + P/(D·U) in one linear system: D the distinct factors of b's denominator off U (none: no log part, an early exit), Q = A/W as in §11.21, deg P ≤ deg D + genus − 1 (+1 for even deg U, where ∞ splits); checked exactly.
+
+**Residues.** At a root a of D, the places (a, ±y(a)) carry residues ±ρ(a)/y(a), ρ = P/D'. Per irreducible factor F of D, s = ρ²/U mod F must be a rational constant (else refused); factors with the same s form one class D_c (grouped by value: a divisor over one factor need not be torsion when the whole class is). Residue 0 factors carry no logarithm.
+
+**The function.** On a class, y = sqrt(s)·Z near the places with residue +sqrt(s), Z ≡ ρ/s (mod D_c) lifted by Newton's iteration to Z² ≡ U/s (mod D_c^m). g = sqrt(s)·A + B·y vanishes m times there exactly when A + B·Z ≡ 0 (mod D_c^m), linear over Q. For m = 1 .. 12 and pole orders N = m·deg D_c .. m·deg D_c + deg U at ∞ (g may also vanish at branch points: `(1+x)/((2-x)*sqrt(1+x^3))` has norm (x − 2)³·(x + 1)), deg A ≤ N/2 and deg B ≤ (N − deg U)/2; each null vector with A, B ≠ 0 is tried. With T = (2U·(A·B' − A'·B) + A·B·U')/(s·A² − B²·U), d/dx[sqrt(s)·ln(g/ḡ)] = s·T·y/U; a candidate is kept when κ·s·T matches P/D's partial fraction at D_c up to a polynomial (κ from the residues), and at the end Σ κ_c·s_c·T_c = P/D must hold exactly.
+
+**Printing.** A and B are scaled together (g/ḡ unchanged): B monic, then integer coefficients, sqrt(|s|) = r·sqrt(m) folded into A, A's lead positive (the term's sign flips). s > 0 gives κ·sqrt(s)·ln|(sqrt(s)·A + B·y)/(sqrt(s)·A − B·y)|, s < 0 gives −2κ·sqrt(−s)·atan(sqrt(−s)·A/(B·y)). The answer with Q·y is checked numerically at 3 points or more.
+
+**Not here.** Residues at infinity (Pell's equation A² − B²·U = c), residues outside Q(sqrt(s)) (`x/((4-x^3)*sqrt(1-x^3))`), and divisors that are not torsion of order ≤ 12; each refusal keeps the old reason, never a proof.
+
+**Tests.** `test_reg_integrate_trager` pins 4 answers (m = 3, atan, ln + atan) and 2 refusals. On the Rubi benchmark 18 more problems are solved, 0 wrong.
+
 ## 12. CLI Pipeline
 
 The `cli/main.c` entry point ties everything together:

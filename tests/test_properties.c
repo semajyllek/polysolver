@@ -3167,6 +3167,35 @@ static void test_reg_integrate_alg_part(void) {
     printf("  test_reg_integrate_alg_part PASSED (%zu exact, 1 proof, 1 refused)\n", sizeof ok / sizeof ok[0]);
 }
 
+// Trager's log part for one root of degree >= 3 (trager.c): residues ±sqrt(s), s rational, at the simple poles off U;
+// g = sqrt(s)·A + B·y vanishing m times there from a linear system mod D^m; κ fixed by an exact identity
+static void test_reg_integrate_trager(void) {
+    const char* ok[][2] = {
+        { "(1+x)/((2-x)*sqrt(1+x^3))", "1/3 * ln(abs((x^2 + 2x + 1 + 3 * sqrt(x^3 + 1)) / (x^2 + 2x + 1 - 3 * sqrt(x^3 + 1))))" },  // m = 3
+        { "(2-2*x-x^2)/((2+x^2)*sqrt(1+x^3))", "2 * atan((x + 1) / sqrt(x^3 + 1))" },                                           // s < 0
+        { "(1-x^2)/((1+x^2)*sqrt(1+x^4))", "1/2 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))" },
+        { "sqrt(1+x^4)/(1-x^4)", "1/8 * sqrt(2) * ln(abs((sqrt(2) * x + sqrt(x^4 + 1)) / (sqrt(2) * x - sqrt(x^4 + 1)))) + 1/4 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "trager: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "1/((x+2)*sqrt(x^3+1))",                 // no torsion: elliptic third kind
+                              "x^2/(sqrt(-1+x^4)*(1+x^4))" };          // s is not constant on 1 + x^4
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_trager PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
 // ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
 static void test_reg_rootsum_real(void) {
@@ -3490,6 +3519,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_monomial_power);
     RUN(test_reg_integrate_sqrt_parts);
     RUN(test_reg_integrate_alg_part);
+    RUN(test_reg_integrate_trager);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);
