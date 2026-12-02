@@ -1628,16 +1628,25 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 
 **The check.** Every answer is differentiated numerically and compared with f to about 1e-6 (`sqrt_agree_points`). The points are the fixed ones plus points placed by the real roots of f's polynomials and radical bases: inside each gap, just beyond both ends, and far out, so that `(x - 20)^(1/3)` is checked above 20. At least 3 points must agree. An answer with too few points where f is real and the answer evaluates (a RootSum, say) is refused with that reason, not passed unchecked.
 
+**Pullbacks** (`by_pullback`), for pseudo-elliptic integrands, whose curve y^N = B has genus ≥ 1 although the integral is elementary. Take f = S·B^(q/N) (`mono_split`) and u = R/y with R a polynomial, so u^N = w = R^N/B ∈ Q(x). Since u' = K/y with K = (N·B·R' − R·B')/(N·B), with s ≡ −(q + 1) mod N the form is f·dx = u^s·H du, with H = S·B^m/(K·R^s) ∈ Q(x) and m = (q + 1 + s)/N. Then f·dx is rational in u exactly when H = T(w) for a rational T. That is decided exactly (`as_function_of`): deg T = deg H/deg w must be an integer, the coefficients of T = P/D solve the linear system Hn·D(w)·wd^k = Hd·P(w)·wd^k (`matrix_rref`), and T(w) = H is confirmed by composing. ∫ u^s·T(u^N) du is rational, and u^i = R^i·B^(−i/N) is put back.
+
+The candidates for R are x, the linear factors of B and S, and first the tangent line N·B(x0) + B'(x0)·(x − x0) at each rational pole x0 of S. Rubi's answers show this:
+- u = x/y for every fourth root of an even quadratic, as in `1/((2-x^2)*(x^2-1)^(1/4))`, which gives −2/(u⁴ − 4) du;
+- u = (x − 2)/y for `1/(x*(x^2-3*x+2)^(1/3))`;
+- u = (x − 1)/y for `1/((1+x)*(1-x^3)^(1/3))`.
+
+**Splits** (`by_split`, after everything else). A sum whose terms' powers of B differ by integers is first written as one S·B^p, as in `(1-x^6)^(2/3)*(1 + 1/x^6)`, whose two terms are each non-elementary by Chebyshev. Otherwise, with B even, the even and odd parts of S are taken; otherwise the partial fractions of S. Each piece goes through every strategy but the split, and all must succeed. A piece's proof proves nothing about the sum.
+
 **Proofs.** Only when no substitution applies: f = c·x^m·B^p (`mono_split`, cofactor a monomial), B = x^j·(a + b·x^n) of two terms, and none of p, (m' + 1)/n, (m' + 1)/n + p an integer, with m' = m + j·p. Chebyshev's theorem holds for rational m, n and p. A sum, or another cofactor, is never a proof (`1/((3-x^2)*(1+x^2)^(1/3))` is elementary by other means and is refused).
 
 **Results.** Of Rubi's 462 problems with such powers, 221 are solved and 57 proved, each proof matching a special-function answer in Rubi (hypergeometric, elliptic), with 0 wrong. Of the 105 nested roots left after that, 50 are solved by inner roots and conics; with roots of linear roots, 66 of the 95 that were "a square root of another square root" are solved. Still refused (elementary in Rubi + special functions in Rubi):
-- 103 that fit no substitution (52 + 51), such as the Goursat-type `1/((3-x^2)*(1+x^2)^(1/3))`; the 51 are likely non-elementary but have no proof here;
+- 73 that fit no substitution or pullback (22 + 51). The 22 are mostly cube roots of even quadratics such as `1/((3-x^2)*(1+x^2)^(1/3))`, genus 1 with poles at irrational points, plus 5 rows where Rubi's own answer is 0. The 51 are likely non-elementary but have no proof here;
 - 12 roots of roots whose inner radicand is cubic or quartic, or with a complex answer (`sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)`, `sqrt(x+sqrt(1+x))/(1+x^2)`), and 12 with constants such as sqrt(3) under the root;
 - 50 with exp, ln, sin or cos, inside the base (24) or beside it (26);
 - 19 with constant bases such as `2^(1/3)` (7 + 12);
 - 12 with two bases that do not combine (4 + 8).
 
-**Tests.** `test_reg_integrate_nested` pins 7 nested answers (three shortened over W) and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
+**Tests.** `test_reg_integrate_pullback` pins 6 pullback and split answers and 2 refusals. `test_reg_integrate_nested` pins 7 nested answers (three shortened over W) and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
 
 ## 12. CLI Pipeline
 

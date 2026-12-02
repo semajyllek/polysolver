@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 1,670 not answered today.
+problems in our input language each item would unblock, out of 1,638 not answered today.
 
 ## First: reach and trust
 
@@ -43,8 +43,9 @@ depend on, the languages most users work in, and integrals they can actually sta
 10. **General algebraic functions (L):** Trager–Bronstein integration of any radical or
     algebraic function, the step that would match FriCAS's breadth. One root that a substitution
     makes rational is done (`fracpow.c`). What is left: integrands with one root that no substitution
-    makes rational [103: 52 elementary in Rubi, such as the Goursat-type `1/((3-x^2)*(1+x^2)^(1/3))`,
-    and 51 with special-function answers that need a proof], roots of roots whose inner radicand
+    or pullback makes rational [73: 22 elementary in Rubi, such as the cube roots of even quadratics
+    `1/((3-x^2)*(1+x^2)^(1/3))` (genus 1, poles at irrational points: Trager's log part or a rule table), and
+    51 with special-function answers that need a proof], roots of roots whose inner radicand
     is cubic or quartic, such as `sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)` [12], two bases that do not combine such as `x^(1/3)*sqrt(x+1)` [12],
     and the elliptic cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [989, of which 251
     are products of two or three roots such as `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))`].

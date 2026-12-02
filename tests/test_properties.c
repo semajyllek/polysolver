@@ -3027,6 +3027,37 @@ static void test_reg_integrate_nested(void) {
     printf("  test_reg_integrate_nested PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
 }
 
+// pseudo-elliptic integrands (fracpow.c): f = S·B^(q/N) with f·dx = u^s·T(u^N) du for u = R/B^(1/N), R = x, a
+// linear factor or the tangent line of B at a rational pole (T found exactly by linear algebra); a sum, the even
+// and odd parts or the partial fractions of S integrated piece by piece; a piece's proof proves nothing
+static void test_reg_integrate_pullback(void) {
+    const char* ok[][2] = {
+        { "1/((2-x^2)*(x^2-1)^(1/4))", "-1/8 * sqrt(2) * ln(abs((x / ((x^2 - 1)^(1/4)) - sqrt(2)) / (x / ((x^2 - 1)^(1/4)) + sqrt(2)))) + 1/4 * sqrt(2) * atan(x / ((x^2 - 1)^(1/4)) / sqrt(2))" },
+        { "1/(x*(x^2-3*x+2)^(1/3))", "1/4 * 2^(2/3) * ln(abs((-3x + 6) / ((x^2 - 3x + 2)^(1/3)) - 3 * 2^(2/3))) - 1/8 * 2^(2/3) * ln(abs((9x^2 - 36x + 36) / ((x^2 - 3x + 2)^(2/3)) + 3 * 2^(2/3) * (-3x + 6) / ((x^2 - 3x + 2)^(1/3)) + 18 * 2^(1/3))) - 1/4 * 2^(2/3) * sqrt(3) * atan(1/9 * 2^(1/3) * sqrt(3) * (-3x + 6) / ((x^2 - 3x + 2)^(1/3)) + 1/3 * sqrt(3))" },
+        { "1/((1+x)*(1-x^3)^(1/3))", "1/4 * 2^(2/3) * ln(abs((-3x + 3) / ((-x^3 + 1)^(1/3)) - 3 * 2^(2/3))) - 1/8 * 2^(2/3) * ln(abs((9x^2 - 18x + 9) / ((-x^3 + 1)^(2/3)) + 3 * 2^(2/3) * (-3x + 3) / ((-x^3 + 1)^(1/3)) + 18 * 2^(1/3))) - 1/4 * 2^(2/3) * sqrt(3) * atan(1/9 * 2^(1/3) * sqrt(3) * (-3x + 3) / ((-x^3 + 1)^(1/3)) + 1/3 * sqrt(3))" },
+        { "(3-x)/((1-x^2)^(1/3)*(3+x^2))", "-1/4 * 2^(1/3) * ln(abs((x^2 + 2x + 1) / ((-x^2 + 1)^(2/3)) - 2^(1/3) * (x + 1) / ((-x^2 + 1)^(1/3)) + 2^(2/3))) + 1/2 * 2^(1/3) * sqrt(3) * atan(1/3 * 2^(2/3) * sqrt(3) * (x + 1) / ((-x^2 + 1)^(1/3)) - 1/3 * sqrt(3)) + 1/2 * 2^(1/3) * ln(abs((x + 1) / ((-x^2 + 1)^(1/3)) + 2^(1/3)))" },
+        { "x/((1+x)*(1-x^3)^(1/3))", "1/3 * ln(abs(1 + 1 / x * (-x^3 + 1)^(1/3))) - 1/6 * ln(abs(1 - 1 / x * (-x^3 + 1)^(1/3) + 1 / x^2 * (-x^3 + 1)^(2/3))) - 1/3 * sqrt(3) * atan((-1 + 2 / x * (-x^3 + 1)^(1/3)) / sqrt(3)) - 1/4 * 2^(2/3) * ln(abs((-3x + 3) / ((-x^3 + 1)^(1/3)) - 3 * 2^(2/3))) + 1/8 * 2^(2/3) * ln(abs((9x^2 - 18x + 9) / ((-x^3 + 1)^(2/3)) + 3 * 2^(2/3) * (-3x + 3) / ((-x^3 + 1)^(1/3)) + 18 * 2^(1/3))) + 1/4 * 2^(2/3) * sqrt(3) * atan(1/9 * 2^(1/3) * sqrt(3) * (-3x + 3) / ((-x^3 + 1)^(1/3)) + 1/3 * sqrt(3))" },
+        { "(1-x^6)^(2/3)+(1-x^6)^(2/3)/x^6", "(-1/5x^12 + 2/5x^6 - 1/5) / x^5 / ((-x^6 + 1)^(1/3))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "pullback: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "1/((3-x^2)*(1+x^2)^(1/3))", "1/((x+1)*(x^3+2)^(1/3))" };   // irrational poles; no candidate
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_pullback PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
 // ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
 static void test_reg_rootsum_real(void) {
@@ -3345,6 +3376,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_substituted);
     RUN(test_reg_integrate_fracpow);
     RUN(test_reg_integrate_nested);
+    RUN(test_reg_integrate_pullback);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

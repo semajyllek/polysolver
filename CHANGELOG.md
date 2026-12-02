@@ -84,6 +84,12 @@
   are now at about Rubi's length, and one more problem is solved (6,123).
 - **Fix:** `canonicalize` leaked when it refused a power of a rational function (`((x+1)/x)^(3/2)`);
   the new sample points reach it.
+- **Pseudo-elliptic integrands:** u = R/B^(1/N) makes f·dx = u^s·T(u^N) du rational for R = x, a linear factor, or
+  the tangent line of B at a rational pole of f, decided exactly by a linear system for T (`1/((2-x^2)*(x^2-1)^(1/4))`,
+  `1/((1+x)*(1-x^3)^(1/3))`, `1/(x*(x^2-3*x+2)^(1/3))`). Integrands that fit nothing whole are split: a sum into one
+  S·B^p (`(1-x^6)^(2/3) + (1-x^6)^(2/3)/x^6`), even and odd parts, or partial fractions, each piece integrated
+  alone (a piece's proof proves nothing). Rubi benchmark: 6,154 solved (was 6,123), 0 wrong. Still open: cube
+  roots of even quadratics such as `1/((3-x^2)*(1+x^2)^(1/3))`.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 
