@@ -30,10 +30,12 @@ static Polynomial* mul_mod(const Polynomial* p, const Polynomial* q, const Polyn
     return r;
 }
 
-// one residue class: the poles where s = ρ²/U takes the value s
+// one residue class: the places whose residue has the component ±sqrt(s) (all of it when s = ρ²/U is rational there)
 typedef struct {
     Rational s;
-    Polynomial* D;                                              // their product, monic
+    Polynomial* D;                                              // the product of its factors, monic
+    Polynomial* Z0;                                             // y/sqrt(s) at the places with +sqrt(s), mod D
+    Polynomial* P0;                                             // the component's residue numerator s·Z0·D' mod D
     Polynomial *A, *B;                                          // g = sqrt(s)·A + B·y, once found
     Rational kappa;
 } Class;
@@ -47,9 +49,10 @@ typedef struct {
 
 static void logs_free(Logs* L) {
     for (int i = 0; i < L->n; i++) {
-        rat_clear(&L->c[i].s); rat_clear(&L->c[i].kappa); free_polynomial(L->c[i].D);
-        if (L->c[i].A) free_polynomial(L->c[i].A);
-        if (L->c[i].B) free_polynomial(L->c[i].B);
+        Class* c = &L->c[i];
+        rat_clear(&c->s); rat_clear(&c->kappa); free_polynomial(c->D); free_polynomial(c->Z0); free_polynomial(c->P0);
+        if (c->A) free_polynomial(c->A);
+        if (c->B) free_polynomial(c->B);
     }
     free_polynomial(L->dD);
 }
@@ -62,58 +65,157 @@ static Polynomial* rho_mod(const Logs* L, const Polynomial* F) {
     return r;
 }
 
-// s = ρ²/U mod F when it is a nonzero rational constant (into *s); false otherwise
-static bool residue_square(const Logs* L, const Polynomial* F, Rational* s) {
-    Polynomial *rho = rho_mod(L, F), *iu = inverse_mod(L->U, F);
-    bool ok = false;
-    if (rho && iu && !poly_is_zero(rho)) {
-        Polynomial *r2 = mul_mod(rho, rho, F), *v = mul_mod(r2, iu, F);
-        ok = polynomial_degree(v) == 0 && !poly_is_zero(v);
-        if (ok) poly_coeff(s, v, 0);
-        free_polynomial(r2); free_polynomial(v);
-    }
-    if (rho) free_polynomial(rho);
-    if (iu) free_polynomial(iu);
-    return ok;
+// one factor's share of a class: the component s and y/sqrt(s) mod F at its places
+typedef struct {
+    const Polynomial* F;
+    Rational s;
+    Polynomial* z0;
+} Part;
+
+// the CRT combination of Z ≡ a (mod D) and Z ≡ b (mod F), mod D·F
+static Polynomial* crt(const Polynomial* a, const Polynomial* D, const Part* p) {
+    Polynomial *diff = poly_subtract(p->z0, a), *inv = inverse_mod(D, p->F), *k = mul_mod(diff, inv, p->F);
+    Polynomial *dk = poly_multiply(D, k), *z = poly_add(a, dk);
+    free_polynomial(diff); free_polynomial(inv); free_polynomial(k); free_polynomial(dk);
+    return z;
 }
 
-// F joined to the class of s (a new class when none has it); false when too many
-static bool join_class(Logs* L, const Polynomial* F, const Rational* s) {
-    for (int i = 0; i < L->n; i++)
-        if (rat_eq(&L->c[i].s, s)) { Polynomial* d = poly_multiply(L->c[i].D, F); free_polynomial(L->c[i].D); L->c[i].D = d; return true; }
+// the part joined to the class of its s (a new class when none has it); false when too many
+static bool join_class(Logs* L, const Part* p) {
+    Class* c = NULL;
+    for (int i = 0; i < L->n && !c; i++) if (rat_eq(&L->c[i].s, &p->s)) c = &L->c[i];
+    if (c) {
+        Polynomial *z = crt(c->Z0, c->D, p), *d = poly_multiply(c->D, p->F);
+        free_polynomial(c->Z0); free_polynomial(c->D);
+        c->Z0 = z; c->D = d;
+        return true;
+    }
     if (L->n == MAX_CLASSES) return false;
-    Class* c = &L->c[L->n++];
-    *c = (Class){ .D = poly_copy(F) };
-    rat_init(&c->s); rat_init(&c->kappa); rat_set(&c->s, s);
+    c = &L->c[L->n++];
+    *c = (Class){ .D = poly_copy(p->F), .Z0 = poly_copy(p->z0) };
+    rat_init(&c->s); rat_init(&c->kappa); rat_set(&c->s, &p->s);
     return true;
 }
 
-// the classes of D's irreducible factors; false when some s is not a rational constant
+// the residue numerator of each class's component: s·Z0·D' mod D_c (P itself when s is the whole residue square)
+static void class_targets(Logs* L) {
+    for (int i = 0; i < L->n; i++) {
+        Class* c = &L->c[i];
+        Polynomial *sz = poly_scale(c->Z0, &c->s);
+        c->P0 = mul_mod(sz, L->dD, c->D);
+        free_polynomial(sz);
+    }
+}
+
+// p->z0 = ρ·(s + S')^-1 mod F, S' = (S - u)/2: y/sqrt(s) at the places where the component sqrt(s) is +
+static void component_root(const Polynomial* rho, const Polynomial* Sh, Part* p) {
+    Polynomial *kc = poly_constant(&p->s), *d = poly_add(kc, Sh), *inv = inverse_mod(d, p->F);
+    p->z0 = inv ? mul_mod(rho, inv, p->F) : NULL;
+    free_polynomial(kc); free_polynomial(d);
+    if (inv) free_polynomial(inv);
+}
+
+// S = ρ²/U mod F of degree 2 over Q: S² = α·S + β; with u = α/2 and N = -β a rational square, the residue is
+// ±sqrt(X) ± sqrt(Y), X, Y = (u ± sqrt(N))/2, and 2·(±sqrt(X·Y)) = S - u at each place
+typedef struct {
+    Rational X, Y;
+    Polynomial* Sh;                                             // (S - u)/2
+} Split;
+
+static bool quadratic_split(const Polynomial* S, const Polynomial* F, Split* q) {
+    Polynomial* S2 = mul_mod(S, S, F);
+    Rational a, b, ls, u, N, r;
+    rat_init(&a); rat_init(&b); rat_init(&ls); rat_init(&u); rat_init(&N); rat_init(&r);
+    int d = polynomial_degree(S);
+    poly_coeff(&a, S2, d); poly_coeff(&ls, S, d);
+    rat_div(&a, &a, &ls);                                       // α from the top coefficient
+    Polynomial *aS = poly_scale(S, &a), *rest = poly_subtract(S2, aS);
+    bool ok = d > 0 && polynomial_degree(rest) <= 0;
+    mpz_t m;
+    mpz_init(m);
+    if (ok) {
+        poly_coeff(&b, rest, 0);
+        rat_set_si(&r, 2, 1); rat_div(&u, &a, &r);
+        rat_neg(&N, &b);
+        ok = !rat_is_negative(&N) && !rat_is_zero(&N);
+        if (ok) { rat_sqrt_split(&N, &r, m); ok = mpz_cmp_ui(m, 1) == 0; }   // sqrt(N) = r rational
+    }
+    if (ok) {
+        Rational two = rat_from_si(2, 1);
+        rat_add(&q->X, &u, &r); rat_div(&q->X, &q->X, &two);
+        rat_sub(&q->Y, &u, &r); rat_div(&q->Y, &q->Y, &two);
+        Rational mu, half = rat_from_si(1, 2);
+        rat_init(&mu); rat_neg(&mu, &u);
+        Polynomial *uc = poly_constant(&mu), *Su = poly_add(S, uc);
+        q->Sh = poly_scale(Su, &half);
+        free_polynomial(uc); free_polynomial(Su);
+        rat_clear(&two); rat_clear(&mu); rat_clear(&half);
+        ok = !rat_is_zero(&q->X) && !rat_is_zero(&q->Y);
+        if (!ok) free_polynomial(q->Sh);
+    }
+    mpz_clear(m);
+    free_polynomial(S2); free_polynomial(aS); free_polynomial(rest);
+    rat_clear(&a); rat_clear(&b); rat_clear(&ls); rat_clear(&u); rat_clear(&N); rat_clear(&r);
+    return ok;
+}
+
+// the factor F's parts joined to the classes: one class when S is a rational constant s (y/sqrt(s) = ρ/s), two when
+// S is quadratic with the residue ±sqrt(X) ± sqrt(Y); false otherwise
+static bool factor_parts(Logs* L, const Polynomial* F, const Polynomial* rho) {
+    Polynomial *iu = inverse_mod(L->U, F), *r2 = iu ? mul_mod(rho, rho, F) : NULL, *S = iu ? mul_mod(r2, iu, F) : NULL;
+    bool ok = false;
+    if (S && polynomial_degree(S) == 0 && !poly_is_zero(S)) {
+        Part p = { F, rat_one_val(), NULL };
+        poly_coeff(&p.s, S, 0);
+        Polynomial* zero = create_polynomial();
+        component_root(rho, zero, &p);
+        ok = p.z0 && join_class(L, &p);
+        free_polynomial(zero);
+        if (p.z0) free_polynomial(p.z0);
+        rat_clear(&p.s);
+    } else if (S) {
+        Split q;
+        rat_init(&q.X); rat_init(&q.Y);
+        if (quadratic_split(S, F, &q)) {
+            Part px = { F, q.X, NULL }, py = { F, q.Y, NULL };
+            component_root(rho, q.Sh, &px); component_root(rho, q.Sh, &py);
+            ok = px.z0 && py.z0 && join_class(L, &px) && join_class(L, &py);
+            if (px.z0) free_polynomial(px.z0);
+            if (py.z0) free_polynomial(py.z0);
+            free_polynomial(q.Sh);
+        }
+        rat_clear(&q.X); rat_clear(&q.Y);
+    }
+    if (iu) free_polynomial(iu);
+    if (r2) free_polynomial(r2);
+    if (S) free_polynomial(S);
+    return ok;
+}
+
+// the classes of D's irreducible factors; false when some residue is not of the forms above
 static bool classes_of(Logs* L) {
     Factorization* f = factorize(L->D);
     bool ok = f != NULL;
     for (int i = 0; ok && i < f->count; i++) {
         Polynomial* F = poly_copy(f->factors[i]);
         poly_make_monic(F);
-        Rational s;
-        rat_init(&s);
         Polynomial* rho = rho_mod(L, F);
-        bool zero = rho && poly_is_zero(rho);                  // residue 0: no logarithm there
+        ok = rho != NULL;
+        if (ok && !poly_is_zero(rho)) ok = factor_parts(L, F, rho);   // residue 0: no logarithm there
         if (rho) free_polynomial(rho);
-        if (!zero) ok = residue_square(L, F, &s) && join_class(L, F, &s);
-        rat_clear(&s);
         free_polynomial(F);
     }
     if (f) free_factorization(f);
+    if (ok) class_targets(L);
     return ok && L->n > 0;
 }
 
-// Z mod D^m with Z ≡ ρ/s (mod D) and Z² ≡ U/s, by Newton's iteration
+// Z mod D^m with Z ≡ Z0 (mod D) and Z² ≡ U/s, by Newton's iteration
 static Polynomial* lifted_root(const Logs* L, const Class* c, const Polynomial* Dm) {
     Rational is = rat_one_val();
     rat_div(&is, &is, &c->s);
-    Polynomial *rho = rho_mod(L, c->D), *Z = poly_scale(rho, &is), *Us = poly_scale(L->U, &is), *W = poly_mod(Us, Dm);
-    free_polynomial(rho); free_polynomial(Us);
+    Polynomial *Z = poly_mod(c->Z0, Dm), *Us = poly_scale(L->U, &is), *W = poly_mod(Us, Dm);
+    free_polynomial(Us);
     for (int k = 1; k < 2 * MAX_ORDER && Z; k *= 2) {           // each step doubles the precision
         Polynomial *z2 = mul_mod(Z, Z, Dm), *e = poly_subtract(z2, W), *z2x = poly_add(Z, Z), *inv = inverse_mod(z2x, Dm);
         Polynomial* step = inv ? mul_mod(e, inv, Dm) : NULL;
@@ -224,7 +326,7 @@ static bool class_kappa(const Logs* L, Class* c) {
     Polynomial *rest = poly_divide(L->D, c->D), *ir = inverse_mod(rest, c->D), *ix = inverse_mod(X.den, c->D);
     bool ok = false;
     if (ir && ix && !qfn_is_zero(&T)) {
-        Polynomial *Pc = mul_mod(L->P, ir, c->D), *Xc = mul_mod(X.num, ix, c->D);
+        Polynomial *Pc = mul_mod(c->P0, ir, c->D), *Xc = mul_mod(X.num, ix, c->D);   // this component's residues
         Rational lp, lx;
         rat_init(&lp); rat_init(&lx);
         int d = polynomial_degree(Xc);
