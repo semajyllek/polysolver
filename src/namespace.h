@@ -134,6 +134,7 @@
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
+#define integrate_sqrt_parts psi_integrate_sqrt_parts
 #define integrate_sqrt_plain psi_integrate_sqrt_plain
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_tower2 psi_integrate_tower2

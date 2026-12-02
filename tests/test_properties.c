@@ -2569,7 +2569,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^3+1)+1)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^3+1)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2936,7 +2936,7 @@ static void test_reg_integrate_substituted(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result); free_expr(f);
     }
-    const char* refused[] = { "x*sqrt(exp(x))", "1/(x*sqrt(ln(2x)))", "ln(x - sqrt(-1 + x^2))" };  // ln 2 would stay
+    const char* refused[] = { "x*sqrt(exp(x))", "1/(x*sqrt(ln(2x)))" };  // ln 2 would stay
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i]);
         RischResult r = integrate_sqrt(f);
@@ -3107,6 +3107,34 @@ static void test_reg_integrate_monomial_power(void) {
         free_expr(f);
     }
     printf("  test_reg_integrate_monomial_power PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
+// ln of algebraic functions by parts (sqrtparts.c): ∫ B·ln(H) = G·ln(H) - ∫ G·H'/H with G = ∫ B algebraic; refused
+// when ln appears non-linearly or a cofactor's antiderivative has logs of its own
+static void test_reg_integrate_sqrt_parts(void) {
+    const char* ok[][2] = {
+        { "ln(x+sqrt(1+x^2))", "x * ln(abs(x + sqrt(x^2 + 1))) - sqrt(x^2 + 1)" },
+        { "x*ln(x+sqrt(1+x^2))/sqrt(1+x^2)", "sqrt(x^2 + 1) * ln(abs(x + sqrt(x^2 + 1))) - x" },
+        { "x*ln(x)/sqrt(x^2-1)", "sqrt(x^2 - 1) * ln(abs(x)) - sqrt(x^2 - 1) + 2 * atan(x + sqrt(x^2 - 1))" },
+        { "ln(x-sqrt(1+x^2))", "x * ln(abs(x - sqrt(x^2 + 1))) + sqrt(x^2 + 1)" },
+        { "ln(x - sqrt(-1 + x^2))", "x * ln(abs(x - sqrt(x^2 - 1))) + sqrt(x^2 - 1)" },        // was refused
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "by parts: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "ln(x)*ln(x+sqrt(1+x^2))", "ln(1+x)/(x*sqrt(1+x^2))" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_sqrt_parts PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
 }
 
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
@@ -3430,6 +3458,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_pullback);
     RUN(test_reg_integrate_cube_even);
     RUN(test_reg_integrate_monomial_power);
+    RUN(test_reg_integrate_sqrt_parts);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

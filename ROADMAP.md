@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 1,626 not answered today.
+problems in our input language each item would unblock, out of 1,588 not answered today.
 
 ## First: reach and trust
 
@@ -34,8 +34,8 @@ depend on, the languages most users work in, and integrals they can actually sta
 
 ## Square roots
 
-7. **Square roots with exp, ln, sin or cos beyond the substitutions (L)** [179: 96 with ln, such as
-   `ln(x - sqrt(x^2-1))` (by parts), 83 with exp, sin or cos, such as `x/sech(x)^(3/2)`]: the Risch algorithm over
+7. **Square roots with exp, ln, sin or cos beyond the substitutions (L)** [141: 58 with ln, such as
+   `ln(1+x)/(x*sqrt(1+x^2))` (a cofactor whose antiderivative has logs: by parts is not enough), 83 with exp, sin or cos, such as `x/sech(x)^(3/2)`]: the Risch algorithm over
    an algebraic extension.
 8. **Definite integrals with square roots at multiples of π, or with several square roots (S).**
 9. **Poles whose residues generate only part of the roots' field (M),** such as

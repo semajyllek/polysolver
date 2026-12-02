@@ -1617,7 +1617,9 @@ RischResult integrate_sqrt(const Expr* f) {
     }
     if (r.status != RISCH_UNSUPPORTED || !r.reason || !(strstr(r.reason, "together with") || strstr(r.reason, "different or non-linear"))) return r;
     RischResult s = integrate_sqrt_substituted(f);            // u = sqrt(a·x + b) or ln(x)
-    return s.status != RISCH_UNSUPPORTED ? s : r;
+    if (s.status != RISCH_UNSUPPORTED || !expr_has_ln(f)) return s.status != RISCH_UNSUPPORTED ? s : r;
+    RischResult p = integrate_sqrt_parts(f);                  // ∫ B·ln(H) = G·ln(H) - ∫ G·H'/H (sqrtparts.c)
+    return p.status != RISCH_UNSUPPORTED ? p : r;
 }
 
 RischResult integrate_sqrt_plain(const Expr* f) {

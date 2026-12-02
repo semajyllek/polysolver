@@ -95,6 +95,9 @@
 - **Powers of monomials:** (c·x^m)^(p/q) is folded to c^(p/q)·x^(m·p/q) before integrating, for m odd (real for x > 0
   only) or m·p/q an even integer, and the answer is checked against the original integrand: `1/(1+(x^3)^(2/3))` is
   `atan(x)`, `1/(1+4*(x^6)^(1/3))` is `1/2 * atan(2x)`. Rubi benchmark: 6,166 solved, 0 wrong.
+- **ln of algebraic functions by parts** (`sqrtparts.c`): f = A + Σ B_i·ln(H_i), all algebraic, integrates as
+  Σ G_i·ln(H_i) + ∫ (A − Σ G_i·H_i'/H_i) when each G_i = ∫ B_i is algebraic: `ln(x+sqrt(1+x^2))`, `x*ln(x)/sqrt(x^2-1)`,
+  `x^2*ln(-1+4*x+4*sqrt(x^2-x))`, `ln(sqrt((x+1)/x)+1)`. Rubi benchmark: 6,203 solved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

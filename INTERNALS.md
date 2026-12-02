@@ -1652,6 +1652,18 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Tests.** `test_reg_integrate_cube_even` pins 5 closed forms (both families, both signs, a scaled one). `test_reg_integrate_pullback` pins 6 pullback and split answers and 2 refusals. `test_reg_integrate_nested` pins 7 nested answers (three shortened over W) and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
 
+### 11.20 Logarithms of algebraic functions: by parts (`sqrtparts.c`)
+
+**When.** After the substitutions of §11.17 refuse an integrand with ln, `integrate_sqrt` tries integration by parts.
+
+**Shape.** `lin_of` writes f as A + Σ B_i·ln(H_i) (at most 4 logs), with A, B_i and H_i algebraic: x, square roots and fractional powers, no exp, ln, sin or cos. ln must appear linearly: sums, products and quotients by algebraic factors. ln·ln, ln in a denominator or under a root are refused.
+
+**Parts.** Each G_i = ∫ B_i must come out purely algebraic: no ln, atan or RootSum. Then ∫ f = Σ G_i·ln(H_i) + ∫ R with R = A − Σ G_i·H_i'/H_i, an algebraic integrand for the root paths (several radicands go to `sqrtfield.c`). The ln arguments are printed simplified. The whole answer is checked numerically at 3 or more points where f is real.
+
+**Proofs.** Σ G_i·ln(H_i) is elementary, so if ∫ f were elementary then ∫ R would be too. A proof for ∫ R is therefore a proof for ∫ f. A G_i that is not algebraic proves nothing: other choices of parts might work.
+
+**Tests.** `test_reg_integrate_sqrt_parts` pins 5 answers and 2 refusals. On the Rubi benchmark, 37 problems are solved, such as `ln(x + sqrt(1 + x^2))`, `x*ln(x)/sqrt(x^2-1)` and the `x^k*ln(-1+4x+4*sqrt(x^2-x))` family, with 0 wrong.
+
 ## 12. CLI Pipeline
 
 The `cli/main.c` entry point ties everything together:
