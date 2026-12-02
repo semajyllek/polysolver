@@ -77,6 +77,18 @@ bool first_kind_remains(const Polynomial* U, const QFn* b);
 bool squarefree_root(const Polynomial* U);                              // U has no repeated factor (algpart.c)
 bool no_residue_rest(const Polynomial* U, const Polynomial* R);         // R ≠ 0 in that range: R·dx/y is not exact
 extern const char ELLIPTIC_PROOF[];
+// genus 1 (a squarefree cubic radicand, or a quartic with a rational root): the residues of cofactor·sqrt(radicand), all
+// at rational points, split by square class, give a rational point of a twist of order above 12, so not torsion (Mazur)
+// and the integral is not elementary (mazur.c)
+bool torsion_refutes(const Polynomial* radicand, const QFn* cofactor);
+// a quartic radicand U with a rational root r as the cubic V(t) = t^4·U(r + 1/t), with b·sqrt(U) dx = B·sqrt(V) dt for
+// t = 1/(x - r) (b the cofactor, B the new one); false without a rational root (mazur.c)
+typedef struct {
+    Polynomial* radicand;                                               // V
+    QFn cofactor;                                                       // B
+} Cubic;
+bool quartic_as_cubic(const Polynomial* radicand, const QFn* cofactor, Cubic* out);
+extern const char MAZUR_PROOF[];
 bool sqrt_is_proof(const char* why);                                    // why is the reason of a proof
 // ∫ b·y as Q·y plus logarithms (trager.c): residues ±sqrt(s), s rational, at the simple poles off U; NULL otherwise,
 // with *first_kind set when the logs leave R·dx/y with no_residue_rest(U, R) (then ∫ b·y is not elementary)

@@ -2567,7 +2567,7 @@ static void test_reg_integrate_sqrt(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
-    const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
+    const char* outside[] = { "1/((x^2+2)*sqrt(x^3+1))",           // elliptic, residues off Q
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
                               "x/sqrt(x^4+x+1)", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^3+1)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
@@ -2634,7 +2634,7 @@ static void test_reg_integrate_two_roots(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[][2] = {
-        { "1/((x+2)*sqrt(x)*sqrt(x+1)*sqrt(x+3))", "degree 3" },     // the triple product is cubic, a log at x = -2
+        { "1/((x^2+2)*sqrt(x)*sqrt(x+1)*sqrt(x+3))", "degree 3" },   // the triple product is cubic, logs at ±i·sqrt(2)
         { "sqrt(x)*sqrt(x+1)*sqrt(x^2+x)", "product of the others" },
         { "sqrt(x)*sqrt(-x)", "never real together" },
         { "sqrt(x-2)+sqrt(1-x)", "real together on no interval" },
@@ -2688,7 +2688,7 @@ static void test_reg_integrate_chebyshev(void) {
     const char* proved[] = { "1/sqrt(x^3+1)", "sqrt(1-x^3)", "1/sqrt(x^3+x)", "1/(x^2*(x^4+1)^(3/2))",
                              "x + 1/sqrt(x^3+1)",                                // the rational part does not help
                              "1/(sqrt(x)*sqrt(2+3x)*sqrt(2-3x))",                // three roots, one binomial 4x - 9x³
-                             "1/((x+2)*sqrt(x^3+1)) + 1/sqrt(x^3+2)" };         // a proof outranks an unsupported piece
+                             "1/((x^2+2)*sqrt(x^3+1)) + 1/sqrt(x^3+2)" };         // a proof outranks an unsupported piece
     for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
         Expr* f = parse_input(proved[i]);
         RischResult r = integrate_sqrt(f);
@@ -2724,7 +2724,7 @@ static void test_reg_integrate_rational_radicand(void) {
     }
     const char* refused[][2] = {
         { "sqrt(-1/(x^2+1))", "never positive" },
-        { "sqrt((x^2+1)/(2x+3))/(x+5)", "degree 3" },             // the product is cubic, a log at x = -5
+        { "sqrt((x^2+1)/(2x+3))/(x^2+5)", "degree 3" },           // the product is cubic, logs at ±i·sqrt(5)
         { "sqrt(sqrt(x^3+1)+1)", "another square root" },
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
@@ -2778,7 +2778,7 @@ static void test_reg_integrate_power(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result && sqrt_is_proof(r.reason));
         free_expr(r.result); free_expr(f);
     }
-    const char* refused[] = { "x/((x^2+2)*sqrt(x^6+x^2+1))" };         // u = x²: a cubic with a log at u = -2
+    const char* refused[] = { "x/((x^4+2)*sqrt(x^6+x^2+1))" };         // u = x²: a cubic with logs at u = ±i·sqrt(2)
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i]);
         RischResult r = integrate_sqrt(f);
@@ -2891,7 +2891,7 @@ static void test_reg_integrate_trig_root(void) {
     }
     const char* refused[][2] = {
         { "sqrt(sin(x)*tan(x))", "|cos|" },                        // sin²/cos: a root meeting y0 in every map
-        { "1/((3+cos(x))*sqrt(2+cos(x)))", "degree 3" },           // elliptic third kind in every map
+        { "1/((3+cos(x)^2)*sqrt(2+cos(x)))", "degree 3" },         // elliptic third kind, irrational poles
         { "x*sqrt(sin(x))", "together with" },                     // x outside sin
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
@@ -3228,7 +3228,7 @@ static void test_reg_integrate_trager(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
-    const char* refused[] = { "1/((x+2)*sqrt(x^3+1))",                 // no torsion: elliptic third kind
+    const char* refused[] = { "1/((x^2+2)*sqrt(x^3+1))",               // residues over Q(sqrt(-2)): no Mazur here
                               "x/((4-x^3)*sqrt(1-x^3))",               // residues in Q(2^(1/3), sqrt(-3)): degree 6
                               "x/sqrt(x^4+x+1)" };                     // ∞+ - ∞- not torsion of order <= 24
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
@@ -3242,7 +3242,9 @@ static void test_reg_integrate_trager(void) {
                              "1/((x-2)*sqrt(x^3+1))",                  // the log at x = 2 leaves dx/y
                              "(1+x)/sqrt(x^4+1)",                      // Pell takes x/y, dx/y is left
                              "(3*x^2+1)/sqrt(x^4+x^2+1)",              // x^2/y: the second kind at ∞±
-                             "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))" };      // one piece of a product of roots
+                             "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))",        // one piece of a product of roots
+                             "(2+3*x^2)/(x^2*sqrt(5+x^4))",            // a pole at 0 with residue 0: D | P
+                             "sqrt(8*x-8*x^2+4*x^3-x^4)" };            // in t = 1/x the places at ∞ carry no residue
     for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
         Expr* f = parse_input(proved[i]);
         RischResult r = integrate_sqrt(f);
@@ -3251,8 +3253,28 @@ static void test_reg_integrate_trager(void) {
         free_expr(f);
         if (r.result) free_expr(r.result);
     }
-    printf("  test_reg_integrate_trager PASSED (%zu exact, %zu non-elementary, %zu refused)\n", sizeof ok / sizeof ok[0],
-           sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
+    const char* mazur[] = { "1/((x+2)*sqrt(x^3+1))",                     // (-2, sqrt(-7)·1): the twist by -7, infinite order
+                            "1/((x-2)*sqrt(x^4-1))", "1/((3+cos(x))*sqrt(2+cos(x)))",
+                            "1/((x+2)*sqrt(x)*sqrt(x+1)*sqrt(x+3))" };
+    for (size_t i = 0; i < sizeof mazur / sizeof mazur[0]; i++) {
+        Expr* f = parse_input(mazur[i]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_NONELEMENTARY) fprintf(stderr, "mazur: %s: %s\n", mazur[i], r.reason);
+        assert(r.status == RISCH_NONELEMENTARY && r.reason == MAZUR_PROOF);
+        free_expr(f);
+        if (r.result) free_expr(r.result);
+    }
+    const char* torsion[][2] = { { "x^3+1", "(1+x)/((2-x)*(1+x^3))" },   // (2, 3) has order 6: the answer above
+                                 { "x^3+1", "1/(x*(x^3+1))" },            // (0, 1) has order 3 (Chebyshev: elementary)
+                                 { "x^4-1", "1/(x*(x^4-1))" } };          // a quartic, through x = r + 1/t
+    for (size_t i = 0; i < sizeof torsion / sizeof torsion[0]; i++) {
+        Expr *u = canonicalize(parse_input(torsion[i][0])), *b = canonicalize(parse_input(torsion[i][1]));
+        QFn q = qfn_from(poly_copy(b->ratfn.num), poly_copy(b->ratfn.den));
+        assert(!torsion_refutes(u->poly, &q));                         // elementary integrals: never refuted
+        qfn_free(&q); free_expr(u); free_expr(b);
+    }
+    printf("  test_reg_integrate_trager PASSED (%zu exact, %zu non-elementary, %zu by Mazur, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof proved / sizeof proved[0], sizeof mazur / sizeof mazur[0], sizeof refused / sizeof refused[0]);
 }
 
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs

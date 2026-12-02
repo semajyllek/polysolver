@@ -222,7 +222,9 @@ bool no_residue_rest(const Polynomial* U, const Polynomial* R) {
 bool first_kind_remains(const Polynomial* U, const QFn* b) {
     HermiteLog H;
     if (polynomial_degree(U) < 3 || !squarefree_root(U) || !split(U, b, &H)) return false;
-    bool rest = polynomial_degree(H.D) == 0 && no_residue_rest(U, H.P);
+    PolyDivResult q = poly_divmod(H.P, H.D);                    // D | P: every residue at D's roots is 0
+    bool rest = poly_is_zero(q.remainder) && no_residue_rest(U, q.quotient);
+    free_polynomial(q.quotient); free_polynomial(q.remainder);
     hermite_log_free(&H);
     return rest;
 }

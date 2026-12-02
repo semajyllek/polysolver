@@ -886,7 +886,11 @@ const char CHEBYSHEV_PROOF[] = "has no elementary antiderivative (Chebyshev: x^m
 const char ELLIPTIC_PROOF[] = "has no elementary antiderivative (after Hermite reduction and the logarithms a differential "
                               "with no residues remains that is not exact, as in an elliptic integral)";
 
-bool sqrt_is_proof(const char* why) { return why == CHEBYSHEV_PROOF || why == ELLIPTIC_PROOF; }
+// the reason of the proofs by Mazur's bound (mazur.c's torsion_refutes)
+const char MAZUR_PROOF[] = "has no elementary antiderivative (an elliptic integral of the third kind: the divisor of "
+                           "its residues is not torsion, since a rational point of finite order has order at most 12)";
+
+bool sqrt_is_proof(const char* why) { return why == CHEBYSHEV_PROOF || why == ELLIPTIC_PROOF || why == MAZUR_PROOF; }
 
 // b·sqrt(U) = c·x^m·(a + b·x^n)^p for U = x^j·(a + b·x^n): m2 = 2m, p2 = 2p (odd), lo = a, hi = b
 typedef struct {
@@ -1113,6 +1117,17 @@ static Expr* with_logs(const Polynomial* U, const QFn* b, const char** why) {
     return NULL;
 }
 
+// the rest after Hermite reduction has no residues and is not exact, in x or, for a quartic with a rational root, in
+// t = 1/(x - r), where the places at ∞ are finite
+static bool rest_without_residues(const Polynomial* U, const QFn* b) {
+    if (first_kind_remains(U, b)) return true;
+    Cubic cubic;
+    if (!squarefree_root(U) || !quartic_as_cubic(U, b, &cubic)) return false;
+    bool rest = first_kind_remains(cubic.radicand, &cubic.cofactor);
+    free_polynomial(cubic.radicand); qfn_free(&cubic.cofactor);
+    return rest;
+}
+
 // ∫ b·sqrt(U) for one radicand (normalized): rationally parametrized or reduced for deg U <= 2,
 // sqrt(m)·∫ b for a constant; deg U >= 3 through u = x^n when U and b allow it, else Chebyshev's
 // substitutions for a binomial; NULL with *why
@@ -1131,7 +1146,8 @@ static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** 
         qfn_free(&Q);
     }
     if (!F && deg >= 3 && !sqrt_is_proof(*why)) F = with_logs(U, b, why);   // Trager's log part (trager.c)
-    if (!F && deg >= 3 && !sqrt_is_proof(*why) && first_kind_remains(U, b)) *why = ELLIPTIC_PROOF;
+    if (!F && deg >= 3 && !sqrt_is_proof(*why) && rest_without_residues(U, b)) *why = ELLIPTIC_PROOF;
+    if (!F && deg >= 3 && !sqrt_is_proof(*why) && torsion_refutes(U, b)) *why = MAZUR_PROOF;   // mazur.c
     free_polynomial(c.U);
     return F;
 }

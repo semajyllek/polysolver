@@ -21,6 +21,7 @@
 #define CHEBYSHEV_PROOF psi_CHEBYSHEV_PROOF
 #define ELLIPTIC_PROOF psi_ELLIPTIC_PROOF
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
+#define MAZUR_PROOF psi_MAZUR_PROOF
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_term ps_poly_add_term
 #define algebraic_antiderivative psi_algebraic_antiderivative
@@ -311,6 +312,7 @@
 #define qs_sqrt psi_qs_sqrt
 #define qs_sub psi_qs_sub
 #define quad_roots_clear psi_quad_roots_clear
+#define quartic_as_cubic psi_quartic_as_cubic
 #define rat_abs ps_rat_abs
 #define rat_add ps_rat_add
 #define rat_clear ps_rat_clear
@@ -409,6 +411,7 @@
 #define tan_frac psi_tan_frac
 #define tan_poly psi_tan_poly
 #define tan_special psi_tan_special
+#define torsion_refutes psi_torsion_refutes
 #define tower_L psi_tower_L
 #define tower_copy psi_tower_copy
 #define tower_free psi_tower_free

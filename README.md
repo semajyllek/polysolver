@@ -352,11 +352,11 @@ Here the input has square roots `sqrt(U)` of polynomials, or powers like `x^(3/2
 - **With a rational parametrization.** The conic y² = U is parametrized rationally: `t = y` for linear U, Euler's `t = y + s·x` when the leading coefficient is `s²`, otherwise a line through a rational point. The rational function of t is integrated exactly and substituted back, after checking that the parametrization inverts exactly.
 - **Binomials (Chebyshev).** For U = x^j·(a + b·x^n) of degree 3 or more (j = 0 or 1) and an integrand c·x^k·(a + b·x^n)^e·sqrt(U), that is x^m·(a + b·x^n)^p with p a half-integer, Chebyshev's theorem decides: the integral is elementary exactly when (m+1)/n or (m+1)/n + p is an integer. Then the substitution t = sqrt(U) (u = x^n) or t = sqrt(U)/x^((n+j)/2) (u = x^-n) makes it rational, checked exactly; otherwise the answer is a proof that there is no elementary antiderivative (`1/sqrt(x^3+1)`, `sqrt(1-x^4)`).
 - **Powers of x (u = x^n).** When U is a polynomial in x^n and the rest of the integrand is x^(n-1) times a function of x^n, u = x^n lowers the degree: `x/sqrt(x^4+x^2+1)` is `1/2 * ln(abs(2x^2 + 1 + 2 * sqrt(x^4 + x^2 + 1)))` from a quadratic in u, and `x/sqrt(x^6+1)` is proved non-elementary from `1/sqrt(u^3+1)`.
-- **Elliptic and hyperelliptic integrals.** For degree 3 or more, after Hermite reduction and the logarithms found by Trager's method (residues at finite poles and at infinity), what is left is P·dx/sqrt(U) with P a polynomial. When P is not zero and the left part has no residues, the integral is proved non-elementary: `1/sqrt(x*(1-x)*(2-x))`, `1/((x+1)*sqrt(x^3+1))`, `(1+x)/sqrt(x^4+1)`, `1/sqrt(2+cos(x))`.
+- **Elliptic and hyperelliptic integrals.** For degree 3 or more, after Hermite reduction and the logarithms found by Trager's method (residues at finite poles and at infinity), what is left is P·dx/sqrt(U) with P a polynomial. When P is not zero and the left part has no residues, the integral is proved non-elementary: `1/sqrt(x*(1-x)*(2-x))`, `1/((x+1)*sqrt(x^3+1))`, `(1+x)/sqrt(x^4+1)`, `1/sqrt(2+cos(x))`. For a cubic (or a quartic with a rational root, made a cubic by x = r + 1/t) whose poles off U are rational, the residues give a rational point on y² = U or a twist; if it has no order up to 12, it has infinite order (Mazur), so no logarithm can match and the integral is proved non-elementary: `1/((x+2)*sqrt(x^3+1))`, `1/((x-2)*sqrt(x^4-1))`. `(1+x)/((2-x)*sqrt(1+x^3))` integrates: (2, 3) has order 6 on y² = x³ + 1.
 - **Without one.** A conic with no rational point (`3 - x^2`: x² + y² = 3 has none) is reduced directly. Partial fractions and Hermite steps leave `λ·∫ 1/sqrt(U)` and simple poles `r/(d·sqrt(U))`. Those give real ln/atan terms with square-root coefficients when the roots of d combine through a norm (every linear d, and `x^2+1`), otherwise a RootSum.
 
 These are reported as not supported:
-- degree 3 or more when a logarithm's divisor is not torsion of small order (elliptic integrals of the third kind, such as `1/((x+2)*sqrt(x^3+1))`);
+- degree 3 or more when a logarithm is needed and Trager's search finds no function, and Mazur's bound does not decide: poles at irrational points (`1/((x^2+2)*sqrt(x^3+1))`), residues at infinity alone (`x/sqrt(x^4+x+1)`), quartics without a rational root, and genus 2 or more;
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
 - roots of other roots, except when the inner root is of a linear, Möbius or quadratic radicand (`sqrt(sqrt(x^4+1)+x^2)` is refused; `sqrt(1+sqrt(x))` and `sqrt(1+sqrt(1+x^2))` integrate);
@@ -441,6 +441,9 @@ $ ./polysolver integrate "1/sqrt(x^3+1)"
 no elementary antiderivative: the part sqrt(x^3 + 1) / (x^3 + 1) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
 $ ./polysolver integrate "1/((x+2)*sqrt(x^3+1))"
+no elementary antiderivative: the part sqrt(x^3 + 1) / (x^4 + 2x^3 + x + 2) (an elliptic integral of the third kind: the divisor of its residues is not torsion, since a rational point of finite order has order at most 12)
+
+$ ./polysolver integrate "1/((x^2+2)*sqrt(x^3+1))"
 Error: could not integrate: square roots of polynomials of degree 3 or more (elliptic integrals and beyond) are not supported, except x^m·(a + b·x^n)^p.
 
 $ ./polysolver integrate "1/(x*sqrt(3-x^2))"
@@ -1256,7 +1259,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
 - When a logarithm's coefficient is an algebraic number of degree 3 or more, the answer is an exact `RootSum(q(t), t -> t * ln(S(t, x)))`: the sum of `t·ln(S(t, x))` over the roots of `q`. For rational functions and square roots this happens only when the roots aren't known in closed form: a RootSum over an even quartic c4·t⁴ + c2·t² + c0 is written with ln and atan and nested radicals instead (`1/(x^4+3x^2+1)` gives `(-1/2 + 1/10 * sqrt(5)) * atan((-1/2 - 1/2 * sqrt(5)) / x) + (-1/2 - 1/10 * sqrt(5)) * atan((-1/2 + 1/2 * sqrt(5)) / x)`), so its definite integrals are exact (`1/(x^4+x^2+2)` on the whole line is `1/14 * sqrt(-14 + 28 * sqrt(2)) * pi`). Over exp, ln or tan (and an outer ln) the RootSum is always kept, with S a polynomial in the tower written as `Σ t^i·(…)`; definite integrals over it give the numeric value.
 - Square roots: integrated for degree 2 or less, or for binomials (Chebyshev). These are reported as not supported:
-  - `1/((x+2)*sqrt(x^3+1))` (elliptic of the third kind: its logarithm's divisor is not torsion of small order);
+  - `1/((x^2+2)*sqrt(x^3+1))` (elliptic of the third kind with poles at irrational points, where Mazur's bound is not used);
   - on a conic without a rational point, poles whose residues generate only part of the roots' field, such as `1/((x^4+1)*sqrt(3-x^2))` (definite integrals give the number with the reason);
   - square roots with ln (or exp, sin, cos with x outside them), of other roots, or of rational functions with a square in the denominator;
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.

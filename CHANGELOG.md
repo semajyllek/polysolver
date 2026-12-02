@@ -126,6 +126,14 @@
   (deg Q ≥ −1, deg P ≤ deg D + 2g − 1, + 1 for even degree). `1/sqrt(x*(1-x)*(2-x))`, `1/((x+1)*sqrt(x^3+1))`,
   `1/((x-2)*sqrt(x^3+1))`, `(1+x)/sqrt(x^4+1)`, `1/sqrt(2+cos(x))`. Rubi benchmark: 6,312 solved, 1,154 proved
   (was 373, every one confirmed by Rubi's special functions), 0 wrong.
+- **Mazur's bound for the third kind** (`mazur.c`): for a squarefree cubic, or a quartic with a rational root made a
+  cubic by t = 1/(x − r), whose residues sit at rational points, the residues of one square class d (U(a) = d·q²) give
+  the point Σ n·(a, q) on the twist d·y² = U; with no order up to 12 it has infinite order (Mazur: rational torsion has
+  order ≤ 12), the residue divisor is not torsion and the integral is not elementary. The group law is exact over Q.
+  `1/((x+2)*sqrt(x^3+1))`, `1/((x-2)*sqrt(x^4-1))`, `1/((3+cos(x))*sqrt(2+cos(x)))`; `(1+x)/((2-x)*sqrt(1+x^3))`
+  still integrates ((2, 3) has order 6 on y² = x³ + 1). Rests without residues are now also recognized when D | P
+  (poles whose residues are all 0) and, for quartics, in t = 1/(x − r) where the places at ∞ are finite
+  (`sqrt(8*x-8*x^2+4*x^3-x^4)`). Rubi benchmark: 6,312 solved, 1,234 proved (was 1,154), 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 
