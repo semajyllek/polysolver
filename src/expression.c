@@ -943,13 +943,10 @@ Expr* canonicalize(Expr* expr) {
                     free_polynomial(rn); free_polynomial(rd);
                     return wrap_ratfn(num, den);
                 }
-                case OP_POW: {
-                    free_polynomial(rd);
-                    Polynomial* result_num = canon_poly_op(OP_POW, ln, rn) ? NULL : NULL;
-                    (void)result_num;
-                    free_polynomial(ld);
+                case OP_POW:                               // a power of a fraction (or a fractional exponent): not here
+                    free_polynomial(ln); free_polynomial(ld);
+                    free_polynomial(rn); free_polynomial(rd);
                     return NULL;
-                }
             }
             return NULL;
         }

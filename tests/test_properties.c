@@ -3004,8 +3004,9 @@ static void test_reg_integrate_nested(void) {
         { "1/sqrt(2+sqrt(1+sqrt(x)))", "(-64/3 - 96/35 * sqrt(x) + (608/105 + 8/7 * sqrt(x)) * sqrt(1 + sqrt(x))) * sqrt(2 + sqrt(1 + sqrt(x)))" },
         { "sqrt(1/x+sqrt(1+1/x))", "x * sqrt(1 / x + sqrt((x + 1) / x)) + 3/4 * ln(abs(sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 3/4 * ln(abs(-2 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 1/2 * atan(1 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))" },
         { "(1-x^(1/3))^(3/4)/x", "4 * (1 - x^(1/3))^(3/4) - 3 * ln(abs(1 + (1 - x^(1/3))^(1/4))) + 3 * ln(abs(-1 + (1 - x^(1/3))^(1/4))) + 6 * atan((1 - x^(1/3))^(1/4))" },
-        { "sqrt(x-sqrt(x^2-1))", "1 / ((x + sqrt(x^2 - 1))^2) * ((x + sqrt(x^2 - 1))^2 + 1/3) * sqrt(x + sqrt(x^2 - 1))" },
-        { "x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))", "1 / (x + sqrt(x^2 + 1)) * sqrt(2 * (x + sqrt(x^2 + 1))^2 + 4 * (x + sqrt(x^2 + 1)) + 2) * sqrt(x + sqrt(x^2 + 1))" },
+        { "sqrt(x-sqrt(x^2-1))", "2x * sqrt(x - sqrt(x^2 - 1)) - 2/3 * (x - sqrt(x^2 - 1))^(3/2)" },
+        { "sqrt(1+sqrt(1+x^2))", "2/3x / sqrt(1 + sqrt(1 + x^2)) + 2/3x * sqrt(1 + sqrt(1 + x^2))" },
+        { "x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))", "2 * sqrt(1 + sqrt(1 + x^2))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);

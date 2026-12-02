@@ -77,6 +77,13 @@
   put back whole (`x + sqrt(x^2 + 1)`), because the expanded form loses 8 digits in doubles. The
   numeric check shrinks its step near branch points and samples X(t_i). Printing: `a * -b` is `-a * b`.
   Rubi benchmark: 6,122 solved (was 6,072), 0 wrong; 80% answered.
+- **Shorter answers over an inner sqrt(Q):** with one outer root W = sqrt(c + d·sqrt(Q)), the algebraic
+  part is written in powers of W, in the shortest of the windows (W, W³), (1/W, W) and (1/W³, 1/W):
+  `sqrt(1+sqrt(1+x^2))` gives `2/3x / sqrt(1 + sqrt(1 + x^2)) + 2/3x * sqrt(1 + sqrt(1 + x^2))` (was 237
+  characters) and `x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))` gives `2 * sqrt(1 + sqrt(1 + x^2))`. 7 Rubi answers
+  are now at about Rubi's length, and one more problem is solved (6,123).
+- **Fix:** `canonicalize` leaked when it refused a power of a rational function (`((x+1)/x)^(3/2)`);
+  the new sample points reach it.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

@@ -1005,12 +1005,15 @@ static RischResult by_combining(const Expr* f) {
 
 // --- roots of a Möbius V = (α·x + β)/(γ·x + δ) inside other radicals: t = V^(1/M), x = X(t) rational ---
 
-typedef struct {
+typedef struct Inner {
     QFn V;
     long M;
     bool found, other;    // a root of V; a radical of another base
     Polynomial* Q;        // conic: sqrt(Q), deg Q = 2, with x = X(t), sqrt(Q) = Y(t), t = Ta + Tb·sqrt(Q)
     ConicParam P;
+    const QFn* X;         // x = X(t)
+    Expr* (*back)(const Polynomial*, const Polynomial*, const void*);   // num(t)/den(t) in x
+    Expr* (*shorten)(const Expr* Ft, const struct Inner* S, const Expr* f);   // a shorter answer in x, or NULL
 } Inner;
 
 // q is a Möbius function of x: numerator and denominator of degree <= 1, not a constant
@@ -1199,24 +1202,35 @@ static Expr* frac_at_conic(const Polynomial* num, const Polynomial* den, const v
     return e;
 }
 
-// ∫ f under x = X(t): the integral in t (one nesting level less) goes to the root integrators, is put back
-// fraction by fraction (back), and is checked at f's points and at X(t_i) for the points t_i of the integrand in
-// t (narrow domains such as sqrt(1 - sqrt(x) - x))
-static RischResult through_inner(const Expr* f, const Inner* S, const QFn* X, Expr* (*back)(const Polynomial*, const Polynomial*, const void*)) {
-    QFn dX = qfn_derivative(X);
-    Expr* Xe = qfn_expr(X);
+// F (in t) put back fraction by fraction
+static Expr* back_whole(const Expr* F, const Inner* S) {
+    Expr* G = divisions_as_products(F);
+    Expr* out = expr_map_fractions(G, S->back, S);
+    free_expr(G);
+    return out;
+}
+
+// ∫ f under x = X(t): the integral in t (one nesting level less) goes to the root integrators and is put back,
+// shortened when S->shorten finds a form that checks; checked at f's points and at X(t_i) for the points t_i of
+// the integrand in t (narrow domains such as sqrt(1 - sqrt(x) - x))
+static RischResult through_inner(const Expr* f, const Inner* S) {
+    QFn dX = qfn_derivative(S->X);
+    Expr* Xe = qfn_expr(S->X);
     Expr* g = create_mul(in_t(f, S, Xe), qfn_expr(&dX));
     RischResult r = integrate_sqrt(g);
     if (r.status == RISCH_NONELEMENTARY) { free_expr(r.result); r.result = expr_copy(f); }
     if (r.status == RISCH_OK) {
-        Expr* G = divisions_as_products(r.result);
-        Expr* F = expr_map_fractions(G, back, S);
-        free_expr(G); free_expr(r.result);
-        r.result = F;
         Points T = sample_points(g), P = { .n = 0 };
-        for (int i = 0; i < T.n; i++) add_point(&P, qfn_at(X, T.x[i]));
+        for (int i = 0; i < T.n; i++) add_point(&P, qfn_at(S->X, T.x[i]));
         const char* why = NULL;
-        if (!verified_with(F, f, &P, &why)) { free_expr(F); r = (RischResult){ RISCH_UNSUPPORTED, NULL, why }; }
+        Expr* F = S->shorten ? S->shorten(r.result, S, f) : NULL;
+        if (F && !verified_with(F, f, &P, &why)) { free_expr(F); F = NULL; }
+        if (!F) {
+            F = back_whole(r.result, S);
+            if (!verified_with(F, f, &P, &why)) { free_expr(F); F = NULL; }
+        }
+        free_expr(r.result);
+        r = F ? (RischResult){ RISCH_OK, F, NULL } : (RischResult){ RISCH_UNSUPPORTED, NULL, why };
     }
     free_expr(g); free_expr(Xe);
     qfn_free(&dX);
@@ -1231,7 +1245,9 @@ static RischResult by_inner_root(const Expr* f) {
         return (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
     }
     QFn X = x_of_t(&S);
-    RischResult r = through_inner(f, &S, &X, frac_at_root);
+    S.X = &X;
+    S.back = frac_at_root;
+    RischResult r = through_inner(f, &S);
     qfn_free(&X); qfn_free(&S.V);
     return r;
 }
@@ -1259,6 +1275,197 @@ static Polynomial* inner_quadratic(const Expr* e, int depth) {
     }
 }
 
+// --- shorter answers over an inner sqrt(Q): the algebraic part in powers of the outer root W = sqrt(ρ) ---
+
+// a + b·sqrt(Q)
+typedef struct {
+    QFn a, b;
+} Pair;
+
+static void pair_free(Pair* p) { qfn_free(&p->a); qfn_free(&p->b); }
+
+// e as a + b·sqrt(Q); false when e is not of that form
+static bool pair_of(const Expr* e, const Polynomial* Q, Pair* p) {
+    SqrtShape sh;
+    const char* why = NULL;
+    if (!sqrt_shape(e, &sh, &why)) return false;
+    bool ok = !sh.U || sqf_same_poly(sh.U, Q);
+    if (ok) *p = (Pair){ qfn_from(poly_copy(sh.num_a), poly_copy(sh.den_a)), sh.U ? qfn_from(poly_copy(sh.num_b), poly_copy(sh.den_b)) : qfn_zero() };
+    sqrt_shape_free(&sh);
+    return ok;
+}
+
+// the one base ρ of the radicals of f that S does not own (all square roots), or NULL
+static const Expr* outer_base(const Expr* e, const Inner* S, const Expr* found) {
+    Rational r;
+    rat_init(&r);
+    bool rad = radical_exponent(e, &r);
+    bool half = rad && mpz_cmp_ui(mpq_denref(r.val), 2) == 0, own = rad && conic_radical(e, &r, S);
+    rat_clear(&r);
+    if (own) return found;
+    if (rad) {
+        if (!half) return NULL;
+        if (!found) return radical_base(e);
+        char *a = expr_to_string(found), *b = expr_to_string(radical_base(e));
+        bool same = strcmp(a, b) == 0;
+        free(a); free(b);
+        return same ? found : NULL;
+    }
+    switch (e->type) {
+        case EXPR_NEG: return outer_base(e->operand, S, found);
+        case EXPR_BINOP: { const Expr* l = outer_base(e->binop.left, S, found); return l ? outer_base(e->binop.right, S, l) : (found ? NULL : outer_base(e->binop.right, S, NULL)); }
+        default: return found;
+    }
+}
+
+// e has ln, atan or a RootSum
+static bool transcendental(const Expr* e) {
+    switch (e->type) {
+        case EXPR_LN: case EXPR_ATAN: case EXPR_ROOTSUM: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return true;
+        case EXPR_NEG: return transcendental(e->operand);
+        case EXPR_SQRT: return transcendental(e->fn_arg);
+        case EXPR_BINOP: return transcendental(e->binop.left) || transcendental(e->binop.right);
+        default: return false;
+    }
+}
+
+// the summands of F: algebraic ones into alg, the others into rest
+typedef struct {
+    Expr *alg, *rest;
+} Split;
+
+static void split_summands(const Expr* F, int sign, Split* P) {
+    if (F->type == EXPR_BINOP && (F->binop.op == OP_ADD || F->binop.op == OP_SUB)) {
+        split_summands(F->binop.left, sign, P);
+        split_summands(F->binop.right, F->binop.op == OP_ADD ? sign : -sign, P);
+        return;
+    }
+    if (F->type == EXPR_NEG) { split_summands(F->operand, -sign, P); return; }
+    Expr* c = expr_copy(F);
+    if (sign < 0) c = create_neg(c);
+    Expr** to = transcendental(F) ? &P->rest : &P->alg;
+    *to = expr_append_sum(*to, c);
+}
+
+// c·W^k, W = sqrt(ρ), k = ±1 or ±3; NULL for c = 0
+static Expr* w_term(const QFn* c, int k, const Expr* rho) {
+    if (qfn_is_zero(c)) return NULL;
+    Rational h = rat_from_si(abs(k), 2);
+    Expr* W = abs(k) == 1 ? create_sqrt(expr_copy(rho)) : create_pow(expr_copy(rho), create_const_rat(&h));
+    rat_clear(&h);
+    return k > 0 ? coefficient_times(c, W) : create_div(qfn_expr(c), W);
+}
+
+// c1·W^k1 + c2·W^k2 as an expression
+static Expr* w_window(const QFn* c, const int* k, const Expr* rho) {
+    Expr* sum = NULL;
+    for (int i = 0; i < 2; i++) { Expr* t = w_term(&c[i], k[i], rho); if (t) sum = expr_append_sum(sum, t); }
+    return sum ? sum : create_const(0);
+}
+
+// α·W + β·W³ rewritten by W⁴ = 2c·W² + e (α = a - b·c/d, β = b/d, e = d²·Q - c²) in three windows:
+// (W, W³), (W⁻¹, W) and (W⁻³, W⁻¹)
+typedef struct {
+    QFn w[3][2];
+} Windows;
+
+static Windows windows_of(const QFn* al, const QFn* be, const QFn* c, const QFn* e) {
+    Windows W;
+    QFn two = qfn_const(2, 1), c2 = qfn_mul(&two, c), t = qfn_mul(&c2, be), mid = qfn_add(al, &t, 1);   // α + 2c·β
+    W.w[0][0] = qfn_copy(al); W.w[0][1] = qfn_copy(be);
+    W.w[1][0] = qfn_mul(be, e); W.w[1][1] = qfn_copy(&mid);                                           // W⁻¹, W
+    QFn u = qfn_mul(&c2, &mid);
+    W.w[2][0] = qfn_mul(e, &mid); W.w[2][1] = qfn_add(&W.w[1][0], &u, 1);                             // W⁻³, W⁻¹
+    qfn_free(&two); qfn_free(&c2); qfn_free(&t); qfn_free(&mid); qfn_free(&u);
+    return W;
+}
+
+// the algebraic part A·W (A = a + b·sqrt(Q)) in the shortest window, ρ = c + d·sqrt(Q), d ≠ 0
+static Expr* algebraic_in_w(const Pair* A, const Pair* rho, const Polynomial* Q, const Expr* rho_e) {
+    QFn id = qfn_inv(&rho->b), be = qfn_mul(&A->b, &id), bc = qfn_mul(&be, &rho->a), al = qfn_add(&A->a, &bc, -1);
+    QFn qq = qfn_poly(Q), d2 = qfn_mul(&rho->b, &rho->b), d2q = qfn_mul(&d2, &qq), cc = qfn_mul(&rho->a, &rho->a), e = qfn_add(&d2q, &cc, -1);
+    Windows W = windows_of(&al, &be, &rho->a, &e);
+    static const int ks[3][2] = { { 1, 3 }, { -1, 1 }, { -3, -1 } };
+    Expr* best = NULL;
+    size_t best_len = 0;
+    for (int i = 0; i < 3; i++) {
+        Expr* x = w_window(W.w[i], ks[i], rho_e);
+        char* str = expr_to_string(x);
+        size_t len = strlen(str);
+        free(str);
+        if (!best || len < best_len) { free_expr(best); best = x; best_len = len; } else free_expr(x);
+        qfn_free(&W.w[i][0]); qfn_free(&W.w[i][1]);
+    }
+    qfn_free(&id); qfn_free(&be); qfn_free(&bc); qfn_free(&al);
+    qfn_free(&qq); qfn_free(&d2); qfn_free(&d2q); qfn_free(&cc); qfn_free(&e);
+    return best;
+}
+
+// alg = A0(t) + A1(t)·W in t: *A0 (the part without roots, from sqrt_shape when alg has one root) and
+// A1 = (alg - A0)/W rational;
+// false otherwise
+static bool cofactor_in_t(const Expr* alg, const QFn* Rt, QFn* A0, QFn* At) {
+    const char* why = NULL;
+    SqrtShape sh;
+    if (sqrt_shape(alg, &sh, &why)) { *A0 = qfn_from(poly_copy(sh.num_a), poly_copy(sh.den_a)); sqrt_shape_free(&sh); }
+    else *A0 = qfn_zero();                                     // several roots in t: no root-free part found
+    Expr* q = create_div(create_sub(expr_copy(alg), qfn_expr(A0)), create_sqrt(qfn_expr(Rt)));
+    Expr* c = simplify_sqrt(q, &why);
+    free_expr(q);
+    bool ok = c && as_qfn(c, At);
+    free_expr(c);
+    if (!ok) qfn_free(A0);
+    return ok;
+}
+
+// p(T) for a rational function of t, as a + b·sqrt(Q) written out; NULL when that fails
+static Expr* rational_part(const QFn* p, const Inner* S) {
+    if (qfn_is_zero(p)) return NULL;
+    Expr* PT = S->back(p->num, p->den, S);
+    Pair A;
+    bool ok = pair_of(PT, S->Q, &A);
+    free_expr(PT);
+    if (!ok) return create_const(0);
+    Expr* e = qfn_is_zero(&A.b) ? qfn_expr(&A.a) : coefficient_times(&A.b, create_sqrt(create_poly_expr(poly_copy(S->Q))));
+    if (!qfn_is_zero(&A.b) && !qfn_is_zero(&A.a)) e = create_add(qfn_expr(&A.a), e);
+    pair_free(&A);
+    return e;
+}
+
+// the answer with its algebraic part over the outer root W = sqrt(ρ) of f; NULL when that does not apply
+static Expr* shorter_conic(const Expr* Ft, const Inner* S, const Expr* f) {
+    const Expr* rho_e = outer_base(f, S, NULL);
+    Split P = { NULL, NULL };
+    QFn Rt, At, A0;
+    Pair A, rho;
+    Expr* out = NULL;
+    if (!rho_e) return NULL;
+    Expr* Xe = qfn_expr(S->X);
+    Expr* rt = in_t(rho_e, S, Xe);
+    bool ok = as_qfn(rt, &Rt);
+    free_expr(rt); free_expr(Xe);
+    if (!ok) return NULL;
+    split_summands(Ft, 1, &P);
+    if (P.alg && cofactor_in_t(P.alg, &Rt, &A0, &At)) {
+        Expr* AT = S->back(At.num, At.den, S);
+        if (pair_of(AT, S->Q, &A)) {
+            if (pair_of(rho_e, S->Q, &rho)) {
+                if (!qfn_is_zero(&rho.b)) {
+                    out = algebraic_in_w(&A, &rho, S->Q, rho_e);
+                    Expr* r0 = rational_part(&A0, S);
+                    if (r0) out = expr_append_sum(r0, out);
+                    if (P.rest) out = create_add(out, back_whole(P.rest, S));
+                }
+                pair_free(&rho);
+            }
+            pair_free(&A);
+        }
+        free_expr(AT); qfn_free(&At); qfn_free(&A0);
+    }
+    qfn_free(&Rt); free_expr(P.alg); free_expr(P.rest);
+    return out;
+}
+
 // ∫ f with sqrt(Q), Q quadratic, inside other radicals: x = X(t), sqrt(Q) = Y(t) from the conic's rational
 // parametrization makes it one level less nested
 static RischResult by_conic(const Expr* f) {
@@ -1266,7 +1473,13 @@ static RischResult by_conic(const Expr* f) {
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
     S.Q = inner_quadratic(f, 0);
     if (!S.Q) return r;
-    if (conic_param(S.Q, &S.P)) { r = through_inner(f, &S, &S.P.X, frac_at_conic); conic_param_free(&S.P); }
+    if (conic_param(S.Q, &S.P)) {
+        S.X = &S.P.X;
+        S.back = frac_at_conic;
+        S.shorten = shorter_conic;
+        r = through_inner(f, &S);
+        conic_param_free(&S.P);
+    }
     free_polynomial(S.Q);
     return r;
 }

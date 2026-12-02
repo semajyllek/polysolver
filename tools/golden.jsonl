@@ -1886,6 +1886,6 @@
 {"args": ["integrate", "sqrt(1+x+sqrt(x))"], "code": 0, "out": "(2/3x + 5/12 + 1/6 * sqrt(x)) * sqrt(x + 1 + sqrt(x)) - 3/8 * ln(abs(1 + 2 * sqrt(x) + 2 * sqrt(x + 1 + sqrt(x))))"}
 {"args": ["integrate", "1/sqrt(2+sqrt(1+sqrt(x)))"], "code": 0, "out": "(-64/3 - 96/35 * sqrt(x) + (608/105 + 8/7 * sqrt(x)) * sqrt(1 + sqrt(x))) * sqrt(2 + sqrt(1 + sqrt(x)))"}
 {"args": ["integrate", "sqrt(1/x+sqrt(1+1/x))"], "code": 0, "out": "x * sqrt(1 / x + sqrt((x + 1) / x)) + 3/4 * ln(abs(sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 3/4 * ln(abs(-2 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 1/2 * atan(1 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))"}
-{"args": ["integrate", "sqrt(1+sqrt(1+x^2))"], "code": 0, "out": "1 / ((x + sqrt(x^2 + 1))^3 + (x + sqrt(x^2 + 1))^2) * (1/6 * (x + sqrt(x^2 + 1))^3 + 1/2 * (x + sqrt(x^2 + 1))^2 - 1/2 * (x + sqrt(x^2 + 1)) - 1/6) * sqrt(2 * (x + sqrt(x^2 + 1))^2 + 4 * (x + sqrt(x^2 + 1)) + 2) * sqrt(x + sqrt(x^2 + 1))"}
-{"args": ["integrate", "sqrt(x-sqrt(x^2-1))"], "code": 0, "out": "1 / ((x + sqrt(x^2 - 1))^2) * ((x + sqrt(x^2 - 1))^2 + 1/3) * sqrt(x + sqrt(x^2 - 1))"}
+{"args": ["integrate", "sqrt(1+sqrt(1+x^2))"], "code": 0, "out": "2/3x / sqrt(1 + sqrt(1 + x^2)) + 2/3x * sqrt(1 + sqrt(1 + x^2))"}
+{"args": ["integrate", "sqrt(x-sqrt(x^2-1))"], "code": 0, "out": "2x * sqrt(x - sqrt(x^2 - 1)) - 2/3 * (x - sqrt(x^2 - 1))^(3/2)"}
 {"args": ["integrate", "sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)"], "code": 1, "out": ""}
