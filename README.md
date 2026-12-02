@@ -523,6 +523,9 @@ $ ./polysolver integrate "x^5*(1+x^3)^(1/3)"
 $ ./polysolver integrate "1/((2-x^2)*(x^2-1)^(1/4))"
 -1/8 * sqrt(2) * ln(abs((x / ((x^2 - 1)^(1/4)) - sqrt(2)) / (x / ((x^2 - 1)^(1/4)) + sqrt(2)))) + 1/4 * sqrt(2) * atan(x / ((x^2 - 1)^(1/4)) / sqrt(2))
 
+$ ./polysolver integrate "1/((1+x^2)^(1/3)*(9+x^2))"
+1/12 * atan(1/3 * x) + 1/12 * atan(1/3 * (1 - (x^2 + 1)^(1/3))^2 / x) - 1/24 * sqrt(3) * ln(abs((x + sqrt(3) * (1 - (x^2 + 1)^(1/3))) / (x - sqrt(3) * (1 - (x^2 + 1)^(1/3)))))
+
 $ ./polysolver integrate "(1+x^3)^(1/3)"
 no elementary antiderivative: the part (1 + x^3)^(1/3) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
@@ -533,7 +536,9 @@ $ ./polysolver integrate "x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))"
 2 * sqrt(1 + sqrt(1 + x^2))
 ```
 
-These are reported as not supported: other algebraic integrands (`1/((3-x^2)*(1+x^2)^(1/3))`, a cube root of an even quadratic with poles at irrational points, which is elementary by other means, and `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.
+Cube roots of even quadratics, k/((x² + c)·(a + b·x²)^(1/3)) with a > 0 and b·c = 9a or −3a, are elementary although no substitution reaches them (genus 1, poles at irrational points); they use four closed forms, scaled to the coefficients and checked like any answer (`1/((3-x^2)*(1+x^2)^(1/3))`).
+
+These are reported as not supported: other algebraic integrands (`1/((x+1)*(x^3+2)^(1/3))`, `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.
 
 ### Definite integrals of rational functions
 

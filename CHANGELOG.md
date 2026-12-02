@@ -88,8 +88,10 @@
   the tangent line of B at a rational pole of f, decided exactly by a linear system for T (`1/((2-x^2)*(x^2-1)^(1/4))`,
   `1/((1+x)*(1-x^3)^(1/3))`, `1/(x*(x^2-3*x+2)^(1/3))`). Integrands that fit nothing whole are split: a sum into one
   S·B^p (`(1-x^6)^(2/3) + (1-x^6)^(2/3)/x^6`), even and odd parts, or partial fractions, each piece integrated
-  alone (a piece's proof proves nothing). Rubi benchmark: 6,154 solved (was 6,123), 0 wrong. Still open: cube
-  roots of even quadratics such as `1/((3-x^2)*(1+x^2)^(1/3))`.
+  alone (a piece's proof proves nothing). Rubi benchmark: 6,154 solved (was 6,123), 0 wrong.
+- **Cube roots of even quadratics:** k/((x² + c)·(a + b·x²)^(1/3)) with a > 0 and b·c = 9a or −3a (genus 1,
+  poles at irrational points, beyond any substitution) by four closed forms scaled to the coefficients,
+  checked like any answer: `1/((3-x^2)*(1+x^2)^(1/3))`, `1/((1+x^2)^(1/3)*(9+x^2))`. All 11 such Rubi rows; 6,162 solved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

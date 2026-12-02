@@ -1167,6 +1167,264 @@ static RischResult by_pullback(const Expr* f, const QFn* B) {
     return r;
 }
 
+// --- cube roots of even quadratics (genus 1, poles at irrational points): closed forms ---
+// ∫ k/((x² + c')·(a + b·x²)^(1/3)) with a > 0 and b·c' = 9a (family A) or b·c' = -3a (family B) is elementary.
+// With q = sqrt(|b/a|), s = q·x and Y = (a + b·x²)^(1/3)/a^(1/3), it is K·F0(s, Y) for one of four canonical
+// antiderivatives (Rubi's, each checked to 30 digits), K = ±k·b/(a^(4/3)·q); atanh(z) is written
+// 1/2·ln|(1 + z)/(1 - z)|. The answer is checked like any other.
+
+// an exact constant r·2^(e/3)·sqrt(n)·(a^(-1/3) when ia), n squarefree
+typedef struct {
+    Rational r;
+    long n;
+    int e;
+    bool ia;
+} Coef;
+
+static Coef coef(long num, long den) { return (Coef){ rat_from_si(num, den), 1, 0, false }; }
+static void coef_free(Coef* c) { rat_clear(&c->r); }
+
+// a·b (takes neither)
+static Coef coef_mul(const Coef* a, const Coef* b) {
+    Coef c = { rat_zero_val(), a->n * b->n, a->e + b->e, a->ia || b->ia };
+    rat_mul(&c.r, &a->r, &b->r);
+    long g = gcd_long(a->n, b->n);                             // sqrt(n1)·sqrt(n2) = g·sqrt(n1·n2/g²)
+    c.n /= g * g;
+    Rational gr = rat_from_int(g), two = rat_from_int(2);
+    rat_mul(&c.r, &c.r, &gr);
+    if (c.e >= 3) { c.e -= 3; rat_mul(&c.r, &c.r, &two); }
+    rat_clear(&gr); rat_clear(&two);
+    return c;
+}
+
+// 1/sqrt(n)·r = r·sqrt(n)/n, and 1/2^(e/3) = 2^((3-e)/3)/2: the inverse of a coefficient without a^(-1/3)
+static Coef coef_inv(const Coef* a) {
+    Coef c = { rat_one_val(), a->n, a->e ? 3 - a->e : 0, false };
+    Rational d = rat_from_int(a->n * (a->e ? 2 : 1));
+    rat_mul(&d, &d, &a->r);
+    rat_div(&c.r, &c.r, &d);
+    rat_clear(&d);
+    return c;
+}
+
+// |c| without a^(-1/3) as a factor expression, NULL for 1; *minus when c < 0
+static Expr* coef_factor(const Coef* c, bool* minus) {
+    Rational m, a;
+    rat_init(&m); rat_init(&a);
+    rat_neg(&m, &c->r);
+    *minus = rat_is_negative(&c->r);
+    rat_abs(&a, &c->r);
+    Expr* k = rat_is_one(&a) ? NULL : create_const_rat(&a);
+    rat_clear(&m); rat_clear(&a);
+    if (c->e) { Rational ex = rat_from_si(c->e, 3); Expr* t = create_pow(create_const(2), create_const_rat(&ex)); rat_clear(&ex); k = k ? create_mul(k, t) : t; }
+    if (c->n > 1) { Expr* t = create_sqrt(create_const(c->n)); k = k ? create_mul(k, t) : t; }
+    return k;
+}
+
+// c·E as an expression; takes E. a3 is a^(1/3) (only used when c.ia)
+static Expr* coef_times(const Coef* c, Expr* E, const Expr* a3) {
+    bool minus;
+    Expr* k = coef_factor(c, &minus);
+    Expr* out = k ? create_mul(k, E) : E;
+    if (c->ia) out = create_div(out, expr_copy(a3));
+    return minus ? create_neg(out) : out;
+}
+
+// the data of one closed form: q = sqrt(|b/a|) as a coefficient, Y, x and a^(1/3)
+typedef struct {
+    Coef q;
+    const Expr *Y, *a3;
+} Closed;
+
+static Expr* var_x_e(void) { Polynomial* X = create_polynomial(); Rational one = rat_one_val(); add_term(X, &one, 1); rat_clear(&one); return create_poly_expr(X); }
+
+// 1 - t·Y with t = 2^(e/3)
+static Expr* one_minus_tY(const Closed* C, int e) {
+    Coef t = { rat_one_val(), 1, e, false };
+    Expr* d = create_sub(create_const(1), coef_times(&t, expr_copy(C->Y), NULL));
+    coef_free(&t);
+    return d;
+}
+
+// z = num/den
+typedef struct {
+    Expr *num, *den;
+} Frac;
+
+// c·ln|(den + num)/(den - num)| = 2c·atanh(num/den); takes z
+static Expr* ln_ratio(const Coef* c, Frac z, const Expr* a3) {
+    Expr* q = create_div(create_add(expr_copy(z.den), expr_copy(z.num)), create_sub(z.den, z.num));
+    return coef_times(c, create_ln(q), a3);
+}
+
+// z as one expression; takes z
+static Expr* frac_expr(Frac z) {
+    if (z.den->type == EXPR_CONST && rat_is_one(&z.den->constant)) { free_expr(z.den); return z.num; }
+    return create_div(z.num, z.den);
+}
+
+// c alone as an expression (no a^(-1/3))
+static Expr* coef_value(const Coef* c) {
+    bool minus;
+    Expr* k = coef_factor(c, &minus);
+    if (!k) k = create_const(1);
+    return minus ? create_neg(k) : k;
+}
+
+// c·u/x (u NULL: c/x), as a fraction; takes u
+static Frac c_over_x(const Coef* c, Expr* u) { return (Frac){ u ? coef_times(c, u, NULL) : coef_value(c), var_x_e() }; }
+
+// c·x as a fraction
+static Frac c_times_x(const Coef* c) { return (Frac){ coef_times(c, var_x_e(), NULL), create_const(1) }; }
+
+// K·c (takes neither)
+static Expr* term(const Coef* K, Coef c, Expr* f, const Closed* C) {
+    Coef kc = coef_mul(K, &c);
+    Expr* e = coef_times(&kc, f, C->a3);
+    coef_free(&kc); coef_free(&c);
+    return e;
+}
+
+// K·atanh-term: c·atanh(z) = (c/2)·ln|(1 + z)/(1 - z)|
+static Expr* term_atanh(const Coef* K, Coef c, Frac z, const Closed* C) {
+    Coef half = coef(1, 2), ch = coef_mul(&c, &half), kc = coef_mul(K, &ch);
+    Expr* e = ln_ratio(&kc, z, C->a3);
+    coef_free(&half); coef_free(&ch); coef_free(&kc); coef_free(&c);
+    return e;
+}
+
+// family A (√3/12 = 1/(4√3)):
+//  +: atan(s/3)/12 + atan((1-Y)²/(3s))/12 - atanh(√3(1-Y)/s)·√3/12
+//  -: atan(√3(1-Y)/s)·√3/12 + atanh(s/3)/12 - atanh((1-Y)²/(3s))/12
+static Expr* canon_a(const Closed* C, const Coef* K, bool plus) {
+    Coef q3 = coef(1, 3), r3 = { rat_one_val(), 3, 0, false }, iq = coef_inv(&C->q);
+    Coef s3 = coef_mul(&C->q, &q3), i3q = coef_mul(&q3, &iq), r3q = coef_mul(&r3, &iq);   // q/3, 1/(3q), √3/q
+    Frac t1 = c_times_x(&s3);                                  // (q/3)·x
+    Frac t2 = c_over_x(&i3q, create_pow(create_sub(create_const(1), expr_copy(C->Y)), create_const(2)));
+    Frac t3 = c_over_x(&r3q, create_sub(create_const(1), expr_copy(C->Y)));
+    Coef c43 = { rat_from_si(1, 12), 3, 0, false };
+    Expr* out;
+    if (plus) out = create_sub(create_add(term(K, coef(1, 12), create_atan(frac_expr(t1)), C), term(K, coef(1, 12), create_atan(frac_expr(t2)), C)), term_atanh(K, c43, t3, C));
+    else out = create_sub(create_add(term(K, c43, create_atan(frac_expr(t3)), C), term_atanh(K, coef(1, 12), t1, C)), term_atanh(K, coef(1, 12), t2, C));
+    coef_free(&q3); coef_free(&r3); coef_free(&iq); coef_free(&s3); coef_free(&i3q); coef_free(&r3q);
+    return out;
+}
+
+// family B (1/(6·2^(2/3)) = 2^(1/3)/12, 1/(2·2^(2/3)) = 2^(1/3)/4, 1/(2·2^(2/3)·√3) = 2^(1/3)·√3/12, t = 2^(1/3)):
+//  +: -atan(s)·2^(1/3)/12 + atan(s/(1 + tY))·2^(1/3)/4 - atanh(√3/s)·c - atanh(√3(1 - tY)/s)·c
+//  -: atan(√3/s)·c + atan(√3(1 - tY)/s)·c - atanh(s)·2^(1/3)/12 + atanh(s/(1 + tY))·2^(1/3)/4, c = 2^(1/3)·√3/12
+static Expr* canon_b(const Closed* C, const Coef* K, bool plus) {
+    Coef iq = coef_inv(&C->q), r3 = { rat_one_val(), 3, 0, false }, r3q = coef_mul(&r3, &iq), one = coef(1, 1);
+    Coef t = { rat_one_val(), 1, 1, false };
+    Frac u1 = c_times_x(&C->q);
+    Frac u2 = { coef_times(&C->q, var_x_e(), NULL), create_add(create_const(1), coef_times(&t, expr_copy(C->Y), NULL)) };
+    Frac u3 = c_over_x(&r3q, NULL);
+    Frac u4 = c_over_x(&r3q, one_minus_tY(C, 1));
+    Coef c12 = { rat_from_si(1, 12), 1, 1, false }, c4 = { rat_from_si(1, 4), 1, 1, false }, c3 = { rat_from_si(1, 12), 3, 1, false };
+    Coef c3b = { rat_from_si(1, 12), 3, 1, false }, c12b = { rat_from_si(1, 12), 1, 1, false };
+    Expr* out;
+    if (plus) out = create_sub(create_sub(create_add(create_neg(term(K, c12, create_atan(frac_expr(u1)), C)), term(K, c4, create_atan(frac_expr(u2)), C)), term_atanh(K, c3, u3, C)), term_atanh(K, c3b, u4, C));
+    else out = create_add(create_sub(create_add(term(K, c3, create_atan(frac_expr(u3)), C), term(K, c3b, create_atan(frac_expr(u4)), C)), term_atanh(K, c12, u1, C)), term_atanh(K, c4, u2, C));
+    coef_free(&c12b); coef_free(&iq); coef_free(&r3); coef_free(&r3q); coef_free(&one); coef_free(&t);
+    return out;
+}
+
+// sqrt(r) = c·sqrt(n) as a coefficient
+static Coef sqrt_coef(const Rational* r) {
+    Coef c = { rat_zero_val(), 1, 0, false };
+    mpz_t m;
+    mpz_init(m);
+    rat_sqrt_split(r, &c.r, m);
+    c.n = mpz_get_si(m);
+    mpz_clear(m);
+    return c;
+}
+
+// r^(1/3) exactly when r is a cube (into *c); false otherwise
+static bool exact_cbrt(const Rational* r, Rational* c) {
+    mpz_t n, d;
+    mpz_init(n); mpz_init(d);
+    bool exact = mpz_root(n, mpq_numref(r->val), 3) && mpz_root(d, mpq_denref(r->val), 3);
+    if (exact) { mpq_set_num(c->val, n); mpq_set_den(c->val, d); mpq_canonicalize(c->val); }
+    mpz_clear(n); mpz_clear(d);
+    return exact;
+}
+
+// the family of k/((x² + c')·(a + b·x²)^(1/3)): 'A', 'B' or 0, with a, b, c', k read off
+typedef struct {
+    Rational a, b, cp, k;
+} Quad;
+
+static char quad_family(const Mono* M, const QFn* B, Quad* Q) {
+    Rational t, mthird = rat_from_si(-1, 3), bc, x;
+    rat_init(&t); rat_init(&bc); rat_init(&x);
+    const Polynomial *P = B->num, *D = M->R.den;
+    char fam = 0;
+    bool ok = rat_eq(&M->p, &mthird) && polynomial_degree(B->den) == 0 && polynomial_degree(P) == 2 && polynomial_degree(D) == 2 &&
+              polynomial_degree(M->R.num) == 0;
+    if (ok) {
+        poly_coeff(&Q->a, P, 0); poly_coeff(&Q->b, P, 2); poly_coeff(&Q->k, M->R.num, 0); poly_coeff(&Q->cp, D, 0);
+        poly_coeff(&t, P, 1); poly_coeff(&x, D, 1);
+        ok = rat_is_zero(&t) && rat_is_zero(&x) && !rat_is_zero(&Q->b) && !rat_is_negative(&Q->a) && !rat_is_zero(&Q->a);
+    }
+    if (ok) {
+        rat_mul(&bc, &Q->b, &Q->cp);                           // b·c' against 9a and -3a
+        Rational nine = rat_from_int(9), m3 = rat_from_int(-3);
+        rat_mul(&t, &Q->a, &nine);
+        if (rat_eq(&bc, &t)) fam = 'A';
+        rat_mul(&t, &Q->a, &m3);
+        if (rat_eq(&bc, &t)) fam = 'B';
+        rat_clear(&nine); rat_clear(&m3);
+    }
+    rat_clear(&t); rat_clear(&mthird); rat_clear(&bc); rat_clear(&x);
+    return fam;
+}
+
+// f = k/((x² + c')·(a + b·x²)^(1/3)) in families A or B: the closed form, checked; NULL otherwise
+static Expr* cube_even_quadratic(const Expr* f, const QFn* B) {
+    Mono M;
+    if (!mono_split(f, B, &M)) return NULL;
+    Quad Q;
+    rat_init(&Q.a); rat_init(&Q.b); rat_init(&Q.cp); rat_init(&Q.k);
+    char fam = quad_family(&M, B, &Q);
+    Expr* F = NULL;
+    if (fam) {
+        Rational ba, cr;
+        rat_init(&ba); rat_init(&cr);
+        rat_div(&ba, &Q.b, &Q.a);
+        bool plus = !rat_is_negative(&ba), cube = exact_cbrt(&Q.a, &cr);
+        rat_abs(&ba, &ba);
+        Rational third = rat_from_si(1, 3);
+        Expr* a3 = cube ? create_const_rat(&cr) : create_pow(create_const_rat(&Q.a), create_const_rat(&third));
+        Expr* y = create_pow(qfn_expr(B), create_const_rat(&third));
+        Rational icr;
+        rat_init(&icr);
+        if (cube) { Rational one = rat_one_val(); rat_div(&icr, &one, &cr); rat_clear(&one); }
+        Expr* Y = cube ? (rat_is_one(&icr) ? y : create_mul(create_const_rat(&icr), y)) : create_div(y, expr_copy(a3));
+        Closed C = { sqrt_coef(&ba), Y, a3 };
+        Coef iq = coef_inv(&C.q), kb = { rat_zero_val(), 1, 0, !cube };   // K = ±k·b/(a·a^(1/3)·q)
+        rat_mul(&kb.r, &Q.k, &Q.b);
+        rat_div(&kb.r, &kb.r, &Q.a);
+        if (cube) rat_div(&kb.r, &kb.r, &cr);
+        if (fam == 'B') rat_neg(&kb.r, &kb.r);
+        Coef K = coef_mul(&kb, &iq);
+        F = fam == 'A' ? canon_a(&C, &K, plus) : canon_b(&C, &K, plus);
+        coef_free(&C.q); coef_free(&iq); coef_free(&kb); coef_free(&K);
+        free_expr(Y); free_expr(a3);
+        rat_clear(&ba); rat_clear(&cr); rat_clear(&third); rat_clear(&icr);
+        const char* why = NULL;
+        if (!verified(F, f, &why)) { free_expr(F); F = NULL; }
+    }
+    rat_clear(&Q.a); rat_clear(&Q.b); rat_clear(&Q.cp); rat_clear(&Q.k);
+    mono_free(&M);
+    return F;
+}
+
+static RischResult by_closed_form(const Expr* f, const QFn* B) {
+    Expr* F = cube_even_quadratic(f, B);
+    return F ? (RischResult){ RISCH_OK, F, NULL } : (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
+}
+
 // ∫ f when its radicals have one base: substitution, else a shift, else u = base
 static RischResult single_base(const Expr* f) {
     Radicals R = { .N = 1 };
@@ -1176,6 +1434,7 @@ static RischResult single_base(const Expr* f) {
     if (r.status == RISCH_UNSUPPORTED && ((t = by_shift(f, &R.B)).status != RISCH_UNSUPPORTED || (!r.reason && t.reason))) r = t;
     if (r.status == RISCH_UNSUPPORTED && ((t = by_inner(f, &R.B)).status != RISCH_UNSUPPORTED || (!r.reason && t.reason))) r = t;
     if (r.status == RISCH_UNSUPPORTED && (t = by_pullback(f, &R.B)).status != RISCH_UNSUPPORTED) { free_expr(r.result); r = t; }
+    if (r.status == RISCH_UNSUPPORTED && (t = by_closed_form(f, &R.B)).status != RISCH_UNSUPPORTED) { free_expr(r.result); r = t; }
     qfn_free(&R.B);
     return r;
 }

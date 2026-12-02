@@ -1637,16 +1637,18 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Splits** (`by_split`, after everything else). A sum whose terms' powers of B differ by integers is first written as one S·B^p, as in `(1-x^6)^(2/3)*(1 + 1/x^6)`, whose two terms are each non-elementary by Chebyshev. Otherwise, with B even, the even and odd parts of S are taken; otherwise the partial fractions of S. Each piece goes through every strategy but the split, and all must succeed. A piece's proof proves nothing about the sum.
 
+**Cube roots of even quadratics** (`by_closed_form`). f = k/((x² + c')·(a + b·x²)^(1/3)) with a > 0 and b·c' = 9a (family A) or b·c' = −3a (family B) is elementary. Its curve has genus 1 and its poles lie at irrational points, so no pullback candidate exists; Rubi's answers come from a 3-torsion point. With q = sqrt(|b/a|), s = q·x and Y = (a + b·x²)^(1/3)/a^(1/3), the integral is K·F0(s, Y), K = ±k·b/(a^(4/3)·q). F0 is one of four canonical antiderivatives, for 1/((1 ± s²)^(1/3)·(9 ± s²)) and 1/((1 ± s²)^(1/3)·(3 ∓ s²)); each was checked to 30 digits. atanh(z) is written ½·ln|(1 + z)/(1 − z)|, as a ratio over x where z has one. The constants are exact products r·2^(e/3)·sqrt(n)/a^(1/3) (`Coef`), so 1/(2·2^(2/3)·√3) prints as 1/12·2^(1/3)·√3. The answer is checked like any other, and anything else is refused. All 11 such rows of Rubi are solved.
+
 **Proofs.** Only when no substitution applies: f = c·x^m·B^p (`mono_split`, cofactor a monomial), B = x^j·(a + b·x^n) of two terms, and none of p, (m' + 1)/n, (m' + 1)/n + p an integer, with m' = m + j·p. Chebyshev's theorem holds for rational m, n and p. A sum, or another cofactor, is never a proof (`1/((3-x^2)*(1+x^2)^(1/3))` is elementary by other means and is refused).
 
 **Results.** Of Rubi's 462 problems with such powers, 221 are solved and 57 proved, each proof matching a special-function answer in Rubi (hypergeometric, elliptic), with 0 wrong. Of the 105 nested roots left after that, 50 are solved by inner roots and conics; with roots of linear roots, 66 of the 95 that were "a square root of another square root" are solved. Still refused (elementary in Rubi + special functions in Rubi):
-- 73 that fit no substitution or pullback (22 + 51). The 22 are mostly cube roots of even quadratics such as `1/((3-x^2)*(1+x^2)^(1/3))`, genus 1 with poles at irrational points, plus 5 rows where Rubi's own answer is 0. The 51 are likely non-elementary but have no proof here;
+- 65 that fit nothing (14 + 51). The 14 are `1/((x+1)*(x^3+2)^(1/3))`, shifted cubics, `(x^3)^(2/3)` bases, two real-nowhere fourth roots and 5 rows where Rubi's own answer is 0. The 51 are likely non-elementary but have no proof here;
 - 12 roots of roots whose inner radicand is cubic or quartic, or with a complex answer (`sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)`, `sqrt(x+sqrt(1+x))/(1+x^2)`), and 12 with constants such as sqrt(3) under the root;
 - 50 with exp, ln, sin or cos, inside the base (24) or beside it (26);
 - 19 with constant bases such as `2^(1/3)` (7 + 12);
 - 12 with two bases that do not combine (4 + 8).
 
-**Tests.** `test_reg_integrate_pullback` pins 6 pullback and split answers and 2 refusals. `test_reg_integrate_nested` pins 7 nested answers (three shortened over W) and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
+**Tests.** `test_reg_integrate_cube_even` pins 5 closed forms (both families, both signs, a scaled one). `test_reg_integrate_pullback` pins 6 pullback and split answers and 2 refusals. `test_reg_integrate_nested` pins 7 nested answers (three shortened over W) and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
 
 ## 12. CLI Pipeline
 
