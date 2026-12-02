@@ -38,6 +38,8 @@
 #define cfn_real psi_cfn_real
 #define cfn_zero psi_cfn_zero
 #define chain_free psi_chain_free
+#define conic_param psi_conic_param
+#define conic_param_free psi_conic_param_free
 #define const_fold_sum psi_const_fold_sum
 #define cp_add psi_cp_add
 #define cp_copy psi_cp_copy

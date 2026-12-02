@@ -358,7 +358,7 @@ These are reported as not supported:
 - degree 3 or more, except the binomials above (elliptic integrals and beyond, such as `1/((x+2)*sqrt(x^3+1))`);
 - on a conic without a rational point, poles whose residues generate only part of the roots' field (`1/((x^4+1)*sqrt(3-x^2))`);
 - definite integrals with two different roots;
-- roots of other roots, except roots of a linear polynomial inside (`sqrt(1+sqrt(1+x^2))`; `sqrt(1+sqrt(x))` integrates);
+- roots of other roots, except when the inner root is of a linear, Möbius or quadratic radicand (`sqrt(sqrt(x^4+1)+x^2)` is refused; `sqrt(1+sqrt(x))` and `sqrt(1+sqrt(1+x^2))` integrate);
 - square roots mixed with exp, ln, sin or cos in other ways (`ln(x - sqrt(x^2-1))`, `x*sqrt(exp(x))`);
 
 **Substitutions.** When x also appears outside exp, ln, sin or cos, two substitutions are tried: u = sqrt(a·x + b), for a root of a linear polynomial (`exp(sqrt(x))` gives `(-2 + 2 * sqrt(x)) * exp(sqrt(x))`, `ln(x)^2/x^(5/2)` and `tan(sqrt(x))/sqrt(x)` integrate, and `cos(x)/sqrt(x)` is proved non-elementary, a Fresnel integral), and u = ln(x) for G(ln x)/x (`1/(x*sqrt(4 + ln(x)^2))` gives `ln(abs(ln(abs(x)) + sqrt(ln(abs(x))^2 + 4)))`). The integral in u goes to whichever integrator fits.
@@ -511,7 +511,7 @@ Error: the integrand has a pole in [a, b], so the integral diverges.
 
 ### Fractional powers
 
-Powers `B^(p/q)` with q of 3 or more (`x^(1/3)`, `(1-x^3)^(2/3)`, `((x+1)/(x-1))^(1/4)`), of one rational function B, are integrated by a substitution that makes the integrand rational. With N the least common multiple of the q, the root y = B^(1/N) is used when B, after taking out a power of x, is a product of at most two linear powers in x^k, and the rest of the integrand is rational in x^k up to a power of x. That covers the Möbius roots `((a·x + b)/(c·x + d))^(1/N)` and both elementary cases of Chebyshev's theorem for x^m·(a + b·x^n)^p. Otherwise three changes are tried: a shift x = t + c (`1/(x^3-3x^2+7x-5)^(1/3)`), u = B when the cofactor divided by B' is rational in B (`(2x-3)*(x^2-3x)^(2/3)`), and t = L^(1/M) when roots of a linear L sit inside other roots (`(1+x^(1/4))^(1/3)/sqrt(x)`, `sqrt(1+sqrt(x))`). Several bases in one product are first combined into one root (`(1+x)^(1/3)*(1-x+x^2)^(1/3)` uses `(x^3+1)^(1/3)`). Each answer is checked by differentiation where the integrand is real, and c·x^m·(a + b·x^n)^p that fits neither case of Chebyshev's theorem is proved non-elementary.
+Powers `B^(p/q)` with q of 3 or more (`x^(1/3)`, `(1-x^3)^(2/3)`, `((x+1)/(x-1))^(1/4)`), of one rational function B, are integrated by a substitution that makes the integrand rational. With N the least common multiple of the q, the root y = B^(1/N) is used when B, after taking out a power of x, is a product of at most two linear powers in x^k, and the rest of the integrand is rational in x^k up to a power of x. That covers the Möbius roots `((a·x + b)/(c·x + d))^(1/N)` and both elementary cases of Chebyshev's theorem for x^m·(a + b·x^n)^p. Otherwise three changes are tried: a shift x = t + c (`1/(x^3-3x^2+7x-5)^(1/3)`), u = B when the cofactor divided by B' is rational in B (`(2x-3)*(x^2-3x)^(2/3)`), and two ways out of roots of roots: t = V^(1/M) when roots of a linear or Möbius V sit inside other roots (`(1+x^(1/4))^(1/3)/sqrt(x)`, `sqrt(1+x+sqrt(x))`, `1/sqrt(2+sqrt(1+sqrt(x)))`, `sqrt(1/x+sqrt(1+1/x))`), and the conic's rational parametrization when the inner root is sqrt of a quadratic (`sqrt(1+sqrt(1+x^2))`, `sqrt(x-sqrt(x^2-1))`). The answer then keeps t whole, such as `x + sqrt(x^2 + 1)`: expanded into a + b·sqrt(x^2+1) it would cancel badly in floating point. Several bases in one product are first combined into one root (`(1+x)^(1/3)*(1-x+x^2)^(1/3)` uses `(x^3+1)^(1/3)`). Each answer is checked by differentiation where the integrand is real, and c·x^m·(a + b·x^n)^p that fits neither case of Chebyshev's theorem is proved non-elementary.
 
 ```console
 $ ./polysolver integrate "x^(1/3)/(1+x)"
@@ -522,6 +522,9 @@ $ ./polysolver integrate "x^5*(1+x^3)^(1/3)"
 
 $ ./polysolver integrate "(1+x^3)^(1/3)"
 no elementary antiderivative: the part (1 + x^3)^(1/3) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
+
+$ ./polysolver integrate "sqrt(1+x+sqrt(x))"
+(2/3x + 5/12 + 1/6 * sqrt(x)) * sqrt(x + 1 + sqrt(x)) - 3/8 * ln(abs(1 + 2 * sqrt(x) + 2 * sqrt(x + 1 + sqrt(x))))
 ```
 
 These are reported as not supported: other algebraic integrands (`1/((3-x^2)*(1+x^2)^(1/3))`, which is elementary by other means, and `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.

@@ -2569,7 +2569,7 @@ static void test_reg_integrate_sqrt(void) {
     }
     const char* outside[] = { "1/((x+2)*sqrt(x^3+1))",             // elliptic
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
-                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^2+1)+1)" };
+                              "1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))", "ln(x - sqrt(-1 + x^2))", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^3+1)+1)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         Expr* f = parse_input(outside[i]);
         RischResult r = integrate_sqrt(f);
@@ -2725,7 +2725,7 @@ static void test_reg_integrate_rational_radicand(void) {
     const char* refused[][2] = {
         { "sqrt(-1/(x^2+1))", "never positive" },
         { "sqrt((2x+3)/(x^2+1))", "degree 3" },                   // the product is cubic
-        { "sqrt(sqrt(x^2+1)+1)", "another square root" },
+        { "sqrt(sqrt(x^3+1)+1)", "another square root" },
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i][0]);
@@ -2995,6 +2995,37 @@ static void test_reg_integrate_fracpow(void) {
            sizeof proved / sizeof proved[0], sizeof refused / sizeof refused[0]);
 }
 
+// roots of other roots (fracpow.c): inner roots of a Möbius V become powers of t = V^(1/M), inner square roots
+// of a quadratic Q become rational through the conic's parametrization, and the integral in t (one level less
+// nested) goes back to the root integrators; t is put back whole
+static void test_reg_integrate_nested(void) {
+    const char* ok[][2] = {
+        { "sqrt(1+x+sqrt(x))", "(2/3x + 5/12 + 1/6 * sqrt(x)) * sqrt(x + 1 + sqrt(x)) - 3/8 * ln(abs(1 + 2 * sqrt(x) + 2 * sqrt(x + 1 + sqrt(x))))" },
+        { "1/sqrt(2+sqrt(1+sqrt(x)))", "(-64/3 - 96/35 * sqrt(x) + (608/105 + 8/7 * sqrt(x)) * sqrt(1 + sqrt(x))) * sqrt(2 + sqrt(1 + sqrt(x)))" },
+        { "sqrt(1/x+sqrt(1+1/x))", "x * sqrt(1 / x + sqrt((x + 1) / x)) + 3/4 * ln(abs(sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 3/4 * ln(abs(-2 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))) - 1/2 * atan(1 + sqrt((x + 1) / x) + sqrt(1 / x + sqrt((x + 1) / x)))" },
+        { "(1-x^(1/3))^(3/4)/x", "4 * (1 - x^(1/3))^(3/4) - 3 * ln(abs(1 + (1 - x^(1/3))^(1/4))) + 3 * ln(abs(-1 + (1 - x^(1/3))^(1/4))) + 6 * atan((1 - x^(1/3))^(1/4))" },
+        { "sqrt(x-sqrt(x^2-1))", "1 / ((x + sqrt(x^2 - 1))^2) * ((x + sqrt(x^2 - 1))^2 + 1/3) * sqrt(x + sqrt(x^2 - 1))" },
+        { "x/(sqrt(1+x^2)*sqrt(1+sqrt(1+x^2)))", "1 / (x + sqrt(x^2 + 1)) * sqrt(2 * (x + sqrt(x^2 + 1))^2 + 4 * (x + sqrt(x^2 + 1)) + 2) * sqrt(x + sqrt(x^2 + 1))" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_sqrt(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "nested: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        assert(derivative_matches(r.result, f));
+        free_expr(r.result); free_expr(f);
+    }
+    const char* refused[] = { "sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)", "sqrt(1+sqrt(1+x^3))" };   // quartic, cubic inside
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* f = parse_input(refused[i]);
+        RischResult r = integrate_sqrt(f);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+        free_expr(f);
+    }
+    printf("  test_reg_integrate_nested PASSED (%zu exact, %zu refused)\n", sizeof ok / sizeof ok[0], sizeof refused / sizeof refused[0]);
+}
+
 // RootSums over an even quartic c4·t⁴ + c2·t² + c0 written as ln and atan with radicals (rootreal.c): pairs
 // ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
 static void test_reg_rootsum_real(void) {
@@ -3169,7 +3200,7 @@ static void test_reg_integrate_abs(void) {
         { "sqrt(1+1/x^2)", "sqrt(x^2) / x * (sqrt(x^2 + 1) - ln(abs(x + 1 + sqrt(x^2 + 1))) + ln(abs(x - 1 + sqrt(x^2 + 1))))" },
         { "sqrt(x^2)*sqrt(x+1)", "(2/5x^2 + 2/15x - 4/15) * sqrt(x^2) * sqrt(x + 1) / x" },
         { "sqrt(1-sin(x)^2)", "sqrt(cos(x)^2) / cos(x) * sin(x)" },
-        { "sqrt(1+tan(x)^2)", "sqrt(cos(x)^2) / cos(x) * -ln(abs((-1 + sin(x)) / cos(x)))" },
+        { "sqrt(1+tan(x)^2)", "-sqrt(cos(x)^2) / cos(x) * ln(abs((-1 + sin(x)) / cos(x)))" },
         { "1/sqrt(-1 + ((exp(x)+exp(-x))/2)^2)", "sqrt(exp(2x) - 2 * exp(x) + 1) / (exp(x) - 1) * (-ln(exp(x) + 1) + ln(abs(exp(x) - 1)))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
@@ -3312,6 +3343,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_trig_root);
     RUN(test_reg_integrate_substituted);
     RUN(test_reg_integrate_fracpow);
+    RUN(test_reg_integrate_nested);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

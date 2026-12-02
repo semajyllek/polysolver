@@ -295,6 +295,15 @@ static bool param_of(const Polynomial* U, Param* P) {
     return ok;
 }
 
+bool conic_param(const Polynomial* U, ConicParam* out) {
+    Param P;
+    if (!param_of(U, &P)) return false;
+    *out = (ConicParam){ P.X, P.Y, P.T.a, P.T.b };
+    return true;
+}
+
+void conic_param_free(ConicParam* C) { qfn_free(&C->X); qfn_free(&C->Y); qfn_free(&C->Ta); qfn_free(&C->Tb); }
+
 // --- composition ---
 
 // p(X) for X ∈ Q(t), by Horner
@@ -1362,19 +1371,40 @@ typedef struct {
 
 static const double FIXED_POINTS[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
 
-// how many points agree, or -1 at a disagreement
+// F' at x0 by central differences with steps s and s/2 (Richardson: (4·d2 - d1)/3), and its spread |d1 - d2|
+typedef struct {
+    double complex d;
+    double spread;
+} Slope;
+
+static Slope slope_at(const Expr* F, double x0, double s, bool* ok) {
+    double complex d1 = (eval_c(F, x0 + s, ok) - eval_c(F, x0 - s, ok)) / (2 * s);
+    double complex d2 = (eval_c(F, x0 + s / 2, ok) - eval_c(F, x0 - s / 2, ok)) / s;
+    return (Slope){ (4 * d2 - d1) / 3, cabs(d1 - d2) };
+}
+
+// how many points agree, or -1 at a disagreement; the strict check (rel < 1e-4) shrinks the step next to a
+// branch point or pole until two differences agree
 static int agree_count(const Expr* F, const Expr* f, const Agree* a) {
     int checked = 0;
     for (int i = 0; i < a->n; i++) {
         if (!sqf_in_domain(a->d, a->pts[i])) continue;        // x > 0 for x = e^(g·t), |x| < 1 for sin, cos
         bool ok = true;
-        double x0 = a->pts[i], s = 1e-4 * (1 + fabs(x0)), v = real_of(eval_c(f, x0, &ok), &ok);
+        double x0 = a->pts[i], v = real_of(eval_c(f, x0, &ok), &ok);
         double complex F0 = eval_c(F, x0, &ok);
-        double complex d1 = (eval_c(F, x0 + s, &ok) - eval_c(F, x0 - s, &ok)) / (2 * s);
-        double complex d2 = (eval_c(F, x0 + s / 2, &ok) - eval_c(F, x0 - s / 2, &ok)) / s;
-        double tol = a->rel * (1 + fabs(v)) + a->rel * 1e-7 * (1 + cabs(F0)) / s;   // 1e-4: gross errors only
-        if (!ok || !isfinite(v) || !isfinite(cabs(F0)) || !isfinite(cabs(d2)) || fabs(v) > 1e6 || cabs(d1 - d2) > tol) continue;
-        if (cabs(d2 - v) > tol) return -1;
+        if (!ok || !isfinite(v) || !isfinite(cabs(F0)) || fabs(v) > 1e6) continue;
+        bool strict = a->rel < 1e-4, found = false;
+        double tol = 0;
+        Slope sl = { 0, 0 };
+        for (double s = 1e-4 * (1 + fabs(x0)); !found && s > 1e-9 * (1 + fabs(x0)); s /= 8) {
+            bool ok2 = true;
+            sl = slope_at(F, x0, s, &ok2);
+            tol = a->rel * (1 + fabs(v)) + a->rel * 1e-7 * (1 + cabs(F0)) / s;   // 1e-4: gross errors only
+            found = ok2 && isfinite(cabs(sl.d)) && sl.spread <= tol;
+            if (!strict) break;
+        }
+        if (!found) continue;
+        if (cabs(sl.d - v) > tol) return -1;
         checked++;
     }
     return checked;
@@ -1720,3 +1750,4 @@ Expr* sqrt_value_at(const Expr* g, const Polynomial* U, const Rational* x0) {
     free_polynomial(c.U);
     return out;
 }
+

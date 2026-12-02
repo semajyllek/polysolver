@@ -466,6 +466,12 @@ static void emit_factor(const Expr* e, StrBuf* sb) {
 
 // emit a * b, eliding coefficients of 1 and -1
 static void emit_mul(const Expr* left, const Expr* right, StrBuf* sb) {
+    bool minus_one = right->type == EXPR_BINOP && right->binop.op == OP_MUL && is_neg_one_const(right->binop.left);
+    if ((right->type == EXPR_NEG || minus_one) && !is_neg_one_const(left) && left->type != EXPR_NEG) {   // a * -b: -a * b
+        sb_append(sb, "-");
+        emit_mul(left, minus_one ? right->binop.right : right->operand, sb);
+        return;
+    }
     if (is_one_const(left)) {
         emit_factor(right, sb);
     } else if (is_neg_one_const(left)) {

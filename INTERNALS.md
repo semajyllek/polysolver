@@ -1622,20 +1622,22 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 - **Shift** (`by_shift`): for a polynomial base, x = t + c with c = −b_(n−1)/(n·b_n), then the polynomials are composed back exactly. `1/(x^3-3x^2+7x-5)^(1/3)` becomes (t³ + 4t)^(−1/3), a power of t times a linear function of t².
 - **u = B** (`by_inner`): f = R·B^p with R/B' a rational function of B, whose numerator and denominator are B-adic with constant digits. Then ∫ S(u)·u^p du is taken and u = B is composed back.
 - **Several bases** (`by_combining`): a product R·Π B_i^(p_i) is integrated as R·(Π B_i^(N·p_i))^(1/N), with P^(−1/N) for a reciprocal. This equals f where f is real up to the sign conventions of principal roots, and the final check against f decides.
-- **Inner roots** (`by_inner_root`): roots of one linear L, at any depth, under other radicals. With t = L^(1/M) they become powers of t, x = (t^M − b)/a and dx = (M/a)·t^(M−1) dt. Back, t^i = L^(i div M)·L^((i mod M)/M).
+- **Inner roots** (`by_inner_root`): roots of one Möbius V = (α·x + β)/(γ·x + δ) (a linear L included), at any depth, under other radicals. With t = V^(1/M) they become powers of t, x = X(t) = (δ·t^M − β)/(α − γ·t^M). Back, t^i = V^(i div M)·V^((i mod M)/M), one fraction at a time, with a division a/p first written (1/p)·a so that 1/p maps back whole.
+- **Inner quadratic roots** (`by_conic`): sqrt(Q), Q quadratic, inside another radical's base. The conic's rational parametrization (`conic_param`, exported from `algsqrt.c`) gives x = X(t), sqrt(Q) = Y(t), t = Ta(x) + Tb(x)·sqrt(Q). Back, t is substituted whole (`x + sqrt(x^2 + 1)`). Expanding into a + b·sqrt(Q) would be exact but cancels badly in doubles: `sqrt(1+sqrt(1+x^2))` came out with 8 digits lost at x = 17 and failed the check.
+- Both send the integrand in t, one level less nested, back to `integrate_sqrt`, so `1/sqrt(2+sqrt(1+sqrt(x)))` unwinds level by level. The check also uses the points X(t_i) for the sample points t_i of the integrand in t, which matters for narrow domains (`sqrt(1-sqrt(x)-x)` is real on 0 < x < 0.38). The strict check shrinks its difference step next to a branch point until two estimates agree, and compares the Richardson value (4·d2 − d1)/3.
 
 **The check.** Every answer is differentiated numerically and compared with f to about 1e-6 (`sqrt_agree_points`). The points are the fixed ones plus points placed by the real roots of f's polynomials and radical bases: inside each gap, just beyond both ends, and far out, so that `(x - 20)^(1/3)` is checked above 20. At least 3 points must agree. An answer with too few points where f is real and the answer evaluates (a RootSum, say) is refused with that reason, not passed unchecked.
 
 **Proofs.** Only when no substitution applies: f = c·x^m·B^p (`mono_split`, cofactor a monomial), B = x^j·(a + b·x^n) of two terms, and none of p, (m' + 1)/n, (m' + 1)/n + p an integer, with m' = m + j·p. Chebyshev's theorem holds for rational m, n and p. A sum, or another cofactor, is never a proof (`1/((3-x^2)*(1+x^2)^(1/3))` is elementary by other means and is refused).
 
-**Results.** Of Rubi's 462 problems with such powers, 221 are solved and 57 proved, each proof matching a special-function answer in Rubi (hypergeometric, elliptic), with 0 wrong. Roots of linear roots add 16 of the 95 that were "a square root of another square root". Still refused (elementary in Rubi + special functions in Rubi):
+**Results.** Of Rubi's 462 problems with such powers, 221 are solved and 57 proved, each proof matching a special-function answer in Rubi (hypergeometric, elliptic), with 0 wrong. Of the 105 nested roots left after that, 50 are solved by inner roots and conics; with roots of linear roots, 66 of the 95 that were "a square root of another square root" are solved. Still refused (elementary in Rubi + special functions in Rubi):
 - 103 that fit no substitution (52 + 51), such as the Goursat-type `1/((3-x^2)*(1+x^2)^(1/3))`; the 51 are likely non-elementary but have no proof here;
-- 79 roots of non-linear roots (76 + 3), such as `sqrt(1+sqrt(1+x^2))`;
+- 12 roots of roots whose inner radicand is cubic or quartic, or with a complex answer (`sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)`, `sqrt(x+sqrt(1+x))/(1+x^2)`), and 12 with constants such as sqrt(3) under the root;
 - 50 with exp, ln, sin or cos, inside the base (24) or beside it (26);
 - 19 with constant bases such as `2^(1/3)` (7 + 12);
 - 12 with two bases that do not combine (4 + 8).
 
-**Tests.** `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
+**Tests.** `test_reg_integrate_nested` pins 6 nested answers and 2 refusals. `test_reg_integrate_fracpow` pins 11 answers (each checked by its derivative), 3 proofs and 4 refusals, and checks that `simplify` refuses x^(1/3). There are 10 golden rows, and `tools/readme_examples.py` (in `make check`) replays the README's console examples, these included.
 
 ## 12. CLI Pipeline
 

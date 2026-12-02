@@ -573,7 +573,7 @@ static Expr* rational_first(const Expr* F) {
 
 // --- the numeric check, at points placed by the real roots of f's polynomials ---
 
-enum { MAX_ROOTS = 24, MAX_POINTS = 64 };
+enum { MAX_ROOTS = 24, MAX_POINTS = 96 };
 
 typedef struct {
     double x[MAX_POINTS];
@@ -626,19 +626,23 @@ static Points sample_points(const Expr* f) {
         double g = R.x[i + 1] - R.x[i];
         if (g < 1e-6) continue;
         add_point(&P, R.x[i] + 0.382 * g); add_point(&P, R.x[i] + 0.618 * g); add_point(&P, R.x[i] + 0.13 * g);
+        add_point(&P, R.x[i] + 0.5 * g); add_point(&P, R.x[i] + 0.81 * g);
     }
     return P;
 }
 
-// F' = f numerically at 3 points or more where f is real; *why otherwise
-static bool verified(const Expr* F, const Expr* f, const char** why) {
+// F' = f numerically at 3 points or more where f is real (f's own points and extra ones); *why otherwise
+static bool verified_with(const Expr* F, const Expr* f, const Points* extra, const char** why) {
     Points P = sample_points(f);
+    for (int i = 0; i < extra->n; i++) add_point(&P, extra->x[i]);
     int n = sqrt_agree_points(F, f, P.x, P.n);
     if (n >= 3) return true;
     *why = n < 0 ? "internal check failed: the integral with fractional powers does not differentiate back"
                  : "the answer could not be checked numerically (too few points where the integrand is real and the answer evaluates)";
     return false;
 }
+
+static bool verified(const Expr* F, const Expr* f, const char** why) { return verified_with(F, f, &(Points){ .n = 0 }, why); }
 
 // --- the integral ---
 
@@ -999,131 +1003,271 @@ static RischResult by_combining(const Expr* f) {
     return r;
 }
 
-// --- roots of a linear L inside other radicals: t = L^(1/M), x = (t^M - b)/a ---
+// --- roots of a Möbius V = (α·x + β)/(γ·x + δ) inside other radicals: t = V^(1/M), x = X(t) rational ---
 
 typedef struct {
-    const Polynomial* L;
+    QFn V;
     long M;
-    bool found, other;    // a root of L; a radical of another base
-} Linear;
+    bool found, other;    // a root of V; a radical of another base
+    Polynomial* Q;        // conic: sqrt(Q), deg Q = 2, with x = X(t), sqrt(Q) = Y(t), t = Ta + Tb·sqrt(Q)
+    ConicParam P;
+} Inner;
 
-// the radicals of e: roots of one linear L (their lcm M), and whether there are others
-static bool scan_linear(const Expr* e, Linear* S) {
+// q is a Möbius function of x: numerator and denominator of degree <= 1, not a constant
+static bool is_mobius(const QFn* q) {
+    int n = polynomial_degree(q->num), d = polynomial_degree(q->den);
+    return n <= 1 && d <= 1 && (n == 1 || d == 1);
+}
+
+// the Möbius base of a radical node; false otherwise
+static bool mobius_base(const Expr* e, QFn* q) {
+    if (!as_qfn(radical_base(e), q)) return false;
+    if (is_mobius(q)) return true;
+    qfn_free(q);
+    return false;
+}
+
+// the radicals of e: roots of one Möbius V (their lcm M), and whether there are others
+static bool scan_inner(const Expr* e, Inner* S) {
     Rational r;
     rat_init(&r);
     bool rad = radical_exponent(e, &r), ok = true;
-    if (rad) {
-        Expr* c = canonicalize((Expr*)radical_base(e));
-        bool lin = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1;
-        if (lin && S->found && !sqf_same_poly(c->poly, S->L)) ok = false;
-        else if (lin) {
-            if (!S->found) { S->L = poly_copy(c->poly); S->found = true; }
-            long q = mpz_get_si(mpq_denref(r.val));
-            S->M = S->M / gcd_long(S->M, q) * q;
-            ok = S->M <= MAX_N;
-        } else { S->other = true; ok = scan_linear(radical_base(e), S); }
-        free_expr(c);
-    }
+    QFn q;
+    if (rad && mobius_base(e, &q)) {
+        if (S->found && !qfn_same(&q, &S->V)) ok = false;
+        long den = mpz_get_si(mpq_denref(r.val));
+        if (!S->found) { S->V = q; S->found = true; } else qfn_free(&q);
+        S->M = S->M / gcd_long(S->M, den) * den;
+        ok = ok && S->M <= MAX_N;
+    } else if (rad) { S->other = true; ok = scan_inner(radical_base(e), S); }
     rat_clear(&r);
     if (rad) return ok;
     switch (e->type) {
-        case EXPR_NEG: return scan_linear(e->operand, S);
-        case EXPR_BINOP: return scan_linear(e->binop.left, S) && scan_linear(e->binop.right, S);
+        case EXPR_NEG: return scan_inner(e->operand, S);
+        case EXPR_BINOP: return scan_inner(e->binop.left, S) && scan_inner(e->binop.right, S);
         case EXPR_CONST: case EXPR_VAR: case EXPR_POLY: case EXPR_RATIONAL_FN: case EXPR_TRIG: return true;
         default: return false;
     }
 }
 
-// e in t: roots L^(p/q) as t^(M·p/q), x elsewhere as X(t)
-static Expr* in_t(const Expr* e, const Linear* S, const Expr* X) {
+static Expr* binop_of(BinOp op, Expr* l, Expr* r) {
+    switch (op) {
+        case OP_ADD: return create_add(l, r);
+        case OP_SUB: return create_sub(l, r);
+        case OP_MUL: return create_mul(l, r);
+        case OP_DIV: return create_div(l, r);
+        default: return create_pow(l, r);
+    }
+}
+
+// sqrt(Q)^k exactly: Q^(k/2) with base Q
+static bool conic_radical(const Expr* e, const Rational* r, const Inner* S) {
+    Expr* c = S->Q && mpz_cmp_ui(mpq_denref(r->val), 2) == 0 ? canonicalize((Expr*)radical_base(e)) : NULL;
+    bool own = c && c->type == EXPR_POLY && sqf_same_poly(c->poly, S->Q);
+    free_expr(c);
+    return own;
+}
+
+// the image in t of a radical the change owns: V^(p/q) = t^(M·p/q), or Q^(k/2) = Y(t)^k; NULL otherwise
+static Expr* own_image(const Expr* e, const Rational* r, const Inner* S) {
+    long k = mpz_get_si(mpq_numref(r->val));
+    QFn q, t;
+    if (S->Q) {
+        if (!conic_radical(e, r, S)) return NULL;
+        t = qfn_ipow(&S->P.Y, k);
+    } else {
+        if (!mobius_base(e, &q)) return NULL;
+        qfn_free(&q);
+        t = x_pow(k * (S->M / mpz_get_si(mpq_denref(r->val))));
+    }
+    Expr* out = qfn_expr(&t);
+    qfn_free(&t);
+    return out;
+}
+
+// e in t: roots V^(p/q) as t^(M·p/q), x elsewhere as X(t)
+static Expr* in_t(const Expr* e, const Inner* S, const Expr* X) {
     Rational r;
     rat_init(&r);
     if (radical_exponent(e, &r)) {
-        Expr* c = canonicalize((Expr*)radical_base(e));
-        bool lin = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1;
-        free_expr(c);
-        long j = lin ? mpz_get_si(mpq_numref(r.val)) * (S->M / mpz_get_si(mpq_denref(r.val))) : 0;
-        Expr* out = lin ? NULL : create_pow(in_t(radical_base(e), S, X), create_const_rat(&r));
+        Expr* out = own_image(e, &r, S);
+        if (!out) out = create_pow(in_t(radical_base(e), S, X), create_const_rat(&r));
         rat_clear(&r);
-        if (out) return out;
-        QFn t = x_pow(j);
-        out = qfn_expr(&t);
-        qfn_free(&t);
         return out;
     }
     rat_clear(&r);
     switch (e->type) {
         case EXPR_VAR: case EXPR_POLY: case EXPR_RATIONAL_FN: return expr_subst_x(e, X);
         case EXPR_NEG: return create_neg(in_t(e->operand, S, X));
-        case EXPR_BINOP: {
-            Expr *l = in_t(e->binop.left, S, X), *rr = in_t(e->binop.right, S, X);
-            switch (e->binop.op) {
-                case OP_ADD: return create_add(l, rr);
-                case OP_SUB: return create_sub(l, rr);
-                case OP_MUL: return create_mul(l, rr);
-                case OP_DIV: return create_div(l, rr);
-                default: return create_pow(l, rr);
-            }
-        }
+        case EXPR_BINOP: return binop_of(e->binop.op, in_t(e->binop.left, S, X), in_t(e->binop.right, S, X));
         default: return expr_copy(e);
     }
 }
 
-// p(t) at t = L^(1/M): Σ_r A_r(x)·L^(r/M), A_r = Σ_{i ≡ r} c_i·L^((i - r)/M)
-static Expr* poly_at_root(const Polynomial* p, const void* sv) {
-    const Linear* S = sv;
+// p(t) at t = V^(1/M) as Σ_r A_r(x)·t^r, A_r = Σ_{i ≡ r} c_i·V^((i - r)/M), into A[0 .. M-1]
+static void root_components(const Polynomial* p, const Inner* S, QFn* A) {
+    for (long r = 0; r < S->M; r++) A[r] = qfn_zero();
+    for (const Term* t = p->head; t; t = t->next) {
+        long r = t->exponent % S->M;
+        QFn v = qfn_ipow(&S->V, t->exponent / S->M), c = qfn_rat(&t->coeff), cv = qfn_mul(&c, &v), a = qfn_add(&A[r], &cv, 1);
+        qfn_free(&v); qfn_free(&c); qfn_free(&cv); qfn_free(&A[r]);
+        A[r] = a;
+    }
+}
+
+// Σ_r A_r·V^(r/M) as an expression; frees the A_r
+static Expr* root_assemble(QFn* A, const Inner* S) {
     Expr* sum = NULL;
     for (long r = 0; r < S->M; r++) {
-        Polynomial* A = create_polynomial();
-        for (const Term* t = p->head; t; t = t->next) {
-            if (t->exponent % S->M != r) continue;
-            Polynomial *Lk = poly_pow(S->L, (unsigned)(t->exponent / S->M)), *c = poly_scale(Lk, &t->coeff), *s = poly_add(A, c);
-            free_polynomial(A); free_polynomial(Lk); free_polynomial(c);
-            A = s;
+        if (!qfn_is_zero(&A[r]) && r == 0) sum = expr_append_sum(sum, qfn_expr(&A[0]));
+        else if (!qfn_is_zero(&A[r])) {
+            long g = gcd_long(r, S->M);
+            Rational ex = rat_from_si(r / g, S->M / g);
+            Expr* root = S->M / g == 2 ? create_sqrt(base_expr(&S->V)) : create_pow(base_expr(&S->V), create_const_rat(&ex));
+            rat_clear(&ex);
+            sum = expr_append_sum(sum, coefficient_times(&A[r], root));
         }
-        if (poly_is_zero(A)) { free_polynomial(A); continue; }
-        if (r == 0) { sum = expr_append_sum(sum, create_poly_expr(A)); continue; }
-        long g = gcd_long(r, S->M);
-        Rational ex = rat_from_si(r / g, S->M / g);
-        Expr* root = S->M / g == 2 ? create_sqrt(create_poly_expr(poly_copy(S->L))) : create_pow(create_poly_expr(poly_copy(S->L)), create_const_rat(&ex));
-        rat_clear(&ex);
-        QFn a = qfn_poly(A);
-        sum = expr_append_sum(sum, coefficient_times(&a, root));
-        qfn_free(&a); free_polynomial(A);
+        qfn_free(&A[r]);
     }
     return sum ? sum : create_const(0);
 }
 
-// ∫ f with roots of L inside other radicals: in t = L^(1/M) the inner roots are powers of t
-static RischResult by_inner_root(const Expr* f) {
-    Linear S = { NULL, 1, false, false };
-    RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
-    if (!scan_linear(f, &S) || !S.found || !S.other) { if (S.L) free_polynomial((Polynomial*)S.L); return r; }
-    Rational a, b, ia, c;
-    rat_init(&a); rat_init(&b); rat_init(&ia); rat_init(&c);
-    poly_coeff(&a, S.L, 1); poly_coeff(&b, S.L, 0);
-    Rational one = rat_one_val();
-    rat_div(&ia, &one, &a);
-    Polynomial *X = create_polynomial(), *dX = create_polynomial();   // x = (t^M - b)/a, dx/dt = (M/a)·t^(M-1)
-    rat_mul(&c, &b, &ia); rat_neg(&c, &c);
-    add_term(X, &ia, (int)S.M); add_term(X, &c, 0);
-    Rational m = rat_from_int(S.M);
-    rat_mul(&c, &m, &ia);
-    add_term(dX, &c, (int)S.M - 1);
-    Expr* Xe = create_poly_expr(X);
-    Expr* g = create_mul(in_t(f, &S, Xe), create_poly_expr(dX));
-    r = single_base(g);
-    free_expr(g); free_expr(Xe);
+// num(t)/den(t) at t = V^(1/M); one quotient per power when den(t) is rational in x
+static Expr* frac_at_root(const Polynomial* num, const Polynomial* den, const void* sv) {
+    const Inner* S = sv;
+    QFn A[MAX_N], D[MAX_N];
+    root_components(num, S, A);
+    if (!den) return root_assemble(A, S);
+    root_components(den, S, D);
+    bool rational = true;
+    for (long r = 1; r < S->M; r++) rational = rational && qfn_is_zero(&D[r]);
+    if (!rational) return create_div(root_assemble(A, S), root_assemble(D, S));
+    QFn inv = qfn_inv(&D[0]);
+    for (long r = 0; r < S->M; r++) { QFn q = qfn_mul(&A[r], &inv); qfn_free(&A[r]); A[r] = q; qfn_free(&D[r]); }
+    qfn_free(&inv);
+    return root_assemble(A, S);
+}
+
+// e with each division a / p by a rational function p written as (1/p)·a, so that 1/p maps back as one
+// fraction (a / (t² - 1) at t² = 1 + 1/x is x·a, not a / (1/x))
+static Expr* divisions_as_products(const Expr* e) {
+    QFn q;
+    if (e->type == EXPR_NEG) return create_neg(divisions_as_products(e->operand));
+    if (e->type != EXPR_BINOP || e->binop.op == OP_POW) return expr_copy(e);
+    Expr* l = divisions_as_products(e->binop.left);
+    if (e->binop.op == OP_DIV && as_qfn(e->binop.right, &q) && !qfn_is_zero(&q)) {
+        Expr* inv = create_rational_fn(poly_copy(q.den), poly_copy(q.num));
+        qfn_free(&q);
+        if (l->type != EXPR_NEG) return create_mul(inv, l);
+        Expr* m = create_neg(create_mul(inv, expr_copy(l->operand)));   // -(1/p)·a, not (1/p)·-a
+        free_expr(l);
+        return m;
+    }
+    return binop_of(e->binop.op, l, divisions_as_products(e->binop.right));
+}
+
+// x = X(t) = (δ·t^M - β)/(α - γ·t^M) for V = (α·x + β)/(γ·x + δ)
+static QFn x_of_t(const Inner* S) {
+    Rational al, be, ga, de, t;
+    rat_init(&al); rat_init(&be); rat_init(&ga); rat_init(&de); rat_init(&t);
+    poly_coeff(&al, S->V.num, 1); poly_coeff(&be, S->V.num, 0); poly_coeff(&ga, S->V.den, 1); poly_coeff(&de, S->V.den, 0);
+    Polynomial *n = create_polynomial(), *d = create_polynomial();
+    add_term(n, &de, (int)S->M); rat_neg(&t, &be); add_term(n, &t, 0);
+    rat_neg(&t, &ga); add_term(d, &t, (int)S->M); add_term(d, &al, 0);
+    rat_clear(&al); rat_clear(&be); rat_clear(&ga); rat_clear(&de); rat_clear(&t);
+    return qfn_from(n, d);
+}
+
+static double qfn_at(const QFn* q, double x) { return poly_evaluate(q->num, x) / poly_evaluate(q->den, x); }
+
+// t as one tidy expression (x + sqrt(x^2 + 1), not x + 1 * sqrt(x^2 + 1))
+static Expr* canonicalize_sqrt_sum(const Expr* T) {
+    const char* why = NULL;
+    Expr* c = simplify_sqrt(T, &why);
+    return c ? c : expr_copy(T);
+}
+
+// num(t)/den(t) at t = Ta + Tb·sqrt(Q), t kept whole: expanded into a + b·sqrt(Q) the answer would cancel badly
+// (x + sqrt(x^2 + 1) and its powers against sqrt(x^2 + 1) - x for large x)
+static Expr* frac_at_conic(const Polynomial* num, const Polynomial* den, const void* sv) {
+    const Inner* S = sv;
+    Expr* T = create_add(qfn_expr(&S->P.Ta), create_mul(qfn_expr(&S->P.Tb), create_sqrt(create_poly_expr(poly_copy(S->Q)))));
+    Expr* tidy = canonicalize_sqrt_sum(T);
+    Expr* n = expr_subst_x(&(Expr){ .type = EXPR_POLY, .poly = (Polynomial*)num }, tidy);
+    Expr* e = den ? create_div(n, expr_subst_x(&(Expr){ .type = EXPR_POLY, .poly = (Polynomial*)den }, tidy)) : n;
+    free_expr(T); free_expr(tidy);
+    return e;
+}
+
+// ∫ f under x = X(t): the integral in t (one nesting level less) goes to the root integrators, is put back
+// fraction by fraction (back), and is checked at f's points and at X(t_i) for the points t_i of the integrand in
+// t (narrow domains such as sqrt(1 - sqrt(x) - x))
+static RischResult through_inner(const Expr* f, const Inner* S, const QFn* X, Expr* (*back)(const Polynomial*, const Polynomial*, const void*)) {
+    QFn dX = qfn_derivative(X);
+    Expr* Xe = qfn_expr(X);
+    Expr* g = create_mul(in_t(f, S, Xe), qfn_expr(&dX));
+    RischResult r = integrate_sqrt(g);
     if (r.status == RISCH_NONELEMENTARY) { free_expr(r.result); r.result = expr_copy(f); }
     if (r.status == RISCH_OK) {
-        Expr* F = expr_map_polys(r.result, poly_at_root, &S);
-        free_expr(r.result);
+        Expr* G = divisions_as_products(r.result);
+        Expr* F = expr_map_fractions(G, back, S);
+        free_expr(G); free_expr(r.result);
         r.result = F;
+        Points T = sample_points(g), P = { .n = 0 };
+        for (int i = 0; i < T.n; i++) add_point(&P, qfn_at(X, T.x[i]));
         const char* why = NULL;
-        if (!verified(F, f, &why)) { free_expr(F); r = (RischResult){ RISCH_UNSUPPORTED, NULL, why }; }
+        if (!verified_with(F, f, &P, &why)) { free_expr(F); r = (RischResult){ RISCH_UNSUPPORTED, NULL, why }; }
     }
-    rat_clear(&a); rat_clear(&b); rat_clear(&ia); rat_clear(&c); rat_clear(&one); rat_clear(&m);
-    free_polynomial((Polynomial*)S.L);
+    free_expr(g); free_expr(Xe);
+    qfn_free(&dX);
+    return r;
+}
+
+// ∫ f with roots of a Möbius V inside other radicals, in t = V^(1/M)
+static RischResult by_inner_root(const Expr* f) {
+    Inner S = { .M = 1 };
+    if (!scan_inner(f, &S) || !S.found || !S.other) {
+        if (S.found) qfn_free(&S.V);
+        return (RischResult){ RISCH_UNSUPPORTED, NULL, NULL };
+    }
+    QFn X = x_of_t(&S);
+    RischResult r = through_inner(f, &S, &X, frac_at_root);
+    qfn_free(&X); qfn_free(&S.V);
+    return r;
+}
+
+// the quadratic Q of a square root found inside another radical's base (inside = depth > 0); NULL if none
+static Polynomial* inner_quadratic(const Expr* e, int depth) {
+    Rational r;
+    rat_init(&r);
+    bool rad = radical_exponent(e, &r);
+    Polynomial* Q = NULL;
+    if (rad && depth > 0 && mpz_cmp_ui(mpq_denref(r.val), 2) == 0) {
+        Expr* c = canonicalize((Expr*)radical_base(e));
+        if (c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 2) Q = poly_copy(c->poly);
+        free_expr(c);
+    }
+    rat_clear(&r);
+    if (Q) return Q;
+    switch (e->type) {
+        case EXPR_NEG: return inner_quadratic(e->operand, depth);
+        case EXPR_SQRT: return inner_quadratic(e->fn_arg, depth + 1);
+        case EXPR_BINOP:
+            if (rad) return inner_quadratic(e->binop.left, depth + 1);
+            return (Q = inner_quadratic(e->binop.left, depth)) ? Q : inner_quadratic(e->binop.right, depth);
+        default: return NULL;
+    }
+}
+
+// ∫ f with sqrt(Q), Q quadratic, inside other radicals: x = X(t), sqrt(Q) = Y(t) from the conic's rational
+// parametrization makes it one level less nested
+static RischResult by_conic(const Expr* f) {
+    Inner S = { .M = 2 };
+    RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
+    S.Q = inner_quadratic(f, 0);
+    if (!S.Q) return r;
+    if (conic_param(S.Q, &S.P)) { r = through_inner(f, &S, &S.P.X, frac_at_conic); conic_param_free(&S.P); }
+    free_polynomial(S.Q);
     return r;
 }
 
@@ -1139,9 +1283,11 @@ RischResult integrate_fracpow(const Expr* f) {
     RischResult r = single_base(f);
     r = or_else(r, by_combining, f);
     r = or_else(r, by_inner_root, f);
+    r = or_else(r, by_conic, f);
     if (r.status == RISCH_UNSUPPORTED && (!r.reason || strstr(r.reason, "different bases") || strstr(r.reason, "other than a rational")))
         r.reason = r.reason ? r.reason : "fractional powers are supported when the integrand is rational in x^k and one root of a "
                                          "product of two linear powers in x^k (times a power of x), or c·x^m·(a + b·x^n)^p, after a "
                                          "shift or u = base";
     return r;
 }
+

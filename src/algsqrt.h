@@ -49,7 +49,14 @@ RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (
 bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
 // F' ≈ f to about 1e-6 at fixed points and pts[0 .. n-1] where f is real: how many agree, -1 at a disagreement
 int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n);
-extern const char CHEBYSHEV_PROOF[];                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
+extern const char CHEBYSHEV_PROOF[];
+// a rational parametrization of y² = U, deg U = 1 or 2: x = X(t), y = Y(t), and t = Ta(x) + Tb(x)·y; false for a
+// conic without a rational point
+typedef struct {
+    QFn X, Y, Ta, Tb;
+} ConicParam;
+bool conic_param(const Polynomial* U, ConicParam* out);
+void conic_param_free(ConicParam* C);                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
 RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)

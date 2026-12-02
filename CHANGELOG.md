@@ -70,6 +70,13 @@
   `x^(1/3)` without parentheses around x, `/ (3x)` instead of `/ 3x`, which read back as (…/3)·x, and
   parentheses around a fraction under a power. Rubi benchmark: 6,072 solved (was 5,836) and 371 proved
   (was 314), 0 wrong; 79% answered (was 75%).
+- **Roots of roots:** an inner root of a linear or Möbius radicand becomes a power of t = V^(1/M)
+  (`sqrt(1+x+sqrt(x))`, `1/sqrt(2+sqrt(1+sqrt(x)))`, `sqrt(1/x+sqrt(1+1/x))`), and an inner square root
+  of a quadratic is removed by the conic's rational parametrization (`sqrt(1+sqrt(1+x^2))`,
+  `sqrt(x-sqrt(x^2-1))`). The integral in t goes back to the root integrators one level less nested; t is
+  put back whole (`x + sqrt(x^2 + 1)`), because the expanded form loses 8 digits in doubles. The
+  numeric check shrinks its step near branch points and samples X(t_i). Printing: `a * -b` is `-a * b`.
+  Rubi benchmark: 6,122 solved (was 6,072), 0 wrong; 80% answered.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 
