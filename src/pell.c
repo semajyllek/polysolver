@@ -50,10 +50,11 @@ typedef struct {
     int m;
 } PellSys;
 
-// a candidate g = A + B·y, A² - B²·U = κ ≠ 0, with its λ
+// a candidate g = A + B·y, A² - B²·U = κ ≠ 0, with its λ; rest: 2κ·P - λ·W ≠ 0 has no residues (no_residue_rest)
 typedef struct {
     Polynomial *A, *B;
     Rational kappa, lambda;
+    bool rest;
 } Pell;
 
 // A and B of a candidate
@@ -99,7 +100,8 @@ static bool norm_constant(const Polynomial* U, Pell* g) {
     return ok;
 }
 
-// λ with 2κ·P = λ·W, W = 2U·(A·B' - A'·B) + A·B·U'; false when no constant fits
+// λ with 2κ·P = λ·W, W = 2U·(A·B' - A'·B) + A·B·U', or up to a differential without residues (g->rest); false
+// when no constant fits
 static bool pell_lambda(const Polynomial* U, const Polynomial* P, Pell* g) {
     Polynomial *dA = poly_derivative(g->A), *dB = poly_derivative(g->B), *dU = poly_derivative(U);
     Polynomial *t1 = poly_multiply(g->A, dB), *t2 = poly_multiply(dA, g->B), *w = poly_subtract(t1, t2), *u2 = poly_add(U, U);
@@ -109,13 +111,17 @@ static bool pell_lambda(const Polynomial* U, const Polynomial* P, Pell* g) {
     k2 = rat_from_si(2, 1);
     rat_mul(&k2, &k2, &g->kappa);
     Polynomial* lhs = poly_scale(P, &k2);
-    int d = polynomial_degree(W);
-    bool ok = !poly_is_zero(W) && polynomial_degree(lhs) == d;
+    int d = polynomial_degree(W);                               // the genus: W/y has simple poles at ∞±
+    bool ok = !poly_is_zero(W);
     if (ok) {
         poly_coeff(&lp, lhs, d); poly_coeff(&lw, W, d);
-        rat_div(&g->lambda, &lp, &lw);
+        ok = !rat_is_zero(&lp);
+    }
+    if (ok) {
+        rat_div(&g->lambda, &lp, &lw);                          // the residues at ∞± agree
         Polynomial *s = poly_scale(W, &g->lambda), *diff = poly_subtract(lhs, s);
-        ok = poly_is_zero(diff);
+        g->rest = no_residue_rest(U, diff);                     // what is left has no residues and is not exact
+        ok = poly_is_zero(diff) || g->rest;
         free_polynomial(s); free_polynomial(diff);
     }
     Polynomial* tmp[] = { dA, dB, dU, t1, t2, w, u2, a, ab, b, W, lhs };
@@ -157,7 +163,7 @@ static Expr* pell_term(const Polynomial* U, const Pell* g) {
     return t;
 }
 
-Expr* pell_log_part(const Polynomial* U, const Polynomial* P) {
+Expr* pell_log_part(const Polynomial* U, const Polynomial* P, bool* first_kind) {
     int n = polynomial_degree(U);
     if (n % 2 || poly_is_zero(P)) return NULL;
     Rational s[MAX_TERMS];
@@ -167,7 +173,12 @@ Expr* pell_log_part(const Polynomial* U, const Polynomial* P) {
         Pell g;
         rat_init(&g.kappa); rat_init(&g.lambda);
         for (int m = n / 2; m <= MAX_PELL && !F; m++)
-            if (pell_at(&(PellSys){ U, P, s, m }, &g)) { F = pell_term(U, &g); free_polynomial(g.A); free_polynomial(g.B); }
+            if (pell_at(&(PellSys){ U, P, s, m }, &g)) {
+                if (g.rest) *first_kind = true;                    // the logs leave a differential of the first kind
+                else F = pell_term(U, &g);
+                free_polynomial(g.A); free_polynomial(g.B);
+                if (g.rest) break;
+            }
         rat_clear(&g.kappa); rat_clear(&g.lambda);
     }
     for (int i = 0; i < MAX_TERMS; i++) rat_clear(&s[i]);

@@ -163,14 +163,16 @@ static bool split_holds(const HermiteLog* H, const Sys* S) {
     return ok;
 }
 
-bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out) {
+// the split b·y = (Q·y)' + P/(D·y) for any D (D = 1 included); false when the system has no solution
+static bool split(const Polynomial* U, const QFn* b, HermiteLog* out) {
     Polynomial* D = log_denominator(b->den, U);
-    if (polynomial_degree(D) < 1 && polynomial_degree(U) % 2) { free_polynomial(D); return false; }   // no poles off U, one ∞: no logs
     Polynomial* dM = poly_derivative(b->den);
     Sys S = { U, b->num, b->den, poly_gcd(b->den, dM) };
     free_polynomial(dM);
     int n = polynomial_degree(U), g = (n - 1) / 2;
-    int kA = numerator_bound(&S), kP = polynomial_degree(D) + g - 1 + (n % 2 == 0);
+    int kA = numerator_bound(&S), kP = polynomial_degree(D) + 2 * g - 1 + (n % 2 == 0);   // P/(D·y) up to x^(2g-1 or 2g)/y
+    int kQ = polynomial_degree(S.W) - 1;                        // deg Q >= -1: (Q·y)' meets the second-kind x^j/y
+    if (kA < kQ) kA = kQ;
     if (kA < -1) kA = -1;
     bool found = false;
     int cols = kA + kP + 2;
@@ -189,6 +191,40 @@ bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out) {
     }
     free_polynomial(S.W); free_polynomial(D);
     return found;
+}
+
+bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out) {
+    Polynomial* D = log_denominator(b->den, U);
+    bool none = polynomial_degree(D) < 1 && polynomial_degree(U) % 2;   // no poles off U, one ∞: no logs
+    free_polynomial(D);
+    return !none && split(U, b, out);
+}
+
+bool squarefree_root(const Polynomial* U) {
+    Polynomial *dU = poly_derivative(U), *g = poly_gcd(U, dU);
+    bool ok = polynomial_degree(g) == 0;
+    free_polynomial(dU); free_polynomial(g);
+    return ok;
+}
+
+bool no_residue_rest(const Polynomial* U, const Polynomial* R) {
+    int n = polynomial_degree(U), g = (n - 1) / 2;
+    if (poly_is_zero(R) || polynomial_degree(R) > 2 * g - (n % 2)) return false;
+    if (n % 2) return true;
+    Rational c;
+    rat_init(&c);
+    poly_coeff(&c, R, g);                                       // x^g·dx/y has residues at ∞±
+    bool none = rat_is_zero(&c);
+    rat_clear(&c);
+    return none;
+}
+
+bool first_kind_remains(const Polynomial* U, const QFn* b) {
+    HermiteLog H;
+    if (polynomial_degree(U) < 3 || !squarefree_root(U) || !split(U, b, &H)) return false;
+    bool rest = polynomial_degree(H.D) == 0 && no_residue_rest(U, H.P);
+    hermite_log_free(&H);
+    return rest;
 }
 
 void hermite_log_free(HermiteLog* H) { qfn_free(&H->Q); free_polynomial(H->P); free_polynomial(H->D); }

@@ -882,6 +882,12 @@ static Expr* integrate_constant_root(const SqCtx* c, const QFn* b, const char** 
 const char CHEBYSHEV_PROOF[] = "has no elementary antiderivative (Chebyshev: x^m·(a + b·x^n)^p is elementary "
                                       "only when p, (m + 1)/n or (m + 1)/n + p is an integer)";
 
+// the reason of the proofs by a remainder without residues (algpart.c's first_kind_remains)
+const char ELLIPTIC_PROOF[] = "has no elementary antiderivative (after Hermite reduction and the logarithms a differential "
+                              "with no residues remains that is not exact, as in an elliptic integral)";
+
+bool sqrt_is_proof(const char* why) { return why == CHEBYSHEV_PROOF || why == ELLIPTIC_PROOF; }
+
 // b·sqrt(U) = c·x^m·(a + b·x^n)^p for U = x^j·(a + b·x^n): m2 = 2m, p2 = 2p (odd), lo = a, hi = b
 typedef struct {
     Rational lo, hi, c;
@@ -1092,9 +1098,12 @@ static Expr* integrate_by_power(const SqCtx* c, const QFn* b, const char** why) 
     return F;
 }
 
-// ∫ b·y as Q·y plus logarithms (trager.c), checked numerically; NULL with *why unchanged otherwise
+// ∫ b·y as Q·y plus logarithms (trager.c), checked numerically; NULL with *why unchanged otherwise (ELLIPTIC_PROOF
+// when the logs leave a differential of the first kind)
 static Expr* with_logs(const Polynomial* U, const QFn* b, const char** why) {
-    Expr* F = algebraic_with_logs(U, b);
+    bool first_kind = false;
+    Expr* F = algebraic_with_logs(U, b, &first_kind);
+    if (first_kind && squarefree_root(U)) *why = ELLIPTIC_PROOF;   // the logs leave a differential of the first kind
     if (!F) return NULL;
     Expr* f = times_root(b, U);
     bool ok = sqrt_agree_points(F, f, NULL, 0) >= 3;
@@ -1116,12 +1125,13 @@ static Expr* integrate_one_root(const Polynomial* U, const QFn* b, const char** 
                        : integrate_by_power(&c, b, why);
     if (!F && !*why) F = integrate_binomial(&c, b, why);     // no n fits
     QFn Q;
-    if (!F && deg >= 3 && *why != CHEBYSHEV_PROOF && algebraic_antiderivative(U, b, &Q)) {
+    if (!F && deg >= 3 && !sqrt_is_proof(*why) && algebraic_antiderivative(U, b, &Q)) {
         F = times_root(&Q, U);                                 // ∫ b·y = Q·y exactly (algpart.c)
         *why = NULL;
         qfn_free(&Q);
     }
-    if (!F && deg >= 3 && *why != CHEBYSHEV_PROOF) F = with_logs(U, b, why);   // Trager's log part (trager.c)
+    if (!F && deg >= 3 && !sqrt_is_proof(*why)) F = with_logs(U, b, why);   // Trager's log part (trager.c)
+    if (!F && deg >= 3 && !sqrt_is_proof(*why) && first_kind_remains(U, b)) *why = ELLIPTIC_PROOF;
     free_polynomial(c.U);
     return F;
 }
@@ -1476,7 +1486,7 @@ static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
         Expr* P = integrate_signed(&(Piece){ m, S }, &g->c[S], &why);
         if (P) { F = F ? create_add(F, P) : P; continue; }
         if (!why) why = "internal error: a piece failed without a reason";   // never dropped silently
-        if (why == CHEBYSHEV_PROOF) out->part = piece_expr(m, g, S);   // a proof outranks an unsupported piece
+        if (sqrt_is_proof(why)) out->part = piece_expr(m, g, S);   // a proof outranks an unsupported piece
         if (!out->why || out->part) out->why = why;
     }
     if (out->why) { free_expr(F); return NULL; }

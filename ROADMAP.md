@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 1,477 not answered today.
+problems in our input language each item would unblock, out of 696 not answered today.
 
 ## First: reach and trust
 
@@ -47,8 +47,7 @@ depend on, the languages most users work in, and integrals they can actually sta
     shifted cubics (Trager's log part for cube roots, not done; `trager.c` covers square roots only), and 51 with special-function answers that need a
     proof; the cube roots of even quadratics have closed forms], roots of roots whose inner radicand
     is cubic or quartic, such as `sqrt(sqrt(x^4+1)+x^2)/sqrt(x^4+1)` [12], two bases that do not combine such as `x^(1/3)*sqrt(x+1)` [12],
-    and the elliptic cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [972, 37 elementary in Rubi: 23 of them are Rubi rows whose answer is 0, the other 14 need residues of degree above 2 (Q(2^(1/3), sqrt(-3)) for `x/((4-x^3)*sqrt(1-x^3))`: number-field arithmetic of degree 6) or sqrt(3) in the integrand; residues at infinity together with finite poles, or with a non-square leading coefficient, are not done either; purely algebraic answers and Trager's log part for ±sqrt(s) residues are done; of the 977, 251
-    are products of two or three roots such as `1/(sqrt(x)*sqrt(x+1)*sqrt(x+2))`].
+    and the elliptic cases of degree 3 or more that are not binomials xᵐ·(a + b·xⁿ)ᵖ [191, 37 elementary in Rubi: 23 of them are Rubi rows whose answer is 0, the other 14 need residues of degree above 2 (Q(2^(1/3), sqrt(-3)) for `x/((4-x^3)*sqrt(1-x^3))`: number-field arithmetic of degree 6) or sqrt(3) in the integrand. The other 154 have logarithms whose divisor is not torsion of small order, such as `1/((x+2)*sqrt(x^3+1))`: for genus 1 and rational residues Mazur's bound (torsion of order ≤ 12 over Q) would turn the failed search into a proof. Purely algebraic answers, Trager's log part for ±sqrt(s) residues, residues at infinity, and proofs when the logs leave a differential without residues are done].
 11. **Fractional powers beyond indefinite integrals (M):** `simplify`, `differentiate` and definite
     integrals of `x^(1/3)` and the like, and fractional powers with exp, ln, sin or cos [50] or of
     constants such as `2^(1/3)` [19].

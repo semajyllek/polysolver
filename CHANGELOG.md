@@ -119,6 +119,13 @@
   `ln(cos(x))*tan(x)`, `tan(x)/ln(cos(x))`) or by parts when ∫ B has no logarithms (`cos(x)*ln(sin(x))`,
   `ln(tan(x))/cos(x)^4`); a proof for the rest after parts is one for the whole (`ln(x)*sin(x)`, `ln(sin(x))*sin(x)^2`).
   The ln-parts of `sqrtparts.c` now take cofactors with exp, sin and cos. Rubi benchmark: 6,312 solved, 373 proved, 0 wrong.
+- **Elliptic proofs:** under one square root of degree 3 or more, a nonzero rest P·dx/y without residues after Hermite
+  reduction and the logarithms (Trager's finite residues, Pell's at infinity) proves the integral non-elementary: the
+  x^j·dx/y with j ≤ 2g − 1 (and j ≠ g, j ≤ 2g for even degree) are independent modulo exact differentials, and an
+  elementary integral of a differential without residues is algebraic. The split's bounds now allow these rests
+  (deg Q ≥ −1, deg P ≤ deg D + 2g − 1, + 1 for even degree). `1/sqrt(x*(1-x)*(2-x))`, `1/((x+1)*sqrt(x^3+1))`,
+  `1/((x-2)*sqrt(x^3+1))`, `(1+x)/sqrt(x^4+1)`, `1/sqrt(2+cos(x))`. Rubi benchmark: 6,312 solved, 1,154 proved
+  (was 373, every one confirmed by Rubi's special functions), 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

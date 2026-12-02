@@ -69,10 +69,21 @@ typedef struct {
 } HermiteLog;
 bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out);
 void hermite_log_free(HermiteLog* H);
-// ∫ b·y as Q·y plus logarithms (trager.c): residues ±sqrt(s), s rational, at the simple poles off U; NULL otherwise
-Expr* algebraic_with_logs(const Polynomial* U, const QFn* b);
-// λ·ln|A + B·y| with ∫ P/y = it, deg U even, residues at the places at infinity only (pell.c); NULL otherwise
-Expr* pell_log_part(const Polynomial* U, const Polynomial* P);
+// b·y = (Q·y)' + P/y with no poles off U and P ≠ 0 with no residues (deg P <= 2g - 1, or <= 2g with no x^g for even
+// deg U; U squarefree): then ∫ b·y is not elementary. The x^j·dx/y in that range are independent modulo exact
+// differentials, an elementary integral of a differential without residues is algebraic (Liouville), and one
+// regular off ∞ would make P·dx/y exact (algpart.c)
+bool first_kind_remains(const Polynomial* U, const QFn* b);
+bool squarefree_root(const Polynomial* U);                              // U has no repeated factor (algpart.c)
+bool no_residue_rest(const Polynomial* U, const Polynomial* R);         // R ≠ 0 in that range: R·dx/y is not exact
+extern const char ELLIPTIC_PROOF[];
+bool sqrt_is_proof(const char* why);                                    // why is the reason of a proof
+// ∫ b·y as Q·y plus logarithms (trager.c): residues ±sqrt(s), s rational, at the simple poles off U; NULL otherwise,
+// with *first_kind set when the logs leave R·dx/y with no_residue_rest(U, R) (then ∫ b·y is not elementary)
+Expr* algebraic_with_logs(const Polynomial* U, const QFn* b, bool* first_kind);
+// λ·ln|A + B·y| with ∫ P/y = it, deg U even, residues at the places at infinity only (pell.c); NULL otherwise,
+// *first_kind as for algebraic_with_logs
+Expr* pell_log_part(const Polynomial* U, const Polynomial* P, bool* first_kind);
 RischResult integrate_sqrt_parts(const Expr* f);
 RischResult integrate_ln_parts(const Expr* f);                         // sqrtparts.c: ln terms only (the exp/trig path)                       // sqrtparts.c: by parts, ln of algebraic functions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)

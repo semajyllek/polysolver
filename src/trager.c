@@ -383,8 +383,11 @@ static bool find_function(const Logs* L, Class* c) {
 
 // --- the answer ---
 
-// Σ κ_c·s_c·T_c == P/D exactly
-static bool logs_match(const Logs* L) {
+// how P/D compares with the logs' Σ κ_c·s_c·T_c
+typedef enum { LOGS_DIFFER, LOGS_MATCH, LOGS_FIRST_KIND } LogsFit;
+
+// P/D - Σ κ_c·s_c·T_c: 0, or a polynomial R with R·dx/y not exact and without residues, or anything else
+static LogsFit logs_match(const Logs* L) {
     QFn sum = qfn_zero();
     for (int i = 0; i < L->n; i++) {
         QFn T = log_coefficient(L->U, &L->c[i]);
@@ -397,9 +400,10 @@ static bool logs_match(const Logs* L) {
         rat_clear(&ks);
     }
     QFn pd = qfn_from(poly_copy(L->P), poly_copy(L->D)), diff = qfn_add(&sum, &pd, -1);
-    bool same = qfn_is_zero(&diff);
+    LogsFit fit = qfn_is_zero(&diff) ? LOGS_MATCH
+                : polynomial_degree(diff.den) == 0 && no_residue_rest(L->U, diff.num) ? LOGS_FIRST_KIND : LOGS_DIFFER;
     qfn_free(&sum); qfn_free(&pd); qfn_free(&diff);
-    return same;
+    return fit;
 }
 
 // the printed form of g = sqrt(s)·A + B·y: sqrt(m)·A2 + B2·y with sqrt(|s|) = r·sqrt(m), A2 = λ·r·A and B2 = λ·B for
@@ -488,11 +492,11 @@ static Expr* class_term(const Polynomial* U, const Class* c) {
     return t;
 }
 
-Expr* algebraic_with_logs(const Polynomial* U, const QFn* b) {
+Expr* algebraic_with_logs(const Polynomial* U, const QFn* b, bool* first_kind) {
     HermiteLog H;
     if (!hermite_log_split(U, b, &H)) return NULL;
     if (polynomial_degree(H.D) == 0) {                          // residues at infinity only: Pell's equation (pell.c)
-        Expr* t = pell_log_part(U, H.P);
+        Expr* t = pell_log_part(U, H.P, first_kind);
         Expr* F = t && !qfn_is_zero(&H.Q) ? create_add(create_mul(qfn_expr(&H.Q), create_sqrt(create_poly_expr(poly_copy(U)))), t) : t;
         hermite_log_free(&H);
         return F;
@@ -501,7 +505,9 @@ Expr* algebraic_with_logs(const Polynomial* U, const QFn* b) {
     bool ok = classes_of(&L);
     for (int i = 0; ok && i < L.n; i++) ok = find_function(&L, &L.c[i]);
     Expr* F = NULL;
-    if (ok && logs_match(&L)) {
+    LogsFit fit = ok ? logs_match(&L) : LOGS_DIFFER;
+    *first_kind = fit == LOGS_FIRST_KIND;
+    if (fit == LOGS_MATCH) {
         F = qfn_is_zero(&H.Q) ? NULL : create_mul(qfn_expr(&H.Q), create_sqrt(create_poly_expr(poly_copy(U))));
         for (int i = 0; i < L.n; i++) { Expr* t = class_term(U, &L.c[i]); F = F ? create_add(F, t) : t; }
     }

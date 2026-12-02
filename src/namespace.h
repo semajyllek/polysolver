@@ -19,6 +19,7 @@
 #include <gmp.h>
 
 #define CHEBYSHEV_PROOF psi_CHEBYSHEV_PROOF
+#define ELLIPTIC_PROOF psi_ELLIPTIC_PROOF
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_term ps_poly_add_term
@@ -111,6 +112,7 @@
 #define factorization_to_string ps_factorization_to_string
 #define factorize ps_factorize
 #define failure psi_failure
+#define first_kind_remains psi_first_kind_remains
 #define free_bezout ps_bezout_free
 #define free_expr ps_expr_free
 #define free_factorization ps_factorization_free
@@ -236,6 +238,7 @@
 #define mono_clear psi_mono_clear
 #define mono_init_radical psi_mono_init_radical
 #define mono_mul_trig psi_mono_mul_trig
+#define no_residue_rest psi_no_residue_rest
 #define parse_and_simplify ps_parse_simplify
 #define parse_endpoint ps_parse_endpoint
 #define parse_expression psi_parse_expression
@@ -394,11 +397,13 @@
 #define sqf_trig_ctx psi_sqf_trig_ctx
 #define sqrt_agree_points psi_sqrt_agree_points
 #define sqrt_agrees psi_sqrt_agrees
+#define sqrt_is_proof psi_sqrt_is_proof
 #define sqrt_log_part psi_sqrt_log_part
 #define sqrt_shape psi_sqrt_shape
 #define sqrt_shape_free psi_sqrt_shape_free
 #define sqrt_value_at psi_sqrt_value_at
 #define square_free_decompose ps_square_free
+#define squarefree_root psi_squarefree_root
 #define surd_times psi_surd_times
 #define tan_form psi_tan_form
 #define tan_frac psi_tan_frac
