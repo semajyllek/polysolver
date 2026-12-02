@@ -71,6 +71,8 @@ bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out);
 void hermite_log_free(HermiteLog* H);
 // ∫ b·y as Q·y plus logarithms (trager.c): residues ±sqrt(s), s rational, at the simple poles off U; NULL otherwise
 Expr* algebraic_with_logs(const Polynomial* U, const QFn* b);
+// λ·ln|A + B·y| with ∫ P/y = it, deg U even, residues at the places at infinity only (pell.c); NULL otherwise
+Expr* pell_log_part(const Polynomial* U, const Polynomial* P);
 RischResult integrate_sqrt_parts(const Expr* f);                       // sqrtparts.c: by parts, ln of algebraic functions
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
 

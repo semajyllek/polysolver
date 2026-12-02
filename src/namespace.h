@@ -239,6 +239,7 @@
 #define parse_input ps_parse
 #define parse_integrand ps_parse_integrand
 #define partial_fractions psi_partial_fractions
+#define pell_log_part psi_pell_log_part
 #define pf_to_string psi_pf_to_string
 #define pi_50 psi_pi_50
 #define plus psi_plus

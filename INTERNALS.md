@@ -1688,9 +1688,11 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Printing.** A and B are scaled together (g/ḡ unchanged): B monic, then integer coefficients, sqrt(|s|) = r·sqrt(m) folded into A, A's lead positive (the term's sign flips). s > 0 gives κ·sqrt(s)·ln|(sqrt(s)·A + B·y)/(sqrt(s)·A − B·y)|, s < 0 gives −2κ·sqrt(−s)·atan(sqrt(−s)·A/(B·y)). The answer with Q·y is checked numerically at 3 points or more.
 
-**Not here.** Residues at infinity (Pell's equation A² − B²·U = c), residues outside Q(sqrt(s)) (`x/((4-x^3)*sqrt(1-x^3))`), and divisors that are not torsion of order ≤ 12; each refusal keeps the old reason, never a proof.
+**Residues at infinity** (`pell.c`). For even n = deg U, ∞ splits into ∞±, rational when lc(U) is a square, and `hermite_log_split` then allows D = 1 (deg P ≤ genus). With no finite poles the log part is λ·ln(g) for g = A + B·y with divisor m·∞+ − m·∞−, that is A² − B²·U = κ ≠ 0 (Pell's equation). With t = 1/x, S(t) = sqrt(t^n·U(1/t)) as a power series (S(0) = sqrt(lc U), each coefficient from 2·s0·s_j = v_j − Σ s_i·s_(j−i)), Ã = t^m·A(1/t), B̃ = t^(m−n/2)·B(1/t), the zero of order m at ∞− is Ã − B̃·S = O(t^(2m)): a Padé system of 2m equations in 2m − n/2 + 2 unknowns, nontrivial exactly when ∞+ − ∞− is torsion of order dividing m. m runs from n/2 to 24; a null vector is kept when B ≠ 0, A² − B²·U is a nonzero constant κ, and 2κ·P = λ·(2U·(A·B' − A'·B) + A·B·U') for a constant λ (since d/dx ln(A + B·y) = that·y/(2κ·U)). A and B are scaled to integer coefficients (a constant inside the ln). `x/sqrt(x^4+10*x^2-96*x-71)` has m = 8, the classical example.
 
-**Tests.** `test_reg_integrate_trager` pins 4 answers (m = 3, atan, ln + atan) and 2 refusals. On the Rubi benchmark 18 more problems are solved, 0 wrong.
+**Not here.** Residues at infinity together with finite poles or with a non-square lc(U), residues outside Q(sqrt(s)) (`x/((4-x^3)*sqrt(1-x^3))`), and divisors that are not torsion of order ≤ 12; each refusal keeps the old reason, never a proof.
+
+**Tests.** `test_reg_integrate_trager` pins 5 answers (m = 3, atan, ln + atan, Pell with m = 8) and 3 refusals. On the Rubi benchmark 18 more problems are solved, and 2 more by Pell's equation, 0 wrong.
 
 ## 12. CLI Pipeline
 

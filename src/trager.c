@@ -162,8 +162,14 @@ static Matrix* place_matrix(const Places* d) {
     return M;
 }
 
-// the null vector of E (reduced) for free column f, as c->A and c->B
-static void null_pair(const Matrix* E, int f, const Places* d, Class* c) {
+// A and B of a candidate
+typedef struct {
+    Polynomial *A, *B;
+} Pair;
+
+// the null vector of E (reduced) for free column f, as A and B
+static Pair null_pair(const Matrix* E, int f, const Places* d) {
+    Pair c;
     int cols = d->dA + d->dB + 2;
     Rational v[MAX_COLS];
     for (int k = 0; k < cols; k++) { rat_init(&v[k]); rat_set_si(&v[k], k == f ? 1 : 0, 1); }
@@ -172,9 +178,10 @@ static void null_pair(const Matrix* E, int f, const Places* d, Class* c) {
         rat_neg(&v[k], &MAT_AT(E, r, f));
         r++;
     }
-    c->A = create_polynomial(); c->B = create_polynomial();
-    for (int k = 0; k < cols; k++) if (!rat_is_zero(&v[k])) add_term(k <= d->dA ? c->A : c->B, &v[k], k <= d->dA ? k : k - d->dA - 1);
+    c.A = create_polynomial(); c.B = create_polynomial();
+    for (int k = 0; k < cols; k++) if (!rat_is_zero(&v[k])) add_term(k <= d->dA ? c.A : c.B, &v[k], k <= d->dA ? k : k - d->dA - 1);
     for (int k = 0; k < cols; k++) rat_clear(&v[k]);
+    return c;
 }
 
 // whether column c of E is a pivot column
@@ -244,7 +251,8 @@ static bool try_degrees(const Logs* L, Class* c, const Places* d) {
     bool found = false;
     for (int f = 0; f < d->dA + d->dB + 2 && !found; f++) {
         if (is_pivot(E, f)) continue;
-        null_pair(E, f, d, c);
+        Pair p = null_pair(E, f, d);
+        c->A = p.A; c->B = p.B;
         found = !poly_is_zero(c->B) && !poly_is_zero(c->A) && class_kappa(L, c);
         if (!found) { free_polynomial(c->A); free_polynomial(c->B); c->A = c->B = NULL; }
     }
@@ -381,6 +389,12 @@ static Expr* class_term(const Polynomial* U, const Class* c) {
 Expr* algebraic_with_logs(const Polynomial* U, const QFn* b) {
     HermiteLog H;
     if (!hermite_log_split(U, b, &H)) return NULL;
+    if (polynomial_degree(H.D) == 0) {                          // residues at infinity only: Pell's equation (pell.c)
+        Expr* t = pell_log_part(U, H.P);
+        Expr* F = t && !qfn_is_zero(&H.Q) ? create_add(create_mul(qfn_expr(&H.Q), create_sqrt(create_poly_expr(poly_copy(U)))), t) : t;
+        hermite_log_free(&H);
+        return F;
+    }
     Logs L = { U, H.P, H.D, poly_derivative(H.D), .n = 0 };
     bool ok = classes_of(&L);
     for (int i = 0; ok && i < L.n; i++) ok = find_function(&L, &L.c[i]);

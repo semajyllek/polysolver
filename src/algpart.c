@@ -165,7 +165,7 @@ static bool split_holds(const HermiteLog* H, const Sys* S) {
 
 bool hermite_log_split(const Polynomial* U, const QFn* b, HermiteLog* out) {
     Polynomial* D = log_denominator(b->den, U);
-    if (polynomial_degree(D) < 1) { free_polynomial(D); return false; }   // no simple poles off U: no log part here
+    if (polynomial_degree(D) < 1 && polynomial_degree(U) % 2) { free_polynomial(D); return false; }   // no poles off U, one ∞: no logs
     Polynomial* dM = poly_derivative(b->den);
     Sys S = { U, b->num, b->den, poly_gcd(b->den, dM) };
     free_polynomial(dM);

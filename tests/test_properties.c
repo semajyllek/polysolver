@@ -3175,6 +3175,8 @@ static void test_reg_integrate_trager(void) {
         { "(2-2*x-x^2)/((2+x^2)*sqrt(1+x^3))", "2 * atan((x + 1) / sqrt(x^3 + 1))" },                                           // s < 0
         { "(1-x^2)/((1+x^2)*sqrt(1+x^4))", "1/2 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))" },
         { "sqrt(1+x^4)/(1-x^4)", "1/8 * sqrt(2) * ln(abs((sqrt(2) * x + sqrt(x^4 + 1)) / (sqrt(2) * x - sqrt(x^4 + 1)))) + 1/4 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))" },
+        { "x/sqrt(x^4+10*x^2-96*x-71)",                                                     // Pell: residues at ∞, m = 8
+          "1/8 * ln(abs(x^8 + 20x^6 - 128x^5 + 54x^4 - 1408x^3 + 3124x^2 + 10001 + (x^6 + 15x^4 - 80x^3 + 27x^2 - 528x + 781) * sqrt(x^4 + 10x^2 - 96x - 71)))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
@@ -3186,7 +3188,8 @@ static void test_reg_integrate_trager(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[] = { "1/((x+2)*sqrt(x^3+1))",                 // no torsion: elliptic third kind
-                              "x^2/(sqrt(-1+x^4)*(1+x^4))" };          // s is not constant on 1 + x^4
+                              "x^2/(sqrt(-1+x^4)*(1+x^4))",            // s is not constant on 1 + x^4
+                              "x/sqrt(x^4+x+1)" };                     // ∞+ - ∞- not torsion of order <= 24
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i]);
         RischResult r = integrate_sqrt(f);
