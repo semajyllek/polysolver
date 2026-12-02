@@ -113,6 +113,12 @@
   residues are ±sqrt(X) ± sqrt(Y), X, Y = (u ± sqrt(N))/2 rational, and each component is a class of its own (y/sqrt(X)
   at its places is ρ/(X + (s − u)/2), joined across factors by the CRT): `sqrt(1-x^4)/(1+x^4)`,
   `x^2/(sqrt(x^4-1)*(1+x^4))`, `x/((x^3+8)*sqrt(x^3-1))`. Rubi benchmark: 6,278 solved, 0 wrong.
+- **ln with sin/cos:** u = ln(a·x + b) when sin, cos and exp see x only through it (`lnsubst.c`: x = (e^u − b)/a, the
+  integral in u by Risch or exponential sums, e^(k·u) = L^k back; `sin(ln(x))`, `1/(x*(1+sin(ln(x))))`), and the ln terms
+  B·ln(H)^k by "the derivative divides" (B = c·H'/H with c rational, decided exactly in the tan(H) field:
+  `ln(cos(x))*tan(x)`, `tan(x)/ln(cos(x))`) or by parts when ∫ B has no logarithms (`cos(x)*ln(sin(x))`,
+  `ln(tan(x))/cos(x)^4`); a proof for the rest after parts is one for the whole (`ln(x)*sin(x)`, `ln(sin(x))*sin(x)^2`).
+  The ln-parts of `sqrtparts.c` now take cofactors with exp, sin and cos. Rubi benchmark: 6,312 solved, 373 proved, 0 wrong.
 - **README examples tested:** `tools/readme_examples.py`, part of `make check`, runs every
   `$ ./polysolver` example in README.md's console blocks (157) and compares the output exactly.
 

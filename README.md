@@ -1269,7 +1269,8 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - denominators with independent exponentials, such as `exp(x)/(exp(x)+exp(x^2))`;
   - `exp(1/x)`, `sin(1/x)`, and constants such as `exp(3)` or `cos(1)`;
   - `ln(2x)·ln(x)` and `exp(x)·ln(exp(x))`, where the outer ln lies in the inner tower (a new constant `ln 2`, or `ln(exp(x)) = x`);
-  - an outer ln in a denominator whose residues are algebraic numbers of degree 7 or more, or of degree above 6 in the outer ln, three or more levels, `exp` of a non-polynomial (`exp(exp(x))`), and `ln` together with `sin` or `cos`;
+  - an outer ln in a denominator whose residues are algebraic numbers of degree 7 or more, or of degree above 6 in the outer ln, three or more levels, and `exp` of a non-polynomial (`exp(exp(x))`);
+  - `ln` together with `sin` or `cos` beyond the substitution u = ln(a·x + b) and the ln terms by parts or "the derivative divides" (`sin(ln(x))` gives `1/2 * x * sin(ln(abs(x))) - 1/2 * x * cos(ln(abs(x)))`, `ln(cos(x))*tan(x)` gives `-1/2 * ln(abs(cos(x)))^2`, `cos(x)*ln(sin(x))` gives `sin(x) * ln(abs(sin(x))) - sin(x)`, and `ln(x)*sin(x)` is proved non-elementary since the rest after parts is cos(x)/x), such as `sin(x*ln(x))`;
   - definite integrals with `ln`; with a sum of sin/cos or exp in a denominator over an infinite range, or whose denominator has coefficients depending on x (`1/(x+exp(x))`) or a nonlinear argument (`1/(2+cos(x^2))`); and where such a denominator vanishes at a point where the numerator may too (`x/sin(x)` on `[-1, 1]`, which is finite there);
   - definite integrals over a range where a coefficient's denominator vanishes, even when the integrand stays finite (`sin(x)/x` on `[0, 1]`);
   - infinite ranges where some exp/sin/cos term does not decay exponentially: `cos(x)/x` on `[1, inf]` converges but is refused, and so is the divergent `exp(x)` on `[0, inf]`.

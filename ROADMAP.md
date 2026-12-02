@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 1,513 not answered today.
+problems in our input language each item would unblock, out of 1,477 not answered today.
 
 ## First: reach and trust
 
@@ -64,8 +64,8 @@ depend on, the languages most users work in, and integrals they can actually sta
 ## Exp, ln, sin and cos (Risch)
 
 15. **Residues of degree 7 or more (M)** [16], such as `exp(x)/(exp(7x)+2)` and `1/(sin(x)^7+2)`.
-16. **exp or ln together with a sin/cos denominator (M)** [16, and 49 for ln with sin/cos], such as `exp(x)/(1+cos(x))`; also ln
-    with sin or cos.
+16. **exp or ln together with a sin/cos denominator (M)** [16, and 15 for ln with sin/cos], such as `exp(x)/(1+cos(x))`; also ln
+    with sin or cos beyond u = ln(a·x + b) and parts, such as `sin(x*ln(x))` (mostly special functions in Rubi).
 17. **Independent exponentials in a denominator (L),** such as `exp(x)/(exp(x)+exp(x^2))`.
 18. **Non-polynomial arguments (L)** [64], such as `exp(1/x)`, `sin(1/x)` and `exp(exp(x))`; also
     constants like `exp(3)` and `cos(1)`.

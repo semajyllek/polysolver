@@ -1614,7 +1614,7 @@ static void test_reg_integrate_log(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    const char* outside[] = { "ln(2x)*ln(x)", "ln(3)", "ln(x)*sin(x)" };
+    const char* outside[] = { "ln(2x)*ln(x)", "ln(3)", "sin(x*ln(x))" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
@@ -1850,7 +1850,7 @@ static void test_reg_integrate_trig(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    const char* outside[] = { "exp(x)/(1+cos(x))", "1/(1+cos(x)+cos(x^2))", "sin(1/x)", "cos(1)*x", "ln(x)*sin(x)", "sin(sin(x))" };
+    const char* outside[] = { "exp(x)/(1+cos(x))", "1/(1+cos(x)+cos(x^2))", "sin(1/x)", "cos(1)*x", "sin(x*ln(x))", "sin(sin(x))" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
@@ -2158,7 +2158,7 @@ static void test_reg_integrate_tan(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
-    const char* outside[] = { "1/(sin(x)^7+2)", "ln(x)/(1+cos(x))", "1/(1+sin(x)*cos(1))" };   // residues of degree 14 first
+    const char* outside[] = { "1/(sin(x)^7+2)", "ln(x)*x/(1+cos(x))", "1/(1+sin(x)*cos(1))" };   // residues of degree 14 first
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
@@ -3166,6 +3166,43 @@ static void test_reg_integrate_alg_part(void) {
     free_expr(f);
     printf("  test_reg_integrate_alg_part PASSED (%zu exact, 1 proof, 1 refused)\n", sizeof ok / sizeof ok[0]);
 }
+// ln with sin/cos (lnsubst.c, sqrtparts.c): u = ln(a·x + b) when sin, cos and exp see x only through it; else the
+// derivative divides (B = c·H'/H, c exact through tan(H)) or by parts (∫ B without logs); a proof for the rest
+// after parts is one for the whole
+static void test_reg_integrate_ln_trig(void) {
+    const char* ok[][2] = {
+        { "sin(ln(x))", "1/2 * x * sin(ln(abs(x))) - 1/2 * x * cos(ln(abs(x)))" },
+        { "1/(x*(1+sin(ln(x))))", "-2 / (tan(1/2 * ln(abs(x))) + 1)" },                      // e^u/e^u merged
+        { "ln(cos(x))*tan(x)", "-1/2 * ln(abs(cos(x)))^2" },                                  // the derivative divides
+        { "tan(x)/ln(cos(x))", "-ln(abs(ln(abs(cos(x)))))" },
+        { "cos(x)*ln(sin(x))", "sin(x) * ln(abs(sin(x))) - sin(x)" },                         // by parts
+        { "ln(tan(x))/cos(x)^4", "(1/3 * tan(x)^3 + tan(x)) * ln(abs(tan(x))) - 1/9 * tan(x)^3 - tan(x)" },
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        Expr* f = parse_input(ok[i][0]);
+        RischResult r = integrate_exp(f);
+        if (r.status != RISCH_OK) fprintf(stderr, "ln trig: %s: %s\n", ok[i][0], r.reason);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        free_expr(r.result); free_expr(f);
+    }
+    const char* proved[] = { "ln(sin(x))*sin(x)^2", "ln(x)*sin(x)" };   // the rests x·cot(x) and cos(x)/x (Ci)
+    for (size_t i = 0; i < 2; i++) {
+        Expr* g = parse_input(proved[i]);
+        RischResult p = integrate_exp(g);
+        assert(p.status == RISCH_NONELEMENTARY);
+        free_expr(p.result); free_expr(g);
+    }
+    Expr* f;
+    RischResult r;
+    f = parse_input("ln(exp(cos(x)))");                            // exp of a non-polynomial in the rest: refused
+    r = integrate_exp(f);
+    assert(r.status == RISCH_UNSUPPORTED && !r.result);
+    free_expr(f);
+    printf("  test_reg_integrate_ln_trig PASSED (%zu exact, 2 proofs, 1 refused)\n", sizeof ok / sizeof ok[0]);
+}
+
+
 
 // Trager's log part for one root of degree >= 3 (trager.c): residues ±sqrt(s), s rational, at the simple poles off U;
 // g = sqrt(s)·A + B·y vanishing m times there from a linear system mod D^m; κ fixed by an exact identity
@@ -3525,6 +3562,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_sqrt_parts);
     RUN(test_reg_integrate_alg_part);
     RUN(test_reg_integrate_trager);
+    RUN(test_reg_integrate_ln_trig);
     RUN(test_reg_definite_sqrt);
     RUN(test_reg_integrate_abs);
     RUN(test_lrt_direct);

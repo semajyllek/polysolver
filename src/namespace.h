@@ -135,6 +135,9 @@
 #define integrate_expsum psi_integrate_expsum
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
+#define integrate_ln_parts psi_integrate_ln_parts
+#define integrate_ln_substituted psi_integrate_ln_substituted
+#define integrate_ln_trig psi_integrate_ln_trig
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt

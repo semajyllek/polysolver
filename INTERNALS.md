@@ -1666,6 +1666,8 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Tests.** `test_reg_integrate_sqrt_parts` pins 5 answers and 2 refusals. On the Rubi benchmark, 37 problems are solved, such as `ln(x + sqrt(1 + x^2))`, `x*ln(x)/sqrt(x^2-1)` and the `x^k*ln(-1+4x+4*sqrt(x^2-x))` family, with 0 wrong; powers of x add about 33 more.
 
+**ln with sin/cos and exp.** The ln decomposition takes any cofactor without ln (roots, exp, sin, cos), and a power k of each ln (ln(h)^k for k ≤ 6, or 1/ln(h)). For each term B·ln(H)^k, "the derivative divides" comes first: q = B/(H'/H) must be a rational constant c, decided exactly (`exact_constant`: Q(x) by `canonicalize`, the tan(H) field by `tan_form` (num and den both constant in θ, their ratio in Q), the exp field by `exp_form`, roots by `simplify_sqrt`); then the term is c·ln(H)^(k+1)/(k+1), or c·ln|ln H| for k = −1 (`ln(cos(x))*tan(x)`, `tan(x)/ln(cos(x))`). Otherwise k must be 1 and ∫ B must have no ln, atan or RootSum (exp, sin, cos allowed), and the term goes by parts. Each piece goes to the integrator its functions call for (`integrate_any`). The trig integrator calls this (`integrate_ln_trig`) when f has ln, after u = ln(a·x + b) (§11.23).
+
 ### 11.21 Algebraic antiderivatives under one root of any degree (`algpart.c`)
 
 **Problem.** ∫ b·y, y = sqrt(U), deg U ≥ 3, b ∈ Q(x). The integral is generally elliptic, but it may be Q·y with Q ∈ Q(x): exactly when Q' + Q·U'/(2U) = b.
@@ -1695,6 +1697,16 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 **Not here.** Residues at infinity together with finite poles or with a non-square lc(U), residues of degree above 2 (Q(2^(1/3), sqrt(−3))) (`x/((4-x^3)*sqrt(1-x^3))`), and divisors that are not torsion of order ≤ 12; each refusal keeps the old reason, never a proof.
 
 **Tests.** `test_reg_integrate_trager` pins 6 answers (m = 3, atan, ln + atan, quadratic residues, Pell with m = 8) and 3 refusals. On the Rubi benchmark 18 more problems are solved, 2 more by Pell's equation and 3 by quadratic residues, 0 wrong.
+
+### 11.23 u = ln(a·x + b) with sin, cos and exp (`lnsubst.c`)
+
+**When.** f has ln and sin/cos, every ln in f is ln(L) for one linear L (the first ln's argument), and sin, cos and exp see x only through ln(L). x elsewhere may appear anywhere rationally.
+
+**Substitution.** ln(L) → u, x → X(u) = (e^u − b)/a, times dx/du = e^u/a. The exp factors of the product are merged into one (`merge_exps`): x·(1/x) gives e^u/e^u, which the integrators would otherwise see as exp with a sin/cos denominator. The integral in u goes to `integrate_exp` (Risch, exponential sums, tan(H)).
+
+**Back.** e^(k·u) → L^k (negative k as 1/L^k; any other exp argument refuses), u → ln(L), and the answer is checked numerically where f is real (L > 0). Only answers are carried back, not proofs.
+
+**Tests.** `test_reg_integrate_ln_trig` pins 6 answers (substitution, the derivative divides, by parts), 2 proofs and 1 refusal. On the Rubi benchmark, 34 problems are solved and 2 more proved non-elementary (`ln(sin(x))*sin(x)^2`, `ln(sin(sqrt(x)))`), 0 wrong.
 
 ## 12. CLI Pipeline
 

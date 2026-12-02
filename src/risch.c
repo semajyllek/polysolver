@@ -754,6 +754,10 @@ static RischResult integrate_tan(const ExpForm* F) {
 
 // sin/cos: exponential sums first (expsum.c); a sum in a denominator goes to θ = tan(H)
 static RischResult integrate_trig(const Expr* f) {
+    if (expr_has_ln(f)) {                                     // ln with sin/cos: u = ln(L), then by parts (lnsubst.c, sqrtparts.c)
+        RischResult s = integrate_ln_trig(f);
+        if (s.status != RISCH_UNSUPPORTED) return s;
+    }
     RischResult r = integrate_expsum(f);
     if (r.status != RISCH_UNSUPPORTED || r.reason != EXPSUM_SUM_DIVISOR) return r;
     ExpForm F = tan_form(f);
