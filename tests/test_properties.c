@@ -2701,7 +2701,8 @@ static void test_reg_integrate_chebyshev(void) {
 }
 
 // square roots of rational functions: sqrt(P/Q) = sqrt(P)/sqrt(Q) (or sqrt(-P)/sqrt(-Q)) wherever it is real,
-// the signs those of P and Q at the rightmost point where P/Q > 0
+// the signs those of P and Q at the rightmost point where P/Q > 0; when that answer fails the check (the
+// integrand real where P/Q < 0), sqrt(P·Q)/|Q|, exact wherever Q ≠ 0
 static void test_reg_integrate_rational_radicand(void) {
     const char* ok[][2] = {
         { "sqrt(1/x)", "2 * sqrt(x)" },
@@ -2714,6 +2715,9 @@ static void test_reg_integrate_rational_radicand(void) {
         { "sqrt(1/(x^2+1))", "ln(abs(x + sqrt(x^2 + 1)))" },
         { "sqrt(x/(x+1))*sqrt(x+1)", "2/3x * sqrt(x)" },
         { "(1/x)^(3/2)", "-2 * sqrt(x) / x" },
+        { "x^(7/2)/sqrt(2+3/x)", "(1/9x^4 - 4/21x^3 + 12/35x^2 - 24/35x + 72/35) * sqrt(x) * sqrt(2x^2 + 3x) * sqrt(x^2) / x^2" },  // real on (-3/2, 0) too
+        { "sqrt(x)*sqrt(3x+5x^2)", "(2/5x^2 + 2/25x - 12/125) * sqrt(x) * sqrt(5x^2 + 3x) / x" },   // the check's roots principal at -0.31
+        { "cos(x)^(3/2)*(2+2/cos(x))^(3/2)", "sqrt(cos(x)^2) / cos(x) * (4/3 * cos(x) + 20/3) * sin(x) * sqrt(cos(x)) * sqrt(2 * cos(x)^2 + 2 * cos(x)) / (cos(x)^2 + cos(x))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);

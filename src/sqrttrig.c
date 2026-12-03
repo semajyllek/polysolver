@@ -119,9 +119,10 @@ static Expr* dx_dt(const SqfTrig* t) {
 }
 
 // ∫ f through one map: the answer or proof in t, or unsupported
-static RischResult through(const Expr* f, const SqfTrig* t) {
+static RischResult through(const Expr* f, const SqrtSetup* setup) {
+    const SqfTrig* t = setup->trig;
     SqfCtx c0 = sqf_trig_ctx(t);                               // for U0 alone
-    RischResult r = integrate_algebraic(f, &(SqrtSetup){ c0.domain, t }), out = { RISCH_UNSUPPORTED, NULL, r.reason };
+    RischResult r = integrate_algebraic(f, &(SqrtSetup){ c0.domain, t, setup->exact_quotients }), out = { RISCH_UNSUPPORTED, NULL, r.reason };
     if (r.status != RISCH_UNSUPPORTED) {
         Expr* back = image(r.result, &(Image){ t, c0.U[0] });
         if (back && r.status == RISCH_NONELEMENTARY) out = (RischResult){ r.status, create_mul(back, dx_dt(t)), r.reason };
@@ -134,7 +135,7 @@ static RischResult through(const Expr* f, const SqfTrig* t) {
     return out;
 }
 
-RischResult integrate_trig_root(const Expr* f) {
+RischResult integrate_trig_root(const Expr* f, bool exact_quotients) {
     long g = 0;
     RischResult r = { RISCH_UNSUPPORTED, NULL, "a square root together with exp, ln, sin or cos is not supported yet" };
     if (!trig_scan(f, &g) || !g) return r;
@@ -142,7 +143,7 @@ RischResult integrate_trig_root(const Expr* f) {
     RischResult best = { RISCH_UNSUPPORTED, NULL, NULL };
     size_t best_len = 0;
     for (int k = SQF_TAN; k <= SQF_COS; k++) {                // every map: the shortest answer, else a proof
-        r = through(f, &(SqfTrig){ (SqfTrigKind)k, g });
+        r = through(f, &(SqrtSetup){ SQF_LINE, &(SqfTrig){ (SqfTrigKind)k, g }, exact_quotients });   // domain unused
         if (r.status == RISCH_UNSUPPORTED) {
             if (!why || strstr(why, "another square root")) why = r.reason;   // the first informative reason
             continue;

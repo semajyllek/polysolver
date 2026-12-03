@@ -1379,6 +1379,12 @@ static bool real_somewhere(const SqfCtx* m, const Sqf* g) {
 // atan(z) need z real (|Im z| tiny), RootSums are not evaluated: *ok false
 static double complex eval_c(const Expr* e, double x, bool* ok);
 
+// z taken as real when its imaginary part is rounding noise: cpow(-0.31, 2) has Im ≈ -1e-17, and a root of
+// -0.45 - 1e-17·i lands on the other side of the cut (csqrt gives -i·sqrt(0.45), not the principal i·sqrt(0.45))
+static double complex denoised(double complex z) {
+    return fabs(cimag(z)) <= 1e-12 * cabs(z) ? creal(z) : z;
+}
+
 static double complex eval_c_binop(const Expr* e, double x, bool* ok) {
     double complex l = eval_c(e->binop.left, x, ok), r = eval_c(e->binop.right, x, ok);
     switch (e->binop.op) {
@@ -1386,7 +1392,7 @@ static double complex eval_c_binop(const Expr* e, double x, bool* ok) {
         case OP_SUB: return l - r;
         case OP_MUL: return l * r;
         case OP_DIV: if (r == 0) *ok = false; return l / r;
-        default: return cpow(l, r);
+        default: return cpow(denoised(l), r);                 // principal powers, as for f's own roots
     }
 }
 
@@ -1398,7 +1404,7 @@ static double real_of(double complex z, bool* ok) {
 
 static double complex eval_c(const Expr* e, double x, bool* ok) {
     switch (e->type) {
-        case EXPR_SQRT: return csqrt(eval_c(e->fn_arg, x, ok));
+        case EXPR_SQRT: return csqrt(denoised(eval_c(e->fn_arg, x, ok)));
         case EXPR_BINOP: return eval_c_binop(e, x, ok);
         case EXPR_NEG: return -eval_c(e->operand, x, ok);
         case EXPR_LN: {
@@ -1521,6 +1527,7 @@ static Expr* integrate_pieces(const SqfCtx* m, const Sqf* g, Failure* out) {
 
 RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s) {
     SqfCtx m = s->trig ? sqf_trig_ctx(s->trig) : (SqfCtx){ .n = 0, .domain = s->domain };
+    m.exact_quotients = s->exact_quotients;
     Sqf g;
     RischResult r = { RISCH_UNSUPPORTED, NULL, NULL };
     if (!(s->trig ? sqf_form_dx(f, &m, &g) : sqf_form(f, &m, &g))) { r.reason = m.why; sqf_ctx_free(&m); return r; }
@@ -1634,14 +1641,14 @@ static Expr* from_u_map(const Expr* c, const void* g) { return from_u(c, *(const
 // ∫ f for f algebraic in e^(g·x): ∫ f(u)/(g·u) du over u > 0, then u = e^(g·x) (d/dx F(e^(g·x)) =
 // g·e^(g·x)·F'(e^(g·x))); elementary in u exactly when in x, so a proof carries over (its part
 // p(u) becomes p(e^(g·x))·g·e^(g·x))
-static RischResult integrate_exp_root(const Expr* f, long g) {
+static RischResult integrate_exp_root(const Expr* f, long g, bool exact_quotients) {
     Expr* fu = to_u(f, g);
     Polynomial* gu = create_polynomial();
     Rational gr = rat_from_int(g);
     add_term(gu, &gr, 1);
     Expr* dudx = poly_in_exp(gu, g);                       // g·e^(g·x)
     Expr* h = create_div(fu, create_poly_expr(gu));
-    RischResult r = integrate_algebraic(h, &(SqrtSetup){ SQF_POSITIVE, NULL }), out = { r.status, NULL, r.reason };
+    RischResult r = integrate_algebraic(h, &(SqrtSetup){ SQF_POSITIVE, NULL, exact_quotients }), out = { r.status, NULL, r.reason };
     if (r.status != RISCH_UNSUPPORTED) {
         Expr* back = from_u(r.result, g);
         if (back && r.status == RISCH_NONELEMENTARY) back = create_mul(back, expr_copy(dudx));
@@ -1679,11 +1686,21 @@ RischResult integrate_sqrt(const Expr* f) {
     return p.status != RISCH_UNSUPPORTED ? p : r;
 }
 
-RischResult integrate_sqrt_plain(const Expr* f) {
+// one attempt of integrate_sqrt_plain, roots of quotients split or exact (SqfCtx.exact_quotients)
+static RischResult plain_attempt(const Expr* f, bool exact_quotients) {
     long g = 0;
-    if (expr_has_exp(f) && exp_scan(f, &g) && g) return integrate_exp_root(f, g);
-    if (expr_has_trig(f) && !expr_has_exp(f)) return integrate_trig_root(f);
-    return integrate_algebraic(f, &(SqrtSetup){ SQF_LINE, NULL });
+    if (expr_has_exp(f) && exp_scan(f, &g) && g) return integrate_exp_root(f, g, exact_quotients);
+    if (expr_has_trig(f) && !expr_has_exp(f)) return integrate_trig_root(f, exact_quotients);
+    return integrate_algebraic(f, &(SqrtSetup){ SQF_LINE, NULL, exact_quotients });
+}
+
+// the split sqrt(P)/sqrt(Q) first (shorter answers); when its answer fails the check, sqrt(P·Q)/|Q|
+RischResult integrate_sqrt_plain(const Expr* f) {
+    RischResult split = plain_attempt(f, false);
+    if (split.status != RISCH_UNSUPPORTED || !split.reason || !strstr(split.reason, "internal check failed")) return split;
+    RischResult exact = plain_attempt(f, true);
+    if (exact.status == RISCH_UNSUPPORTED) return split;
+    return exact;
 }
 
 // --- values at a point, for definite integrals ---

@@ -525,9 +525,25 @@ static bool radical_over_positive(SqfCtx* c, const QFn* q, Sqf* out) {
     return ok;
 }
 
+// sqrt(P/Q) = sqrt(P·Q)/|Q| wherever Q ≠ 0 (P/Q < 0: both sides i·sqrt(|P/Q|)), |Q| = sqrt(Q²) through sign roots
+static bool radical_exact_quotient(SqfCtx* c, const QFn* q, Sqf* out) {
+    Polynomial *product = poly_multiply(q->num, q->den), *square = poly_multiply(q->den, q->den);
+    Sqf root, absolute;
+    bool ok = radical_poly(c, product, &root);
+    if (ok && !(ok = radical_poly(c, square, &absolute))) sqf_free(&root);
+    if (ok) {
+        Sqf inverse = sqf_inv(c, &absolute);
+        *out = sqf_mul(c, &root, &inverse);
+        sqf_free(&root); sqf_free(&absolute); sqf_free(&inverse);
+    }
+    free_polynomial(product); free_polynomial(square);
+    return ok;
+}
+
 static bool radical(SqfCtx* c, const QFn* q, Sqf* out) {
     if (polynomial_degree(q->den) == 0) return radical_poly(c, q->num, out);   // the denominator is monic: 1
     if (c->reserved && positive_everywhere(q->den)) return radical_over_positive(c, q, out);
+    if (c->exact_quotients) return radical_exact_quotient(c, q, out);
     Rational m1 = rat_from_int(-1);
     bool flip = flip_signs(q);
     Polynomial *P = flip ? poly_scale(q->num, &m1) : poly_copy(q->num), *Q = flip ? poly_scale(q->den, &m1) : poly_copy(q->den);
@@ -756,7 +772,8 @@ bool sqf_form_dx(const Expr* e, SqfCtx* c, Sqf* f) {
 }
 
 SqfCtx sqf_ctx_copy(const SqfCtx* c) {
-    SqfCtx d = { .n = c->n, .domain = c->domain, .trig = c->trig, .reserved = c->reserved };
+    SqfCtx d = { .n = c->n, .domain = c->domain, .trig = c->trig, .reserved = c->reserved,
+                 .exact_quotients = c->exact_quotients };
     for (int i = 0; i < c->n; i++) { d.U[i] = poly_copy(c->U[i]); d.sign[i] = c->sign[i]; }
     return d;
 }

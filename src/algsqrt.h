@@ -44,6 +44,7 @@ Expr* sqrt_value_at(const Expr* g, const Polynomial* U, const Rational* x0);
 typedef struct {
     SqfDomain domain;
     const SqfTrig* trig;
+    bool exact_quotients;                                            // SqfCtx.exact_quotients
 } SqrtSetup;
 RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (times dt/dx with trig) in x
 bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
@@ -57,7 +58,7 @@ typedef struct {
 } ConicParam;
 bool conic_param(const Polynomial* U, ConicParam* out);
 void conic_param_free(ConicParam* C);                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
-RischResult integrate_trig_root(const Expr* f);                        // sqrttrig.c: x = tan, sin or cos of g·t
+RischResult integrate_trig_root(const Expr* f, bool exact_quotients);  // sqrttrig.c: x = tan, sin or cos of g·t
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
 // In these comments U is the radicand, b the cofactor of y = sqrt(U), Q the algebraic part, P/D the log part.
 // Q with ∫ b·sqrt(U) = Q·sqrt(U) exactly, for any deg U (algpart.c); false when there is none

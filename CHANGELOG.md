@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Roots of quotients where two imaginary roots cancel:** sqrt(P/Q) is split as sqrt(P)/sqrt(Q), equal only
+  where P/Q > 0; when the integrand is real elsewhere too (`x^(7/2)/sqrt(2+3/x)` on (-3/2, 0),
+  `cos(x)^(3/2)*(2+2/cos(x))^(3/2)`) and that answer fails the check, the integral is taken again with
+  sqrt(P·Q)/|Q|, exact wherever Q ≠ 0. The numeric check treats a radicand whose imaginary part is rounding
+  noise as real (cpow(-0.31, 2) has Im ≈ -1e-17, which flipped csqrt and failed correct answers such as
+  ∫ sqrt(x)·sqrt(3x+5x^2)), and integration by parts simplifies an algebraic rest before integrating it.
+  Rubi with parameters: 31,445 solved (was 30,857), self-check failures 35 (was 569), 0 wrong; the plain
+  run unchanged.
 - **Shifted arguments under a root:** when every exp, sin and cos argument is a multiple of one c + d·x
   (`sqrt(2+2*sin(5+7x))`, `cos(5+7x)^3/(2+3*sin(5+7x))^(3/2)`), the integral is taken in u = c + d·x and
   put back (`sqrtsubst.c`); only k·x was taken before. Rubi with parameters specialized: 30,857 solved

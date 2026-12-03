@@ -27,7 +27,9 @@ typedef struct {
 // on a domain other than the line, a square h² with no root inside comes out of a root as ±h; with trig,
 // sin/cos convert through U[0], which no written root may reuse (the first `reserved` roots). A sign root
 // (sign[i]) is |p| = sqrt(p²) for an irreducible p: y_i² = p² and y_i' = (p'/p)·y_i like any root, and
-// y_i/p = ±1 is constant where p ≠ 0
+// y_i/p = ±1 is constant where p ≠ 0. exact_quotients writes sqrt(P/Q) as sqrt(P·Q)/|Q|, equal to it wherever
+// Q ≠ 0, instead of sqrt(P)/sqrt(Q), equal only where P/Q > 0 (shorter, but wrong where two imaginary roots
+// make the integrand real: x^(7/2)/sqrt(2 + 3/x) on (-3/2, 0))
 typedef struct {
     int n;
     Polynomial* U[SQF_ROOTS];
@@ -36,6 +38,7 @@ typedef struct {
     SqfDomain domain;
     const SqfTrig* trig;
     int reserved;
+    bool exact_quotients;
 } SqfCtx;
 
 // Σ c[S]·y_S for S < size (a power of 2, at most 2^n); the coefficients beyond are 0

@@ -252,8 +252,21 @@ static bool one_part(Parts* parts, const LogTerm* term) {
     return by_parts(parts, term, log_deriv);
 }
 
+// the rest in one canonical form when it is algebraic: as written it can mix sqrt(x + 1)·sqrt(x) with
+// sqrt((x + 1)/x), real where f is not (-1 < x < 0) and there unequal to its own conversion, which the
+// integrator's check would then reject (∫ ln(sqrt((x + 1)/x))); unchanged otherwise
+static void canonical_rest(Parts* parts) {
+    if (!expr_has_sqrt(parts->rest) || expr_has_exp(parts->rest) || expr_has_trig(parts->rest) || expr_has_ln(parts->rest)) return;
+    const char* why = NULL;
+    Expr* simplified = simplify_sqrt(parts->rest, &why);
+    if (!simplified) return;
+    free_expr(parts->rest);
+    parts->rest = simplified;
+}
+
 // the answer from the parts and the integral of the rest, checked against the integrand
 static RischResult finish(Parts* parts, const Expr* integrand) {
+    canonical_rest(parts);
     RischResult rest_result = integrate_any(parts->rest);
     // ∫ f elementary would make ∫ rest elementary
     if (rest_result.status == RISCH_NONELEMENTARY) { free_expr(parts->integrated); return rest_result; }
