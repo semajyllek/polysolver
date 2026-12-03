@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Roots of sin and cos together:** when u = tan, sin or cos of g·x all leave a root of an expression in
+  sqrt(1 ± u²) (`sqrt(cos(x))*sqrt(2+2*sin(x))`, `sin(x)^(3/2)/cos(x)^(3/2)`, `sqrt(sin(x)*tan(x))`), the half
+  angle u = tan(g·x/2) makes sin and cos rational and the roots roots of rational functions of u; proofs carry
+  over (`sqrt(sin(x))*sqrt(cos(x))`). Rubi: 6,344 solved (was 6,315); with parameters 31,613 solved (was
+  31,445), 10,172 proved (was 9,968), 0 wrong.
 - **Roots of quotients where two imaginary roots cancel:** sqrt(P/Q) is split as sqrt(P)/sqrt(Q), equal only
   where P/Q > 0; when the integrand is real elsewhere too (`x^(7/2)/sqrt(2+3/x)` on (-3/2, 0),
   `cos(x)^(3/2)*(2+2/cos(x))^(3/2)`) and that answer fails the check, the integral is taken again with

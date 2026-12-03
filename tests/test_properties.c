@@ -2880,6 +2880,9 @@ static void test_reg_integrate_trig_root(void) {
         { "sin(2x)/sqrt(1+cos(x)^2)", "-2 * sqrt(cos(x)^2 + 1)" },
         { "sqrt(2+2*sin(5+7*x))", "-2/7 * cos(7x + 5) * sqrt(2 * sin(7x + 5) + 2) / (sin(7x + 5) + 1)" },  // u = 7x + 5 first
         { "exp(2+3*x)*sqrt(1+exp(2+3*x))", "(2/9 * exp(3x + 2) + 2/9) * sqrt(exp(3x + 2) + 1)" },
+        // the half angle u = tan(x/2) when every map leaves a root of y0: |sin|/sqrt(cos) = -2·sign(sin)·sqrt(cos)
+        { "sqrt(sin(x)*tan(x))", "-2 * sqrt(tan(1/2x)^2) * sqrt(-tan(1/2x)^4 + 1) / (tan(1/2x)^3 + tan(1/2x))" },
+        { "1/(sqrt(cos(x))*sqrt(2+2*sin(x)))", "-sqrt(-tan(1/2x)^2 + 1) * sqrt(2 * tan(1/2x)^2 + 4 * tan(1/2x) + 2) / (tan(1/2x)^2 + 2 * tan(1/2x) + 1)" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
@@ -2890,7 +2893,8 @@ static void test_reg_integrate_trig_root(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
-    const char* proved[] = { "sqrt(cos(x))", "1/sqrt(sin(2x))", "1/sqrt(2+cos(x))", "1/sqrt(2+cos(1+3*x))" };   // the last: dx/y left in u = cos(x)
+    const char* proved[] = { "sqrt(cos(x))", "1/sqrt(sin(2x))", "1/sqrt(2+cos(x))", "1/sqrt(2+cos(1+3*x))",
+                             "sqrt(sin(x))*sqrt(cos(x))" };   // the last in u = tan(x/2): sqrt(2u)·sqrt(1 - u²)   // the last: dx/y left in u = cos(x)
     for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
         Expr* f = parse_input(proved[i]);
         RischResult r = integrate_sqrt(f);
@@ -2898,7 +2902,6 @@ static void test_reg_integrate_trig_root(void) {
         free_expr(r.result); free_expr(f);
     }
     const char* refused[][2] = {
-        { "sqrt(sin(x)*tan(x))", "|cos|" },                        // sin²/cos: a root meeting y0 in every map
         { "1/((3+cos(x)^2)*sqrt(2+cos(x)))", "degree 3" },         // elliptic third kind, irrational poles
         { "x*sqrt(sin(x))", "together with" },                     // x outside sin
         { "sqrt(sin(1+x))*cos(2+x)", "together with" },            // arguments not multiples of one c + d·x

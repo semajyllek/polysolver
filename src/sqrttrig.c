@@ -2,7 +2,9 @@
 // cos(g·t) maps Q(sin, cos) onto Q(x)(y0) as differential fields (D_t = g·(1 + x²)·D_x, g·y0·D_x or
 // -g·y0·D_x), so ∫ f dt is the algebraic ∫ f·dt/dx dx (algsqrt.c), exact, its proofs proofs in t;
 // then x and y0 are put back as tan, sin or cos (y0 = 1/cos, cos or sin). All three are tried; the shortest
-// answer is kept, or else a proof.
+// answer is kept, or else a proof. When all refuse, the half angle u = tan(g·t/2): sin and cos of g·t are
+// rational in u, so roots of sin and cos together (sqrt(cos)·sqrt(2 + 2·sin), sin^(3/2)/cos^(3/2)) become
+// roots of rational functions of u rather than roots of an expression in y0.
 #include "algsqrt.h"
 #include <stdlib.h>
 #include <string.h>
@@ -135,6 +137,90 @@ static RischResult through(const Expr* f, const SqrtSetup* setup) {
     return out;
 }
 
+// --- the half angle u = tan(φ/2), φ = g·t: cos(m·φ) + i·sin(m·φ) = (1 + i·u)^(2m)/(1 + u²)^m ---
+
+// 1 + x²
+static Polynomial* one_plus_square(void) {
+    Rational one = rat_one_val();
+    Polynomial* p = create_polynomial();
+    add_term(p, &one, 2); add_term(p, &one, 0);
+    rat_clear(&one);
+    return p;
+}
+
+// x
+static Polynomial* polynomial_x(void) {
+    Rational one = rat_one_val();
+    Polynomial* p = create_polynomial();
+    add_term(p, &one, 1);
+    rat_clear(&one);
+    return p;
+}
+
+// cos(m·φ) or sin(m·φ) as a rational function of u (written as x), m any integer
+static Expr* half_angle_value(bool sine, long m) {
+    Rational one = rat_one_val(), minus_one = rat_from_int(-1);
+    Polynomial *real = poly_constant(&one), *imaginary = create_polynomial(), *x = polynomial_x();
+    for (long i = 0; i < 2 * labs(m); i++) {                 // (real + i·imaginary)·(1 + i·u)
+        Polynomial *x_real = poly_multiply(x, real), *x_imaginary = poly_multiply(x, imaginary);
+        Polynomial *next_real = poly_subtract(real, x_imaginary), *next_imaginary = poly_add(imaginary, x_real);
+        free_polynomial(real); free_polynomial(imaginary); free_polynomial(x_real); free_polynomial(x_imaginary);
+        real = next_real; imaginary = next_imaginary;
+    }
+    Polynomial* base = one_plus_square();
+    Polynomial* denominator = poly_pow(base, (unsigned)labs(m));
+    Polynomial* numerator = !sine ? poly_copy(real) : m < 0 ? poly_scale(imaginary, &minus_one) : poly_copy(imaginary);
+    free_polynomial(real); free_polynomial(imaginary); free_polynomial(x); free_polynomial(base);
+    rat_clear(&one); rat_clear(&minus_one);
+    return create_rational_fn(numerator, denominator);
+}
+
+// e with every sin/cos(k·t) as its rational function of u = tan(g·t/2) (k = m·g)
+static Expr* half_angle_image(const Expr* e, long g) {
+    long k;
+    switch (e->type) {
+        case EXPR_SIN: case EXPR_COS:
+            sqf_linear(e->fn_arg, &k);
+            return half_angle_value(e->type == EXPR_SIN, k / g);
+        case EXPR_NEG: return create_neg(half_angle_image(e->operand, g));
+        case EXPR_SQRT: return create_sqrt(half_angle_image(e->fn_arg, g));
+        case EXPR_BINOP: return binop_image(e->binop.op, half_angle_image(e->binop.left, g), half_angle_image(e->binop.right, g));
+        default: return expr_copy(e);                          // constants
+    }
+}
+
+// sin(g·t/2) or cos(g·t/2), t written as x
+static Expr* half_trig(bool sine, long g) {
+    Rational half_g = rat_from_si(g, 2);
+    Polynomial* argument = create_polynomial();
+    add_term(argument, &half_g, 1);
+    rat_clear(&half_g);
+    Expr* a = create_poly_expr(argument);
+    return sine ? create_sin(a) : create_cos(a);
+}
+
+// ∫ f through u = tan(g·t/2): dt = 2/(g·(1 + u²)) du, the integral in u by integrate_sqrt (no trig left), u put
+// back and checked in t; a proof's part p(u) becomes p(T)·(g/2)·(1 + T²)
+static RischResult through_half_angle(const Expr* f, long g) {
+    Rational two_over_g = rat_from_si(2, g), half_g = rat_from_si(g, 2);
+    Expr* dt_du = create_rational_fn(poly_constant(&two_over_g), one_plus_square());   // 2/(g·(1 + u²))
+    Expr* h = create_mul(half_angle_image(f, g), dt_du);
+    RischResult r = integrate_sqrt(h), out = { RISCH_UNSUPPORTED, NULL, r.reason };
+    if (r.status != RISCH_UNSUPPORTED) {
+        Expr* T = create_div(half_trig(true, g), half_trig(false, g));
+        Expr* back = expr_subst_x(r.result, T);
+        if (r.status == RISCH_NONELEMENTARY) {
+            Expr* du_dt = create_mul(create_const_rat(&half_g), create_add(create_const(1), create_pow(expr_copy(T), create_const(2))));
+            out = (RischResult){ r.status, create_mul(back, du_dt), r.reason };
+        } else if (!sqrt_agrees(back, f)) { free_expr(back); out.reason = "internal check failed: the half-angle integral does not differentiate back"; }
+        else out = (RischResult){ RISCH_OK, back, NULL };
+        free_expr(T);
+    }
+    free_expr(r.result); free_expr(h);
+    rat_clear(&two_over_g); rat_clear(&half_g);
+    return out;
+}
+
 RischResult integrate_trig_root(const Expr* f, bool exact_quotients) {
     long g = 0;
     RischResult r = { RISCH_UNSUPPORTED, NULL, "a square root together with exp, ln, sin or cos is not supported yet" };
@@ -156,6 +242,9 @@ RischResult integrate_trig_root(const Expr* f, bool exact_quotients) {
         else free_expr(r.result);
     }
     if (best.status != RISCH_UNSUPPORTED) return best;
+    if (exact_quotients) { r.reason = why; return r; }         // the half angle runs once, not per retry
+    RischResult half = through_half_angle(f, g);
+    if (half.status != RISCH_UNSUPPORTED) return half;
     r.reason = why;
     return r;
 }
