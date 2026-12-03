@@ -18,12 +18,24 @@ depend on, the languages most users work in, and integrals they can actually sta
 3. **WebAssembly build (M):** compile the library to WASM (Emscripten) with a small JavaScript
    API and an npm package, so web pages, notebooks and calculators get exact integration on the
    client. Nothing comparable exists for JavaScript.
-4. **Symbolic parameters and several variables (L).** Stage 1 is done: parameters in `simplify` and `differentiate`
-    over Q(a, b, ...)(x). Next, in stages: rational integration over K = Q(a, b, ...) (Hermite and
-    Lazard–Rioboo–Trager need only gcds and resultants; answers piecewise by sign, collapsed by `--assume`,
-    with conditions such as a ≠ 0), then exp/ln/sin/cos over K(x), then roots of expressions in the parameters;
-    `factor` with parameters needs multivariate factoring. `∫ 1/(x^2+a^2)`, with case splits where
-    the answer depends on a parameter's sign or on a parameter being zero. For users, this is
+4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
+    `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 4,712 of 49,287 distinct
+    integrands with their parameters kept, 0 wrong). The misses, by what the integrand has:
+    - 10,831 only exp/ln/sin/cos (stage 3: the Risch machinery over K(x), whose coefficient arithmetic is already
+      per-type templates).
+    - 11,950 only roots or fractional powers (stage 4).
+    - 3,276 only inverse functions.
+    - 17,452 a mixture of these.
+    - 986 a denominator factor of degree ≥ 3 with parameters that the input does not split. This needs factoring
+      over K (multivariate factoring, which `factor` with parameters needs too), or Lazard–Rioboo–Trager with
+      RootSums over K.
+
+    Also left:
+    the special values the conditions exclude (`1/(a*x+b)` at `a = 0`: substitute and recurse when a condition is
+    one letter), denominators printed factored instead of expanded (`-1/2 / (b^3*x^2 + 2*a*b^2*x + a^2*b)` is
+    `-1/(2*b*(a + b*x)^2)`), definite integrals, and `ps_integrate` in the public API (one `Expr*` cannot carry
+    cases). For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization
     each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 35,411 solved, 14,367

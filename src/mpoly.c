@@ -3,6 +3,7 @@
 // In these comments v is the main letter of a step, cont_v the gcd of the coefficients of the powers of v, pp_v the
 // primitive part a/cont_v(a), and prem_v the pseudo-remainder in v.
 #include "mpoly.h"
+#include "modgcd.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -118,14 +119,22 @@ int mv_degree(const MPoly* a, char letter) {
 
 // --- arithmetic ---
 
+// a ± b by merging the two sorted term lists (no sort)
 MPoly mv_add(const MPoly* a, const MPoly* b, int sign) {
     MTerm* t = terms(a->n + b->n);
-    for (int i = 0; i < a->n; i++) t[i] = term_like(&a->t[i], &a->t[i].c);
-    for (int j = 0; j < b->n; j++) {
-        t[a->n + j] = term_like(&b->t[j], &b->t[j].c);
-        if (sign < 0) rat_neg(&t[a->n + j].c, &t[a->n + j].c);
+    int i = 0, j = 0, n = 0;
+    while (i < a->n || j < b->n) {
+        int c = i == a->n ? -1 : j == b->n ? 1 : mono_cmp(&a->t[i], &b->t[j]);
+        if (c > 0) { t[n++] = term_like(&a->t[i], &a->t[i].c); i++; continue; }
+        MTerm r = term_like(&b->t[j], &b->t[j].c);
+        if (sign < 0) rat_neg(&r.c, &r.c);
+        if (c == 0) rat_add(&r.c, &r.c, &a->t[i++].c);
+        j++;
+        if (rat_is_zero(&r.c)) rat_clear(&r.c);
+        else t[n++] = r;
     }
-    return normalized(t, a->n + b->n);
+    if (n == 0) { free(t); return mv_zero(); }
+    return (MPoly){ t, n };
 }
 
 // s·t, exponents added
@@ -139,6 +148,12 @@ static MTerm term_product(const MTerm* s, const MTerm* t) {
 
 MPoly mv_mul(const MPoly* a, const MPoly* b) {
     MTerm* t = terms(a->n * b->n);
+    if (a->n == 1 || b->n == 1) {                      // one term: the order is kept (lex is a monomial order)
+        const MPoly *one = a->n == 1 ? a : b, *many = a->n == 1 ? b : a;
+        for (int i = 0; i < many->n; i++) t[i] = term_product(&one->t[0], &many->t[i]);
+        if (many->n == 0 || rat_is_zero(&one->t[0].c)) { free(t); return mv_zero(); }
+        return (MPoly){ t, many->n };
+    }
     for (int i = 0; i < a->n; i++)
         for (int j = 0; j < b->n; j++) t[i * b->n + j] = term_product(&a->t[i], &b->t[j]);
     return normalized(t, a->n * b->n);
@@ -185,22 +200,47 @@ static bool term_quotient(const MTerm* s, const MTerm* t, MTerm* q) {
     return true;
 }
 
+// rest − step·b, where step·lt(b) cancels rest's leading term: one merge that moves rest's terms (rest taken) and
+// computes only b's products
+static MPoly minus_multiple(MPoly rest, const MTerm* step, const MPoly* b) {
+    MTerm* t = terms(rest.n + b->n);
+    int i = 1, j = 1, n = 0;
+    rat_clear(&rest.t[0].c);
+    while (i < rest.n || j < b->n) {
+        MTerm p;
+        if (j < b->n) { p = term_product(step, &b->t[j]); rat_neg(&p.c, &p.c); }
+        int c = i == rest.n ? -1 : j == b->n ? 1 : mono_cmp(&rest.t[i], &p);
+        if (c > 0) { t[n++] = rest.t[i++]; if (j < b->n) rat_clear(&p.c); continue; }
+        if (c == 0) { rat_add(&p.c, &p.c, &rest.t[i].c); rat_clear(&rest.t[i].c); i++; }
+        j++;
+        if (rat_is_zero(&p.c)) rat_clear(&p.c);
+        else t[n++] = p;
+    }
+    free(rest.t);
+    if (n == 0) { free(t); return mv_zero(); }
+    return (MPoly){ t, n };
+}
+
 bool mv_divexact(const MPoly* a, const MPoly* b, MPoly* quotient) {
-    MPoly rest = mv_copy(a), q = mv_zero();
-    bool ok = !mv_is_zero(b);
+    if (mv_is_zero(b)) return false;
+    if (mv_is_zero(a)) { *quotient = mv_zero(); return true; }
+    for (char l = 'a'; l <= 'z'; l++) if (mv_degree(a, l) < mv_degree(b, l)) return false;   // b too high in a letter
+    MPoly rest = mv_copy(a);
+    MTerm* q = terms(1);
+    int n = 0, cap = 1;
+    bool ok = true;
     while (ok && !mv_is_zero(&rest)) {                 // clear the leading term of the rest with b's
         MTerm step;
         ok = term_quotient(&rest.t[0], &b->t[0], &step);
         if (!ok) break;
-        MPoly s = { terms(1), 1 };
-        s.t[0] = step;
-        MPoly sb = mv_mul(&s, b), r2 = mv_add(&rest, &sb, -1), q2 = mv_add(&q, &s, 1);
-        mv_free(&s); mv_free(&sb); mv_free(&rest); mv_free(&q);
-        rest = r2; q = q2;
+        rest = minus_multiple(rest, &step, b);
+        if (n == cap) { cap *= 2; q = realloc(q, (size_t)cap * sizeof(MTerm)); }
+        q[n++] = step;                                 // the quotient's terms come in descending order
     }
     mv_free(&rest);
-    if (ok) *quotient = q;
-    else mv_free(&q);
+    MPoly qp = n ? (MPoly){ q, n } : (free(q), mv_zero());
+    if (ok) *quotient = qp;
+    else mv_free(&qp);
     return ok;
 }
 
@@ -233,8 +273,7 @@ static char main_letter(const MPoly* a, const MPoly* b) {
     return 0;
 }
 
-// the coefficient of v^k (v removed)
-static MPoly coeff_of(const MPoly* a, char v, int k) {
+MPoly mv_coeff(const MPoly* a, char v, int k) {
     MTerm* t = terms(a->n);
     int n = 0;
     for (int i = 0; i < a->n; i++) {
@@ -245,18 +284,16 @@ static MPoly coeff_of(const MPoly* a, char v, int k) {
     return normalized(t, n);
 }
 
-// a·v^k
-static MPoly times_power(const MPoly* a, char v, int k) {
+MPoly mv_times_power(const MPoly* a, char v, int k) {
     MPoly r = mv_copy(a);
     for (int i = 0; i < r.n; i++) r.t[i].e[slot(v)] += k;
     return r;
 }
 
-// cont_v(a): the gcd of the coefficients of the powers of v
-static MPoly content_in(const MPoly* a, char v) {
+MPoly mv_content(const MPoly* a, char v) {
     MPoly g = mv_zero();
     for (int k = mv_degree(a, v); k >= 0; k--) {
-        MPoly c = coeff_of(a, v, k), h = mv_gcd(&g, &c);
+        MPoly c = mv_coeff(a, v, k), h = mv_gcd(&g, &c);
         mv_free(&c); mv_free(&g);
         g = h;
     }
@@ -272,7 +309,7 @@ static MPoly divided(const MPoly* a, const MPoly* c) {
 
 // pp_v(a)
 static MPoly primitive_in(const MPoly* a, char v) {
-    MPoly c = content_in(a, v), p = divided(a, &c);
+    MPoly c = mv_content(a, v), p = divided(a, &c);
     mv_free(&c);
     return p;
 }
@@ -280,9 +317,9 @@ static MPoly primitive_in(const MPoly* a, char v) {
 // prem_v(a, b): lc_v(b)^j·a reduced by b until its degree in v is below b's
 static MPoly prem_in(const MPoly* a, const MPoly* b, char v) {
     int db = mv_degree(b, v);
-    MPoly r = mv_copy(a), lb = coeff_of(b, v, db);
+    MPoly r = mv_copy(a), lb = mv_coeff(b, v, db);
     for (int dr = mv_degree(&r, v); !mv_is_zero(&r) && dr >= db; dr = mv_degree(&r, v)) {
-        MPoly lr = coeff_of(&r, v, dr), scaled = mv_mul(&lb, &r), step = mv_mul(&lr, b), shifted = times_power(&step, v, dr - db);
+        MPoly lr = mv_coeff(&r, v, dr), scaled = mv_mul(&lb, &r), step = mv_mul(&lr, b), shifted = mv_times_power(&step, v, dr - db);
         mv_free(&r);
         r = mv_add(&scaled, &shifted, -1);
         mv_free(&lr); mv_free(&scaled); mv_free(&step); mv_free(&shifted);
@@ -371,21 +408,306 @@ static MPoly primitive_gcd(const MPoly* a, const MPoly* b, char v) {
     return prs_gcd(a, b, v);
 }
 
+// the letters occurring in a, as a bit mask over the slots
+static unsigned letters_of(const MPoly* a) {
+    unsigned mask = 0;
+    for (int i = 0; i < a->n; i++)
+        for (int k = 0; k < MP_VARS; k++) if (a->t[i].e[k]) mask |= 1u << k;
+    return mask;
+}
+
+// whether s and t have the same exponents on the letters of mask
+static bool same_on(const MTerm* s, const MTerm* t, unsigned mask) {
+    for (int k = 0; k < MP_VARS; k++) if ((mask >> k & 1u) && s->e[k] != t->e[k]) return false;
+    return true;
+}
+
+// the gcd of b and every coefficient of a viewed as a polynomial in the letters of mask (b free of them): the gcd of
+// a and b, since it divides b; stops early at 1
+static MPoly gcd_with_coefficients(const MPoly* a, const MPoly* b, unsigned mask) {
+    MPoly g = mv_copy(b);
+    bool* used = calloc((size_t)(a->n > 0 ? a->n : 1), sizeof(bool));
+    for (int i = 0; i < a->n && !mv_is_const(&g); i++) {
+        if (used[i]) continue;
+        MTerm* t = terms(a->n);
+        int n = 0;
+        for (int j = i; j < a->n; j++) {               // the terms with a's i-th exponents on mask, those letters removed
+            if (used[j] || !same_on(&a->t[i], &a->t[j], mask)) continue;
+            used[j] = true;
+            t[n] = term_like(&a->t[j], &a->t[j].c);
+            for (int k = 0; k < MP_VARS; k++) if (mask >> k & 1u) t[n].e[k] = 0;
+            n++;
+        }
+        MPoly c = normalized(t, n), h = mv_gcd(&g, &c);
+        mv_free(&c); mv_free(&g);
+        g = h;
+    }
+    free(used);
+    return g;
+}
+
+// a polynomial in the one letter at slot k as a Polynomial, and back
+static Polynomial* univariate(const MPoly* a, int k) {
+    Polynomial* p = create_polynomial();
+    for (int i = 0; i < a->n; i++) add_term(p, &a->t[i].c, a->t[i].e[k]);
+    return p;
+}
+
+static MPoly from_univariate(const Polynomial* p, int k) {
+    MPoly m = mv_from_poly(p);
+    for (int i = 0; i < m.n; i++) { int e = m.t[i].e[slot('x')]; m.t[i].e[slot('x')] = 0; m.t[i].e[k] = e; }
+    return m;
+}
+
+// the slot of the only letter of mask, -1 unless there is exactly one
+static int only_letter(unsigned mask) {
+    if (!mask || (mask & (mask - 1))) return -1;
+    int k = 0;
+    while (!(mask >> k & 1u)) k++;
+    return k;
+}
+
+// a shortcut for mv_gcd: one letter in both (the modular univariate gcd), or the letters of one inside the other's
+// (gcd_with_coefficients); false when neither applies
+static bool gcd_shortcut(const MPoly* a, const MPoly* b, MPoly* out) {
+    unsigned la = letters_of(a), lb = letters_of(b);
+    int k = only_letter(la | lb);
+    if (k >= 0 && la == lb) {
+        Polynomial *pa = univariate(a, k), *pb = univariate(b, k), *g = poly_gcd_fast(pa, pb);
+        *out = normal(from_univariate(g, k));
+        free_polynomial(pa); free_polynomial(pb); free_polynomial(g);
+        return true;
+    }
+    if (la != lb && (lb & ~la) == 0) { *out = normal(gcd_with_coefficients(a, b, la & ~lb)); return true; }
+    if (la != lb && (la & ~lb) == 0) { *out = normal(gcd_with_coefficients(b, a, lb & ~la)); return true; }
+    return false;
+}
+
+// --- heuristic gcd (Char, Geddes, Gonnet): letters evaluated at large integers ξ, the gcd of the images read back
+// from its ξ-adic digits, kept only when it divides both (then it is the gcd); the PRS otherwise ---
+
+enum { HEU_TRIES = 6, HEU_MAX_BITS = 200000, HEU_MAX_LETTERS = 3 };   // tries per level, the largest ξ^deg attempted, and
+                                                                      // the most letters (ξ grows with each level)
+
+// the largest |coefficient| of a polynomial with integer coefficients, into *norm
+static void max_norm(const MPoly* a, mpz_t norm) {
+    mpz_set_ui(norm, 0);
+    for (int i = 0; i < a->n; i++) if (mpz_cmpabs(mpq_numref(a->t[i].c.val), norm) > 0) mpz_abs(norm, mpq_numref(a->t[i].c.val));
+}
+
+// a at letter v = ξ (v removed)
+static MPoly evaluated(const MPoly* a, char v, const mpz_t xi) {
+    MTerm* t = terms(a->n);
+    mpz_t p;
+    mpz_init(p);
+    for (int i = 0; i < a->n; i++) {
+        t[i] = term_like(&a->t[i], &a->t[i].c);
+        mpz_pow_ui(p, xi, (unsigned long)t[i].e[slot(v)]);
+        mpz_mul(mpq_numref(t[i].c.val), mpq_numref(t[i].c.val), p);
+        t[i].e[slot(v)] = 0;
+    }
+    mpz_clear(p);
+    return normalized(t, a->n);
+}
+
+// Σ digit_k·v^k from the ξ-adic expansion of γ (taken); false past max_degree
+// one evaluation point of the heuristic: letter v = ξ, and the most digits a gcd can have (its degree bound + 1)
+typedef struct {
+    char v;
+    mpz_srcptr xi;
+    int max_degree;
+} HeuPoint;
+
+static bool from_digits(MPoly gamma, const HeuPoint* at, MPoly* out) {
+    char v = at->v;
+    mpz_srcptr xi = at->xi;
+    MPoly g = mv_zero();
+    for (int k = 0; !mv_is_zero(&gamma); k++) {
+        if (k > at->max_degree) { mv_free(&gamma); mv_free(&g); return false; }
+        int n = gamma.n;
+        MTerm* t = terms(n);
+        mpz_t half;
+        mpz_init(half);
+        mpz_fdiv_q_2exp(half, xi, 1);
+        for (int i = 0; i < n; i++) {                    // the digit: symmetric residues; γ ← (γ − digit)/ξ
+            t[i] = term_like(&gamma.t[i], &gamma.t[i].c);
+            mpz_fdiv_r(mpq_numref(t[i].c.val), mpq_numref(gamma.t[i].c.val), xi);
+            if (mpz_cmp(mpq_numref(t[i].c.val), half) > 0) mpz_sub(mpq_numref(t[i].c.val), mpq_numref(t[i].c.val), xi);
+            mpz_sub(mpq_numref(gamma.t[i].c.val), mpq_numref(gamma.t[i].c.val), mpq_numref(t[i].c.val));
+            mpz_divexact(mpq_numref(gamma.t[i].c.val), mpq_numref(gamma.t[i].c.val), xi);
+            t[i].e[slot(v)] = k;
+        }
+        mpz_clear(half);
+        gamma = normalized(gamma.t, n);
+        MPoly digit = normalized(t, n), sum = mv_add(&g, &digit, 1);
+        mv_free(&digit); mv_free(&g);
+        g = sum;
+    }
+    *out = g;
+    return true;
+}
+
+static bool heu_gcd(const MPoly* a, const MPoly* b, MPoly* out);
+
+// the integer gcd of the coefficients of a and b (no letters left in one of them)
+static MPoly integer_gcd(const MPoly* a, const MPoly* b) {
+    mpz_t g;
+    mpz_init(g);
+    for (int i = 0; i < a->n; i++) mpz_gcd(g, g, mpq_numref(a->t[i].c.val));
+    for (int i = 0; i < b->n; i++) mpz_gcd(g, g, mpq_numref(b->t[i].c.val));
+    Rational c;
+    rat_init(&c);
+    mpq_set_z(c.val, g);
+    MPoly m = mv_const(&c);
+    rat_clear(&c); mpz_clear(g);
+    return m;
+}
+
+// one try at ξ for the pair ab[0], ab[1]: the gcd of the images at v = ξ, read back and checked by division
+static bool heu_try(const MPoly ab[2], mpz_srcptr xi, MPoly* out) {
+    const MPoly *a = &ab[0], *b = &ab[1];
+    char v = main_letter(a, b);
+    MPoly ea = evaluated(a, v, xi), eb = evaluated(b, v, xi), gamma, g, q = mv_zero();
+    bool ok = heu_gcd(&ea, &eb, &gamma);
+    mv_free(&ea); mv_free(&eb);
+    HeuPoint at = { v, xi, mv_degree(a, v) < mv_degree(b, v) ? mv_degree(a, v) : mv_degree(b, v) };
+    if (!ok || !from_digits(gamma, &at, &g)) return false;
+    Rational unit;
+    rat_init(&unit);
+    MPoly p = mv_primitive(&g, &unit);
+    rat_clear(&unit);
+    mv_free(&g);
+    ok = mv_divexact(a, &p, &q);
+    mv_free(&q);
+    ok = ok && mv_divexact(b, &p, &q);
+    mv_free(&q);
+    if (ok) {                                          // the gcd over Z: times the gcd of the integer contents
+        MPoly c = integer_gcd(a, b);
+        *out = mv_mul(&p, &c);
+        mv_free(&c);
+    }
+    mv_free(&p);
+    return ok;
+}
+
+// the gcd over Z of a and b with integer coefficients, up to sign; false when the heuristic gives up
+static bool heu_gcd(const MPoly* a, const MPoly* b, MPoly* out) {
+    if (mv_is_const(a) || mv_is_const(b)) { *out = integer_gcd(a, b); return true; }
+    char v = main_letter(a, b);
+    if (mv_degree(a, v) <= 0 || mv_degree(b, v) <= 0) return false;   // left to the content route
+    mpz_t xi, na, nb;
+    mpz_inits(xi, na, nb, NULL);
+    max_norm(a, na); max_norm(b, nb);
+    mpz_set(xi, mpz_cmp(na, nb) < 0 ? na : nb);
+    mpz_mul_ui(xi, xi, 2);
+    mpz_add_ui(xi, xi, 29);
+    bool ok = false;
+    int degree = mv_degree(a, v) > mv_degree(b, v) ? mv_degree(a, v) : mv_degree(b, v);
+    for (int k = 0; k < HEU_TRIES && !ok; k++) {
+        if (mpz_sizeinbase(xi, 2) * (size_t)degree > HEU_MAX_BITS) break;
+        ok = heu_try((const MPoly[2]){ *a, *b }, xi, out);
+        mpz_mul_ui(xi, xi, 73794);                     // the next ξ: about 2.73 times larger, not a simple ratio
+        mpz_fdiv_q_ui(xi, xi, 27011);
+    }
+    mpz_clears(xi, na, nb, NULL);
+    return ok;
+}
+
+// the normalized gcd by the heuristic, with integer forms of a and b; false when it gives up
+static bool heuristic_gcd(const MPoly* a, const MPoly* b, MPoly* out) {
+    if (__builtin_popcount(letters_of(a) | letters_of(b)) > HEU_MAX_LETTERS) return false;
+    Rational ua, ub;
+    rat_init(&ua); rat_init(&ub);
+    MPoly pa = mv_primitive(a, &ua), pb = mv_primitive(b, &ub), g;
+    bool ok = heu_gcd(&pa, &pb, &g);
+    if (ok) *out = normal(g);
+    rat_clear(&ua); rat_clear(&ub);
+    mv_free(&pa); mv_free(&pb);
+    return ok;
+}
+
 MPoly mv_gcd(const MPoly* a, const MPoly* b) {
     if (mv_is_zero(a)) return normal(mv_copy(b));
     if (mv_is_zero(b)) return normal(mv_copy(a));
     char v = main_letter(a, b);
     if (!v) return mv_const_si(1);
+    MPoly quick;
+    if (gcd_shortcut(a, b, &quick) || heuristic_gcd(a, b, &quick)) return quick;
     if (mv_degree(a, v) <= 0 || mv_degree(b, v) <= 0) {           // one is constant in v: only contents meet
-        MPoly ca = mv_degree(a, v) > 0 ? content_in(a, v) : mv_copy(a), cb = mv_degree(b, v) > 0 ? content_in(b, v) : mv_copy(b);
+        MPoly ca = mv_degree(a, v) > 0 ? mv_content(a, v) : mv_copy(a), cb = mv_degree(b, v) > 0 ? mv_content(b, v) : mv_copy(b);
         MPoly g = mv_gcd(&ca, &cb);
         mv_free(&ca); mv_free(&cb);
         return g;
     }
-    MPoly ca = content_in(a, v), cb = content_in(b, v), c = mv_gcd(&ca, &cb);
+    MPoly ca = mv_content(a, v), cb = mv_content(b, v), c = mv_gcd(&ca, &cb);
     MPoly pa = divided(a, &ca), pb = divided(b, &cb), g = primitive_gcd(&pa, &pb, v), gp = primitive_in(&g, v), out = mv_mul(&c, &gp);
     mv_free(&ca); mv_free(&cb); mv_free(&c); mv_free(&pa); mv_free(&pb); mv_free(&g); mv_free(&gp);
     return normal(out);
+}
+
+// --- square roots ---
+
+// the square root of the term t when its coefficient is a square of Q and its exponents are even
+static bool term_sqrt(const MTerm* t, MTerm* root) {
+    if (rat_is_negative(&t->c) || !mpz_perfect_square_p(mpq_numref(t->c.val)) || !mpz_perfect_square_p(mpq_denref(t->c.val))) return false;
+    for (int k = 0; k < MP_VARS; k++) {
+        if (t->e[k] % 2) return false;
+        root->e[k] = t->e[k] / 2;
+    }
+    rat_init(&root->c);
+    mpz_sqrt(mpq_numref(root->c.val), mpq_numref(t->c.val));
+    mpz_sqrt(mpq_denref(root->c.val), mpq_denref(t->c.val));
+    return true;
+}
+
+// the one-term polynomial t, taken
+static MPoly single(MTerm t) {
+    MPoly p = { terms(1), 1 };
+    p.t[0] = t;
+    return p;
+}
+
+// whether q·q is at least the monomial of t in lex order (a root's terms square to no less than a's last term)
+static bool square_reaches(const MTerm* q, const MTerm* t) {
+    MTerm sq;
+    for (int k = 0; k < MP_VARS; k++) sq.e[k] = 2 * q->e[k];
+    return mono_cmp(&sq, t) >= 0;
+}
+
+// r's next term: lt(a - r²)/(2·lt(r)), smaller than r's last and squaring to at least a's last term (ROOT_TERM);
+// ROOT_DONE when a - r² = 0, ROOT_NONE when no such term exists
+typedef enum { ROOT_TERM, ROOT_DONE, ROOT_NONE } RootStep;
+
+static RootStep next_root_term(const MPoly* a, const MPoly* r, MTerm* q) {
+    MPoly sq = mv_mul(r, r), rest = mv_add(a, &sq, -1);
+    mv_free(&sq);
+    bool done = mv_is_zero(&rest), ok = false;
+    if (!done) {
+        MTerm twice = term_like(&r->t[0], &r->t[0].c);
+        rat_add(&twice.c, &twice.c, &twice.c);
+        ok = term_quotient(&rest.t[0], &twice, q);
+        rat_clear(&twice.c);
+        if (ok && (mono_cmp(q, &r->t[r->n - 1]) >= 0 || !square_reaches(q, &a->t[a->n - 1]))) { rat_clear(&q->c); ok = false; }
+    }
+    mv_free(&rest);
+    return done ? ROOT_DONE : ok ? ROOT_TERM : ROOT_NONE;
+}
+
+bool mv_sqrt(const MPoly* a, MPoly* root) {
+    MTerm top;
+    if (mv_is_zero(a)) { *root = mv_zero(); return true; }
+    if (!term_sqrt(&a->t[0], &top)) return false;
+    MPoly r = single(top);
+    MTerm q;
+    RootStep step;
+    while ((step = next_root_term(a, &r, &q)) == ROOT_TERM) {   // r grows term by term from the top, like a long division
+        MPoly t = single(q), sum = mv_add(&r, &t, 1);
+        mv_free(&t); mv_free(&r);
+        r = sum;
+    }
+    if (step == ROOT_DONE) *root = r;
+    else mv_free(&r);
+    return step == ROOT_DONE;
 }
 
 // --- conversions ---

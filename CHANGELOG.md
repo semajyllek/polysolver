@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Parameters, stage 2: rational integration over Q(a, b, ...).** `integrate` takes rational functions in x and
+  parameters. The answer is printed in cases when it depends on a sign (`if a > 0: atan(x / sqrt(a)) / sqrt(a)`,
+  `if a < 0: ...`), followed by the conditions every case needs (`provided a != 0`). `--assume "a > 0, b < 0"`
+  picks the case and drops the conditions it settles, and a sign that every term agrees on is decided without
+  asking (`1/(x^2+b^2+1)` is one atan). Hermite reduction and the partial fractions are one linear system over
+  Q[a, b, ...] (Horowitz–Ostrogradsky), solved fraction-free with a shared determinant and checked as a polynomial
+  identity. The denominator is split along the factors the input writes (`(x+a)*(x+b)`). Each part has a closed
+  form: c·ln for linear factors, κ·ln|P| when the numerator is κ·P', and for quadratics two logs, one atan, or
+  cases by the sign of the discriminant (exact multivariate square roots). A factor of degree 3 or more that the
+  input does not split is refused when it has parameters, as factoring over them is not supported yet; without
+  parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). The log forms record the quadratic's leading
+  coefficient as a condition (`1/(a*x^2+b*x+c)` needs `a != 0` for its log case).
+  - **Faster multivariate gcd:** a modular univariate path; the gcd with the coefficients when one side's letters
+    are a subset of the other's; the heuristic gcd for up to 3 letters; merge-based addition; and in-place exact
+    division. A Rubi-shaped integrand went from over 60 s to 0.15 s.
+  - **New benchmark mode:** `tools/bench_rubi.py --symbolic` runs Rubi's problems with their parameters kept and
+    judges the case that applies at two specializations ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)). Of
+    49,287 distinct integrands, 4,712 are solved, 0 wrong, 0 timeouts. Of the rest, 10,831 have only
+    exp/ln/sin/cos, 11,950 only roots, 3,276 only inverse functions and 17,452 a mixture, all together with
+    parameters (the next stages); 986 have an unsplit factor of degree 3 or more with parameters in it.
+  - **Test leak fixed:** a pre-existing leak in a test (`test_reg_integrate_trager`) is fixed, so the suite reports
+    0 leaks.
 - **Parameters, stage 1:** letters other than x (not e or i) are parameters. `simplify` and `differentiate` take
   rational functions in x and the parameters exactly, over Q(a, b, ...)(x): `(x^2-a^2)/(x-a)` is `x + a`, and the
   derivative of `(a*x+b)/(c*x+d)` is `(a*d - b*c) / (c^2*x^2 + 2*c*d*x + d^2)`. New multivariate polynomials

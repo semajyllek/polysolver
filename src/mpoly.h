@@ -39,10 +39,16 @@ MPoly mv_mul(const MPoly* a, const MPoly* b);
 MPoly mv_scale(const MPoly* a, const Rational* c);
 MPoly mv_pow(const MPoly* a, unsigned k);
 MPoly mv_derivative(const MPoly* a, char letter);
+MPoly mv_coeff(const MPoly* a, char letter, int k);    // the coefficient of letter^k (letter removed)
+MPoly mv_times_power(const MPoly* a, char letter, int k); // a·letter^k
 bool  mv_divexact(const MPoly* a, const MPoly* b, MPoly* quotient);   // a = quotient·b exactly; false otherwise
 
 // gcd over Q, normalized by mv_primitive (1 when a and b have no common factor)
 MPoly mv_gcd(const MPoly* a, const MPoly* b);
+// the gcd of the coefficients of the powers of letter, normalized like mv_gcd
+MPoly mv_content(const MPoly* a, char letter);
+// r with r² = a (r's leading coefficient positive); false when a is not a square over Q
+bool  mv_sqrt(const MPoly* a, MPoly* root);
 // a = unit·p, p with integer coefficients of gcd 1 and a positive leading coefficient; p returned, unit in *unit
 MPoly mv_primitive(const MPoly* a, Rational* unit);
 

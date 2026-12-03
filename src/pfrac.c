@@ -29,6 +29,7 @@ void pq_free(PFrac* a) { mv_free(&a->num); mv_free(&a->den); }
 
 bool pq_is_zero(const PFrac* a) { return mv_is_zero(&a->num); }
 bool pq_has_params(const PFrac* a) { return mv_has_params(&a->num) || mv_has_params(&a->den); }
+bool pq_has_x(const PFrac* a) { return mv_degree(&a->num, 'x') > 0 || mv_degree(&a->den, 'x') > 0; }
 bool pq_eq(const PFrac* a, const PFrac* b) { return mv_eq(&a->num, &b->num) && mv_eq(&a->den, &b->den); }
 
 // num/den with den ≠ 0 known (a product of denominators)
@@ -118,23 +119,37 @@ static void emit_sign(StrBuf* sb, const Rational* c, bool first) {
     else sb_append(sb, rat_is_negative(c) ? " - " : " + ");
 }
 
-// the terms t[lo .. hi) without x, as a sum (its first sign as the first of a sum when opening)
-static void emit_sum(StrBuf* sb, const MTerm* t, int lo, int hi, bool opening) {
-    for (int i = lo; i < hi; i++) {
-        emit_sign(sb, &t[i].c, opening && i == lo);
+// the terms a.t[lo .. hi): one power of x
+typedef struct {
+    const MPoly* a;
+    int lo, hi;
+} Group;
+
+// g's terms without x, as a sum (its first sign as the first of a sum when opening); a sum starting with a negative
+// term starts with its first positive one instead (b^2 - 4*a*c, not -4*a*c + b^2)
+static void emit_sum(StrBuf* sb, const Group* g, bool opening) {
+    const MTerm* t = g->a->t;
+    int first = g->lo;
+    while (first < g->hi && rat_is_negative(&t[first].c)) first++;
+    if (first == g->hi) first = g->lo;
+    emit_sign(sb, &t[first].c, opening);
+    emit_term(sb, &t[first], false);
+    for (int i = g->lo; i < g->hi; i++) {
+        if (i == first) continue;
+        emit_sign(sb, &t[i].c, false);
         emit_term(sb, &t[i], false);
     }
 }
 
-// one power of x: the terms t[lo .. hi) share it; a single term or the constant terms as they are, several as
-// (sum)*x^k
-static void emit_group(StrBuf* sb, const MPoly* a, int lo, int hi) {
-    int k = a->t[lo].e['x' - 'a'];
-    if (hi - lo == 1) { emit_sign(sb, &a->t[lo].c, lo == 0); emit_term(sb, &a->t[lo], true); return; }
-    if (k == 0) { emit_sum(sb, a->t, lo, hi, lo == 0); return; }
-    if (lo > 0) sb_append(sb, " + ");
+// one power of x: a single term or the constant terms as they are, several as (sum)*x^k
+static void emit_group(StrBuf* sb, const Group* g) {
+    const MTerm* first = &g->a->t[g->lo];
+    int k = first->e['x' - 'a'];
+    if (g->hi - g->lo == 1) { emit_sign(sb, &first->c, g->lo == 0); emit_term(sb, first, true); return; }
+    if (k == 0) { emit_sum(sb, g, g->lo == 0); return; }
+    if (g->lo > 0) sb_append(sb, " + ");
     sb_append(sb, "(");
-    emit_sum(sb, a->t, lo, hi, true);
+    emit_sum(sb, g, true);
     sb_append(sb, k == 1 ? ")*x" : ")*x^");
     if (k > 1) sb_appendf(sb, "%d", k);
 }
@@ -143,7 +158,7 @@ static void emit_mpoly(StrBuf* sb, const MPoly* a) {
     if (mv_is_zero(a)) { sb_append(sb, "0"); return; }
     for (int lo = 0, hi; lo < a->n; lo = hi) {
         for (hi = lo + 1; hi < a->n && a->t[hi].e['x' - 'a'] == a->t[lo].e['x' - 'a']; hi++) {}
-        emit_group(sb, a, lo, hi);
+        emit_group(sb, &(Group){ a, lo, hi });
     }
 }
 
@@ -154,6 +169,8 @@ static bool atomic(const MPoly* a) {
     for (int k = 0; k < MP_VARS; k++) letters += a->t[0].e[k] > 0 ? (a->t[0].e[k] > 1 ? 2 : 1) : 0;
     return letters <= 1;
 }
+
+bool pq_is_atomic(const PFrac* a) { return mv_is_const(&a->den) && rat_is_one(&a->den.t[0].c) && atomic(&a->num); }
 
 char* pq_to_string(const PFrac* a) {
     StrBuf sb = sb_new();

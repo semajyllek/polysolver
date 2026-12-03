@@ -28,7 +28,9 @@
 #include "expfield.h"
 #include "algsqrt.h"
 #include "paramexpr.h"
+#include "paramint.h"
 #include "pfrac.h"
+#include "strbuf.h"
 #include <complex.h>
 
 static bool derivative_is(const Expr* F, const Polynomial* num, const Polynomial* den);
@@ -610,6 +612,212 @@ static void test_prop_params(void) {
     rng_state = outer;
     assert(checked >= TRIALS);
     printf("  test_prop_params PASSED (%d of %d trials compared with the univariate engine)\n", checked, 4 * TRIALS);
+}
+
+// a random polynomial in x, a and b with small integer coefficients
+static MPoly random_mpoly(void) {
+    MPoly p = mv_zero();
+    for (int k = (int)rnd(1, 4); k > 0; k--) {
+        MPoly t = mv_const_si(rnd(-4, 4)), x = mv_times_power(&t, 'x', (int)rnd(0, 2)), xa = mv_times_power(&x, 'a', (int)rnd(0, 3));
+        MPoly xab = mv_times_power(&xa, 'b', (int)rnd(0, 2)), sum = mv_add(&p, &xab, 1);
+        mv_free(&t); mv_free(&x); mv_free(&xa); mv_free(&xab); mv_free(&p);
+        p = sum;
+    }
+    return p;
+}
+
+// the multivariate gcd (heuristic, shortcuts, PRS): for a = g·u and b = g·v, g divides gcd(a, b), which divides both
+static void test_prop_mpoly_gcd(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x3c6ef372fe94f82bULL;
+    int nontrivial = 0;
+    for (int i = 0; i < TRIALS; i++) {
+        MPoly g = random_mpoly(), u = random_mpoly(), v = random_mpoly(), a = mv_mul(&g, &u), b = mv_mul(&g, &v), q = mv_zero();
+        if (mv_is_zero(&a) || mv_is_zero(&b)) { mv_free(&g); mv_free(&u); mv_free(&v); mv_free(&a); mv_free(&b); continue; }
+        MPoly h = mv_gcd(&a, &b);
+        assert(mv_divexact(&h, &g, &q)); mv_free(&q);
+        assert(mv_divexact(&a, &h, &q)); mv_free(&q);
+        assert(mv_divexact(&b, &h, &q)); mv_free(&q);
+        nontrivial += !mv_is_const(&h);
+        mv_free(&g); mv_free(&u); mv_free(&v); mv_free(&a); mv_free(&b); mv_free(&h);
+    }
+    rng_state = outer;
+    printf("  test_prop_mpoly_gcd PASSED (%d nontrivial gcds of %d)\n", nontrivial, TRIALS);
+}
+
+// ∫ with parameters: the answer text (cases, conditions) for f under the assumptions (NULL: none); NULL when refused
+static char* param_integral_str(const char* f, const char* assumptions) {
+    Expr* e = parse_input(f);
+    ParamAssumptions assume;
+    ParamIntegral r;
+    const char* why = NULL;
+    assert(e && parse_assumptions(assumptions ? assumptions : "", &assume, &why));
+    char* s = integrate_params(e, &assume, &r) ? param_integral_to_string(&r) : NULL;
+    if (s) free_param_integral(&r);
+    free_expr(e);
+    return s;
+}
+
+static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Rational* v);
+
+// 6 letters (past the heuristic gcd's limit, like most of Rubi's problems), checked by the derivative at two points
+static void many_letters_regression(void) {
+    Expr* e = parse_input("(a+b*x)^2/((c+d*x)^3*(f+g*x)*(x^2+h*x+1))");
+    ParamIntegral r;
+    assert(e && integrate_params(e, NULL, &r));
+    static const char LETTERS[] = "abcdfgh";
+    static const long VALUES[][7] = { { 2, 3, 5, 7, 11, 13, 3 }, { -2, 3, -5, 7, -11, 13, -1 } };   // h: Δ = h² − 4 of both signs
+    for (size_t i = 0; i < 2; i++) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        for (int k = 0; k < 7; k++) mpq_set_si(v[LETTERS[k] - 'a'].val, VALUES[i][k], 1);
+        assert(specialized_agrees(e, &r, v) >= 3);
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    }
+    free_param_integral(&r); free_expr(e);
+}
+
+// rational integrals over Q(a, b, ...): exact answers, cases by the sign of a discriminant, conditions, refusals
+static void test_reg_param_integrals(void) {
+    const char* exact[][3] = {
+        { "1/(a*x+b)", NULL, "ln(abs(a*x + b)) / a\nprovided a != 0" },
+        { "1/(x^2+a^2)", NULL, "atan(x / a) / a\nprovided a != 0" },
+        { "1/(x^2-a^2)", NULL, "ln(abs(x - a)) / (2*a) - ln(abs(x + a)) / (2*a)\nprovided a != 0" },
+        { "1/(x^2+a)", NULL, "if a > 0: atan(x / sqrt(a)) / sqrt(a)\nif a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))\nprovided a != 0" },
+        { "1/(x^2+a)", "a > 0", "atan(x / sqrt(a)) / sqrt(a)" },               // the assumption decides the case and a ≠ 0
+        { "1/(x^2+a)", "a<0", "ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))" },
+        { "1/(x^2+b^2+1)", NULL, "atan(x / sqrt(b^2 + 1)) / sqrt(b^2 + 1)" },   // the sign of every term: no cases
+        { "1/((x+a)*(x+b))", NULL, "-ln(abs(x + a)) / (a - b) + ln(abs(x + b)) / (a - b)\nprovided a - b != 0" },
+        { "x^2/(x^3+a)", NULL, "1/3 * ln(abs(x^3 + a))" },                     // s = κ·P': any degree
+        { "x/(a^2+x^2)^2", NULL, "-1/2 / (x^2 + a^2)" },                       // Hermite alone, no condition
+        { "a*x/a", NULL, "1/2x^2" },                                            // no parameter left: the usual integral
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], exact[i][1]), exact[i][2]);
+    char* lead = param_integral_str("1/(a*x^2+b*x+c)", NULL);              // the log forms need the leading coefficient
+    assert(lead && strstr(lead, "provided ") && strstr(lead, "a != 0"));
+    free(lead);
+    char* plain = param_integral_str("(a+b*x)/(x^3+2)", NULL);             // a part without parameters: the usual integrator
+    assert(plain && strstr(plain, "2^(1/3)") && strstr(plain, "atan"));
+    free(plain);
+    many_letters_regression();
+    char* split = param_integral_str("(a*x+2)/((x+b)^2*(x^2+a*x+3))", NULL);             // factors the input wrote
+    assert(split && strstr(split, "if a^2 - 12 > 0: ") && strstr(split, "if a^2 - 12 < 0: "));
+    free(split);
+    const char* refused[] = { "1/(x^3+a)", "sin(a*x)/x", "x^a" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    ParamAssumptions assume;
+    const char* why = NULL;
+    assert(!parse_assumptions("x > 0", &assume, &why) && why);
+    assert(!parse_assumptions("a >= 0", &assume, &why));
+    assert(parse_assumptions("a > 0 and b<0", &assume, &why) && assume.sign[0] == 1 && assume.sign[1] == -1);
+    printf("  test_reg_param_integrals PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// a random coefficient: an integer, a, b, or a sum of them
+static void random_coefficient(StrBuf* sb) {
+    static const char* PICKS[] = { "1", "2", "-3", "a", "b", "(a+1)", "(b-2)", "(a+b)", "-a" };
+    sb_append(sb, PICKS[rnd(0, 8)]);
+}
+
+// "(c1*x + c0)", "(x^2 + c1*x + c0)" or "(c2*x^2 + c1*x + c0)"
+static void random_factor(StrBuf* sb) {
+    bool quadratic = rnd(0, 2) == 0;
+    sb_append(sb, "(");
+    if (quadratic && rnd(0, 1)) { random_coefficient(sb); sb_append(sb, "*x^2+"); }   // a leading coefficient that can vanish
+    else if (quadratic) sb_append(sb, "x^2+");
+    random_coefficient(sb);
+    sb_append(sb, "*x+");
+    random_coefficient(sb);
+    sb_append(sb, ")");
+    if (rnd(0, 3) == 0) sb_append(sb, "^2");
+}
+
+// a random rational integrand with the denominator's factors written out
+static char* random_param_integrand(void) {
+    StrBuf sb = sb_new();
+    sb_append(&sb, "(");
+    for (int k = (int)rnd(0, 3); k >= 0; k--) {
+        random_coefficient(&sb);
+        sb_appendf(&sb, "*x^%d+", k);
+    }
+    sb_append(&sb, "0)/(");
+    for (int k = (int)rnd(1, 3); k > 0; k--) { random_factor(&sb); sb_append(&sb, k > 1 ? "*" : ")"); }
+    return sb_finish(&sb);
+}
+
+// p at the values, a number (p has no x)
+static double value_at(const MPoly* p, const Rational* v) {
+    Polynomial* q = mv_specialize(p, v);
+    double d = poly_evaluate(q, 0);
+    free_polynomial(q);
+    return d;
+}
+
+// the case of r whose signs hold at v (NULL when a sign or a condition is 0 there)
+static const ParamCase* case_at(const ParamIntegral* r, const Rational* v) {
+    for (int i = 0; i < r->n_nonzero; i++) if (value_at(&r->nonzero[i], v) == 0) return NULL;
+    for (int i = 0; i < r->n_cases; i++) {
+        bool holds = true;
+        for (int k = 0; k < r->cases[i].n_signs; k++) holds = holds && value_at(&r->cases[i].signs[k].poly, v) * r->cases[i].signs[k].sign > 0;
+        if (holds) return &r->cases[i];
+    }
+    return NULL;
+}
+
+// F' = f numerically at a few points away from poles; the number of points compared
+static int derivative_agrees(const Expr* F, const Expr* f) {
+    static const double POINTS[] = { -3.7, -1.3, 0.45, 1.9, 4.1 };
+    int compared = 0;
+    for (size_t i = 0; i < sizeof POINTS / sizeof POINTS[0]; i++) {
+        bool ok = true, ok1 = true, ok2 = true;
+        double x0 = POINTS[i], h = 1e-5, y = expr_eval(f, x0, &ok);
+        if (!ok || fabs(y) > 1e4) continue;
+        double d = (expr_eval(F, x0 + h, &ok1) - expr_eval(F, x0 - h, &ok2)) / (2 * h);
+        if (!ok1 || !ok2 || fabs(d - y) > 1e-4 * (1 + fabs(y))) return -1;
+        compared++;
+    }
+    return compared;
+}
+
+// the answer r for e specialized at v (the case whose signs hold) against e specialized: the number of points where
+// F' = f was compared, 0 when a condition or sign is 0 at v; asserts on a mismatch
+static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Rational* v) {
+    const ParamCase* c = case_at(r, v);
+    Expr* F = c ? param_specialize(c->answer, v) : NULL, *f = F ? param_specialize(e, v) : NULL;
+    int compared = f ? derivative_agrees(F, f) : 0;
+    if (compared < 0) {
+        char *s = param_integral_to_string(r), *es = expr_to_string(e);
+        fprintf(stderr, "    param integral wrong for %s at a=%s b=%s:\n%s\n", es, rat_to_string(&v[0]), rat_to_string(&v[1]), s);
+        assert(0);
+    }
+    if (F) free_expr(F);
+    if (f) free_expr(f);
+    return compared;
+}
+
+// one random integrand: its answer specialized at random a, b against the specialized integrand; 1 when compared
+static int param_integral_trial(int* refused) {
+    char* text = random_param_integrand();
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    if (!integrate_params(e, NULL, &r)) { (*refused)++; free_expr(e); free(text); return 0; }
+    Rational v[MP_VARS];
+    for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+    mpq_set_si(v[0].val, rnd(-5, 5), 1); mpq_set_si(v[1].val, rnd(-5, 5), 1);
+    int compared = specialized_agrees(e, &r, v);
+    for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    free_param_integral(&r); free_expr(e); free(text);
+    return compared > 0;
+}
+
+static void test_prop_param_integrals(void) {
+    unsigned long long outer = rng_state;                       // the later tests keep their own random inputs
+    rng_state ^= 0x7f4a7c159e3779b9ULL;
+    int checked = 0, refused = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_integral_trial(&refused);
+    rng_state = outer;
+    assert(checked >= TRIALS / 2 && refused == 0);
+    printf("  test_prop_param_integrals PASSED (%d of %d specialized answers checked by their derivative)\n", checked, TRIALS);
 }
 
 static void test_reg_parser_rejects_partial(void) {
@@ -3491,10 +3699,10 @@ static void test_reg_integrate_trager(void) {
                                  { "x^3+1", "1/(x*(x^3+1))" },            // (0, 1) has order 3 (Chebyshev: elementary)
                                  { "x^4-1", "1/(x*(x^4-1))" } };          // a quartic, through x = r + 1/t
     for (size_t i = 0; i < sizeof torsion / sizeof torsion[0]; i++) {
-        Expr *u = canonicalize(parse_input(torsion[i][0])), *b = canonicalize(parse_input(torsion[i][1]));
+        Expr *pu = parse_input(torsion[i][0]), *pb = parse_input(torsion[i][1]), *u = canonicalize(pu), *b = canonicalize(pb);
         QFn q = qfn_from(poly_copy(b->ratfn.num), poly_copy(b->ratfn.den));
         assert(!torsion_refutes(u->poly, &q));                         // elementary integrals: never refuted
-        qfn_free(&q); free_expr(u); free_expr(b);
+        qfn_free(&q); free_expr(u); free_expr(b); free_expr(pu); free_expr(pb);
     }
     printf("  test_reg_integrate_trager PASSED (%zu exact, %zu non-elementary, %zu by Mazur, %zu refused)\n", sizeof ok / sizeof ok[0],
            sizeof proved / sizeof proved[0], sizeof mazur / sizeof mazur[0], sizeof refused / sizeof refused[0]);
@@ -3789,6 +3997,9 @@ void run_property_tests(void) {
     RUN(test_reg_parser_rejects_partial);
     RUN(test_reg_params);
     RUN(test_prop_params);
+    RUN(test_prop_mpoly_gcd);
+    RUN(test_reg_param_integrals);
+    RUN(test_prop_param_integrals);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

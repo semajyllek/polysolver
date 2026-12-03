@@ -44,7 +44,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - infinite bounds and bounds at rational multiples of π;
   - divergence detected exactly, and jumps of arctangents corrected;
   - every exact value compared with numeric quadrature at run time.
-- **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd) and differentiate exactly: `(x^2-a^2)/(x-a)` is `x + a`. Integration with parameters is next on the [roadmap](ROADMAP.md).
+- **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Functions and roots with parameters are next on the [roadmap](ROADMAP.md).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
 
 ## Build
@@ -77,6 +77,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ```bash
 ./polysolver <action> "<expression>"
 ./polysolver integrate "<expression>" <a> <b>        # definite: bounds are rationals, q·pi, inf or -inf
+./polysolver integrate "<expression>" --assume "a > 0, b < 0"   # with parameters: the signs that pick the case
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
 ```
 
@@ -222,6 +223,28 @@ $ ./polysolver integrate "1/(x^3-2)"
 
 $ ./polysolver integrate "1/(x^5+x+3)"
 RootSum(253381t^5 - 160t^3 - 80t^2 - 15t - 1, t -> t * ln(x + (-16216384/16875t^4 + 4054096/16875t^3 - 111476/1875t^2 + 255941/16875t + 256/16875)))
+```
+
+### Integrate with parameters
+
+Rational functions in `x` and parameters integrate over Q(a, b, ...). When the answer depends on a sign, such as atan for `a > 0` and a log ratio for `a < 0`, each case is printed on its own `if` line. The last line lists the conditions every case needs, such as `a != 0`. `--assume` gives the signs of single letters, which picks the case and drops the conditions it settles. Factors the input writes, such as `(x+a)*(x+b)`, are kept. A factor of degree 3 or more with parameters in it that the input does not split is refused, since factoring over the parameters is not supported yet.
+
+```console
+$ ./polysolver integrate "1/(a*x+b)"
+ln(abs(a*x + b)) / a
+provided a != 0
+
+$ ./polysolver integrate "1/(x^2+a)"
+if a > 0: atan(x / sqrt(a)) / sqrt(a)
+if a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))
+provided a != 0
+
+$ ./polysolver integrate "(c+d*x)/(a+b*x^2)" --assume "a > 0, b > 0"
+d * ln(abs(b*x^2 + a)) / (2*b) + c * atan(b*x / sqrt(a*b)) / sqrt(a*b)
+
+$ ./polysolver integrate "1/((x+a)*(x+b))"
+-ln(abs(x + a)) / (a - b) + ln(abs(x + b)) / (a - b)
+provided a - b != 0
 ```
 
 ### Integrate with exp
@@ -1284,7 +1307,7 @@ det      = 9999999999999999997900000000000000000021/99999999999999999999
   - accepted by `simplify`, `differentiate` and `integrate`, with the limits below;
   - `asin(u)`, `acos(u)`, `atan(u)`, `asinh(u)`, `acosh(u)` and `atanh(u)`, accepted by `integrate` only;
   - `factor` and `solve` take polynomials only.
-- The variable is `x`. Any other single letter except `e` and `i` is a parameter (`a`, `b`, `y`), accepted by `simplify` and `differentiate` in rational functions. Two letters together are an error that names them, never a product: write `a*x`, not `ax`. So are `e`, `i`, `pi` inside an expression, and a misspelt function.
+- The variable is `x`. Any other single letter except `e` and `i` is a parameter (`a`, `b`, `y`), accepted by `simplify`, `differentiate` and `integrate` in rational functions. Two letters together are an error that names them, never a product: write `a*x`, not `ax`. So are `e`, `i`, `pi` inside an expression, and a misspelt function.
 
 ## Limits
 
@@ -1298,7 +1321,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
-- Parameters: only `simplify` and `differentiate`, of rational functions in `x` and the parameters. They are not supported in functions (`exp(a*x)`), exponents (`x^a`), `factor`, `solve` or `integrate` yet; division by an expression in the parameters assumes it is not zero, as `x/x` is `1`.
+- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. They are not supported in functions (`exp(a*x)`), roots and other fractional exponents (`x^a`, `sqrt(a+x)`), `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, but does not give the answer for those special values (`1/(a*x+b)` at `a = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
@@ -1351,10 +1374,15 @@ the repository. The results are in [bench/RUBI.md](bench/RUBI.md):
 ```bash
 make cli && python3 tools/bench_rubi.py --fetch && python3 tools/bench_rubi.py   # about a minute on 4 workers
 python3 tools/bench_rubi.py --sympy 1000                                        # also SymPy on a seeded sample
+python3 tools/bench_rubi.py --params                                            # problems with parameters, specialized
+python3 tools/bench_rubi.py --symbolic                                          # problems with parameters kept symbolic
 ```
 
 Every answer must differentiate back to the integrand at 30 digits. A "no elementary
-antiderivative" verdict counts as wrong when Rubi's own answer is elementary.
+antiderivative" verdict counts as wrong when Rubi's own answer is elementary. With parameters kept
+([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), the case whose signs hold is checked at two
+specializations, one with all parameters positive and one with mixed signs: 4,712 of 49,287 distinct integrands are
+solved, 0 wrong. Nearly all the rest have functions or roots together with parameters, which are next.
 
 The cross-check confirms each factorization multiplies back, each root and root count (every exactly printed root is substituted back at 50 digits), each antiderivative by differentiating it, and each definite integral against `mpmath.quad` at 40 digits. A separate stream uses infinite bounds and also checks that divergence is reported exactly when there is a real pole in range or the degree gap is below 2. Answers containing `RootSum`, radicals or trig constants are checked at 60 significant digits, including on a separate stream of binomial and cyclotomic denominators. The Risch streams compare every verdict with SymPy's `risch_integrate`.
 

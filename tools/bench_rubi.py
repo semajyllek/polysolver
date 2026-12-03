@@ -9,6 +9,8 @@
     python3 tools/bench_rubi.py --check-conversion # our integrands against SymPy's Mathematica parser
     python3 tools/bench_rubi.py --params           # the problems with parameters, each specialized once (PARAM_VALUES),
                                                    # into bench/RUBI-PARAMS.md; --sample N runs a seeded sample of N
+    python3 tools/bench_rubi.py --symbolic         # the problems with parameters kept symbolic (bench/RUBI-SYMBOLIC.md):
+                                                   # each case judged at two specializations (VALUE_SETS)
 
 The suite stays outside git; only the summary (bench/RUBI.md) is committed. A problem is in our
 language when its variable is x and its integrand has no symbolic parameters (a, b, n, ...),
@@ -140,14 +142,14 @@ def exp_powers(s):
     return s
 
 
-def convert(s):
-    """Mathematica integrand -> CLI syntax, or None when it is outside our language."""
+def convert(s, extra_names=frozenset()):
+    """Mathematica integrand -> CLI syntax, or None when it is outside our language (extra_names: parameters allowed)."""
     out, i = "", 0
     while i < len(s):
         m = re.match(r"[A-Za-z][A-Za-z0-9]*\[", s[i:])
         if m:
             head, j = m.group()[:-1], close_of(s, i + m.end() - 1)
-            inner = convert(s[i + m.end():j])
+            inner = convert(s[i + m.end():j], extra_names)
             if head not in TEMPLATES or inner is None or "," in inner:
                 return None
             out += TEMPLATES[head].format(u=inner)
@@ -157,7 +159,7 @@ def convert(s):
             i += 1
     out = exp_powers(out)
     names = set(re.findall(r"[A-Za-z][A-Za-z0-9]*", out))
-    if not names <= CLI_NAMES or re.search(r"\d\.\d|\d\.(?!\d)", out):
+    if not names <= CLI_NAMES | extra_names or re.search(r"\d\.\d|\d\.(?!\d)", out):
         return None
     return out
 
@@ -179,6 +181,119 @@ def specialized(p):
     if p["var"] != "x" or in_language(p):
         return None
     return convert(specialize(p["integrand"]))
+
+
+# --symbolic: our parameters are single lowercase letters other than x, e and i; Rubi's other names (e, A, B, C, ...)
+# are renamed to letters the problem does not use
+OUR_LETTERS = "abcdfghjklmnopqrstuvwyz"
+NOT_PARAMETERS = {"x", "E", "I", "Pi"}
+# the specializations each case is judged at: all positive, then mixed signs (Rubi's names)
+VALUE_SETS = [PARAM_VALUES,
+              dict(PARAM_VALUES, a="-2", c="-5", e="-11", g="-17", A="-4", C="-10")]
+
+
+def renaming(text):
+    """Rubi's parameter names in a Mathematica integrand -> our letters (kept when already one), None when there are
+    too many."""
+    names = set(re.findall(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?![A-Za-z0-9\[])", text)) - NOT_PARAMETERS
+    free = [c for c in OUR_LETTERS if c not in names]
+    rename = {}
+    for n in sorted(names):
+        if len(n) == 1 and n in OUR_LETTERS:
+            rename[n] = n
+        elif free:
+            rename[n] = free.pop()
+        else:
+            return None
+    return rename
+
+
+def exponent_at(cli, i):
+    """The exponent after the ^ at i: a balanced parenthesized group, or a run of letters and digits."""
+    j = i + 1
+    while j < len(cli) and cli[j] == " ":
+        j += 1
+    if j < len(cli) and cli[j] == "(":
+        depth = 0
+        for k in range(j, len(cli)):
+            depth += (cli[k] == "(") - (cli[k] == ")")
+            if depth == 0:
+                return cli[j:k + 1]
+        return cli[j:]
+    m = re.match(r"-?[A-Za-z0-9]+", cli[j:])
+    return m.group() if m else ""
+
+
+def symbolic_exponent(cli, letters):
+    """Whether some exponent of the CLI text contains a parameter (x^m, x^(2*(m+1)): outside these stages)."""
+    return any(set(re.findall(r"[a-z]", exponent_at(cli, i))) & letters for i, ch in enumerate(cli) if ch == "^")
+
+
+def symbolic(p):
+    """(CLI integrand with parameters, Rubi name -> our letter) of a problem with parameters, or (None, None) when it
+    is in our language already, has no parameters, or is outside the language with them (symbolic exponents, F^...)."""
+    if p["var"] != "x" or in_language(p):
+        return None, None
+    rename = renaming(p["integrand"])
+    if not rename:
+        return None, None
+    text = re.sub(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?![A-Za-z0-9\[])", lambda m: rename.get(m.group(), m.group()), p["integrand"])
+    letters = set(rename.values())
+    cli = convert(text, frozenset(letters))
+    if cli is None or symbolic_exponent(cli, letters):
+        return None, None
+    return cli, rename
+
+
+def substituted(text, values):
+    """CLI text with each parameter letter (alone, not a function's name) replaced by (value)."""
+    return re.sub(r"(?<![A-Za-z])([a-z])(?![A-Za-z(])", lambda m: f"({values[m.group(1)]})" if m.group(1) in values else m.group(1), text)
+
+
+def sign_holds(cond, values):
+    """'P > 0' or 'P < 0' at the values; None when P is 0 there."""
+    poly, op = re.match(r"(.*) ([<>]) 0$", cond.strip()).groups()
+    v = cs.to_sympy(substituted(poly, values))
+    return None if v == 0 else (v > 0) == (op == ">")
+
+
+def chosen_case(lines, values):
+    """The answer of the case whose signs hold at the values (the only line when there are no cases); None when a
+    sign is 0 there."""
+    if not lines[0].startswith("if "):
+        return lines[0]
+    for line in lines:
+        conds, answer = line[3:].split(": ", 1)
+        holds = [sign_holds(c, values) for c in conds.split(" and ")]
+        if None in holds:
+            return None
+        if all(holds):
+            return answer
+    return None
+
+
+def symbolic_judgement(prob, out, values):
+    """True, False, None (real nowhere) or "unevaluable" at one value set; "skip" when a condition or sign is 0."""
+    ours = {letter: values.get(name, "3") for name, letter in prob["rename"].items()}
+    lines = out.splitlines()
+    provided = lines[-1][len("provided "):].split(", ") if lines[-1].startswith("provided ") else []
+    lines = lines[:-1] if provided else lines
+    if any(cs.to_sympy(substituted(c.replace(" != 0", ""), ours)) == 0 for c in provided):
+        return "skip"
+    answer = chosen_case(lines, ours)
+    if answer is None:
+        return "skip"
+    return derivative_ok(substituted(prob["cli"], ours), substituted(answer, ours))
+
+
+def symbolic_verdict(prob, out):
+    """solved when every value set that applies checks; wrong when one fails."""
+    judged = [j for j in (symbolic_judgement(prob, out, v) for v in VALUE_SETS) if j != "skip"]
+    if False in judged:
+        return "wrong"
+    if True in judged:
+        return "solved"
+    return JUDGED[judged[0]] if judged else "unchecked"
 
 
 UNSOLVED = {"Int", "Unintegrable", "CannotIntegrate"}  # Rubi's own failures: no evidence either way
@@ -320,6 +435,8 @@ def verdict(prob, code, out, err):
             return elementary_rubi_verdict(prob)
         return "nonelementary" if kind == "special" else "nonelementary-unconfirmed"
     try:
+        if prob.get("rename"):
+            return symbolic_verdict(prob, out)
         return JUDGED[derivative_ok(prob["cli"], out)]
     except Exception:                                      # an answer the checker cannot read
         return "unchecked"
@@ -360,7 +477,7 @@ def solve_one(cli, prob):
     return dict(prob, code=code, out=out, err=err, cpu=cpu, verdict=verdict(prob, code, out, err))
 
 
-def load(only, params=False):
+def load(only, params=False, symbolic_mode=False):
     """Every problem in the suite, tagged with its file and CLI integrand (None outside our language); with params,
     the CLI integrand is the specialized one of a problem with parameters, None for the others and for repeats of
     an integrand seen before (in our language or specialized)."""
@@ -371,11 +488,11 @@ def load(only, params=False):
             continue
         for p in problems(path):
             probs.append(dict(p, file=rel, cli=in_language(p)))
-    if params:
+    if params or symbolic_mode:
         seen = {p["cli"] for p in probs if p["cli"]}
         for p in probs:
-            cli = specialized(p)
-            p["cli"], p["params"] = (cli if cli not in seen else None), True
+            cli, rename = symbolic(p) if symbolic_mode else (specialized(p), None)
+            p["cli"], p["params"], p["rename"] = (cli if cli not in seen else None), True, rename
             seen.add(cli)
     return probs
 
@@ -491,16 +608,29 @@ PARAMS_NOTE = ("This run takes the problems with symbolic parameters, each speci
                "and *wrong-nonelementary* means Rubi's elementary answer, specialized, differentiates back.")
 
 
-def summary(rows, total_by_group, sympy_lines, params=False):
+SYMBOLIC_NOTE = ("This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to "
+                 "letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* "
+                 "counts the distinct integrands left. An answer is judged at two specializations (all parameters "
+                 "positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must "
+                 "differentiate back to the specialized integrand at 30 digits.")
+
+
+def refusal_reasons(rows, top=8):
+    """The most common refusal reasons (first stderr lines, numbers dropped), as markdown lines."""
+    c = Counter(re.sub(r"\d+", "N", r["err"])[:150] for r in rows if r["verdict"] in ("unsupported", "rejected"))
+    return ["Most common refusals:", ""] + [f"- {n}: {reason}" for reason, n in c.most_common(top)] + [""]
+
+
+def summary(rows, total_by_group, sympy_lines, params=False, symbolic_mode=False):
     """bench/RUBI.md (or RUBI-PARAMS.md): how the run was made, then the table."""
     version = open(os.path.join(ROOT, "VERSION")).read().strip()
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     return "\n".join([
-        "# Rubi benchmark" + (", parameters specialized" if params else ""), "",
+        "# Rubi benchmark" + (", parameters symbolic" if symbolic_mode else ", parameters specialized" if params else ""), "",
         f"polysolver {version} ({commit}) on Rubi's MathematicaSyntaxTestSuite at {SUITE_COMMIT[:7]}, "
         f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py "
-        f"{'--params' if params else '--sympy 1000'}`.", "",
-        *([PARAMS_NOTE, ""] if params else []),
+        f"{'--symbolic' if symbolic_mode else '--params' if params else '--sympy 1000'}`.", "",
+        *([SYMBOLIC_NOTE, ""] if symbolic_mode else [PARAMS_NOTE, ""] if params else []),
         ("" if params else "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). ") +
         "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
         "answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is "
@@ -508,7 +638,7 @@ def summary(rows, total_by_group, sympy_lines, params=False):
         "*real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a "
         "branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both "
         "non-elementary verdicts.", "",
-        table(rows, total_by_group), "", *sympy_lines])
+        table(rows, total_by_group), "", *(refusal_reasons(rows) if symbolic_mode else []), *sympy_lines])
 
 
 def main():
@@ -521,11 +651,12 @@ def main():
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--check-conversion", action="store_true", help="compare our integrands with SymPy's Mathematica parser")
     ap.add_argument("--params", action="store_true", help="the problems with parameters, specialized (bench/RUBI-PARAMS.md)")
+    ap.add_argument("--symbolic", action="store_true", help="the problems with parameters kept symbolic (bench/RUBI-SYMBOLIC.md)")
     ap.add_argument("--sample", type=int, default=0, help="only a seeded sample of this many (no summary file)")
     a = ap.parse_args()
     if a.fetch:
         return fetch()
-    probs = load(a.only, a.params)
+    probs = load(a.only, a.params, a.symbolic)
     total = Counter(section(p["file"]) for p in probs)
     ours = [p for p in probs if p["cli"]]
     if a.sample:
@@ -535,13 +666,13 @@ def main():
     with ProcessPoolExecutor(a.jobs) as ex:     # processes: mpmath's precision is global, not per thread
         rows = list(ex.map(partial(solve_one, a.cli), ours, chunksize=16))
     os.makedirs(CACHE, exist_ok=True)
-    tag = ("-params" if a.params else "") + ("-only" if a.only or a.sample else "")   # a partial run keeps the full run's files
+    tag = ("-symbolic" if a.symbolic else "-params" if a.params else "") + ("-only" if a.only or a.sample else "")   # a partial run keeps the full run's files
     with open(os.path.join(CACHE, f"rubi-results{tag}.jsonl"), "w") as f:   # every row, for reading the misses
         f.writelines(json.dumps(r) + "\n" for r in rows)
     sympy_lines = compare_sympy(rows, a.sympy, a.jobs, tag) if a.sympy else []
-    md = summary(rows, total, sympy_lines, a.params)
-    if a.params and a.out == DEFAULT_OUT:
-        a.out = os.path.join(ROOT, "bench", "RUBI-PARAMS.md")
+    md = summary(rows, total, sympy_lines, a.params or a.symbolic, a.symbolic)
+    if (a.params or a.symbolic) and a.out == DEFAULT_OUT:
+        a.out = os.path.join(ROOT, "bench", "RUBI-SYMBOLIC.md" if a.symbolic else "RUBI-PARAMS.md")
     if not a.only and not a.sample:
         os.makedirs(os.path.dirname(a.out), exist_ok=True)
         open(a.out, "w").write(md + "\n")

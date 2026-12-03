@@ -13,6 +13,7 @@
 #include "risch.h"
 #include "algsqrt.h"
 #include "paramexpr.h"
+#include "paramint.h"
 
 static void print_usage(const char* program_name) {
     fprintf(stderr, "Usage: %s <action> \"<expression>\"\n", program_name);
@@ -20,7 +21,8 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "  simplify      - Simplify the expression\n");
     fprintf(stderr, "  factor        - Factor the expression\n");
     fprintf(stderr, "  differentiate - Differentiate the expression\n");
-    fprintf(stderr, "  integrate     - Integrate the expression (add bounds a b for a definite integral; inf/-inf allowed)\n");
+    fprintf(stderr, "  integrate     - Integrate the expression (add bounds a b for a definite integral; inf/-inf allowed;\n");
+    fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases)\n");
     fprintf(stderr, "  solve         - Solve polynomial equation (= 0)\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
     fprintf(stderr, "  det           - Determinant of a matrix\n");
@@ -174,16 +176,45 @@ static int handle_sqrt(const char* action, Expr* raw) {
     return rc;
 }
 
-// actions on an expression with parameters: simplify and differentiate (rational functions in x and the parameters)
+// ∫ raw dx with parameters under the assumptions (NULL: none): the cases and conditions, or why not
+static int integrate_with_params(Expr* raw, const char* assumptions) {
+    const char* why = NULL;
+    ParamAssumptions assume;
+    ParamIntegral r;
+    int rc = 1;
+    if (!parse_assumptions(assumptions ? assumptions : "", &assume, &why)) fprintf(stderr, "Error: %s.\n", why);
+    else if (!integrate_params(raw, &assume, &r)) fprintf(stderr, "Error: could not integrate expression: %s.\n", r.reason);
+    else {
+        char* s = param_integral_to_string(&r);
+        printf("%s\n", s);
+        free(s);
+        free_param_integral(&r);
+        rc = 0;
+    }
+    free_expr(raw);
+    return rc;
+}
+
+// integrate "<f>" --assume "a > 0, ..."
+static int handle_assume(const char* input, const char* assumptions) {
+    Expr* raw = parse_input(input);
+    if (!raw) { fprintf(stderr, "Error: could not parse expression.\n"); return 1; }
+    if (!expr_has_param(raw)) { free_expr(raw); fprintf(stderr, "Error: --assume needs parameters (letters other than x) in the expression.\n"); return 1; }
+    return integrate_with_params(raw, assumptions);
+}
+
+// actions on an expression with parameters: simplify, differentiate and integrate (rational functions in x and the
+// parameters)
 static int handle_params(const char* action, Expr* raw) {
     const char* why = NULL;
     int rc = 1;
     bool simplify_action = strcmp(action, "simplify") == 0, differentiate_action = strcmp(action, "differentiate") == 0;
+    if (strcmp(action, "integrate") == 0) return integrate_with_params(raw, NULL);
     if (simplify_action || differentiate_action) {
         Expr* out = simplify_action ? simplify_params(raw, &why) : differentiate_params(raw, &why);
         if (out) rc = print_and_free(out);
         else fprintf(stderr, "Error: %s.\n", why);
-    } else fprintf(stderr, "Error: parameters (letters other than x) are supported by simplify and differentiate only, for now.\n");
+    } else fprintf(stderr, "Error: parameters (letters other than x) are supported by simplify, differentiate and integrate only, for now.\n");
     free_expr(raw);
     return rc;
 }
@@ -235,6 +266,9 @@ int main(int argc, char* argv[]) {
         }
         return handle_matrix_action(action, argv[2]);
     }
+
+    // assumptions about the parameters: integrate "<f>" --assume "a > 0"
+    if (strcmp(action, "integrate") == 0 && argc == 5 && strcmp(argv[3], "--assume") == 0) return handle_assume(argv[2], argv[4]);
 
     // definite integral: integrate "<f>" a b
     if (strcmp(action, "integrate") == 0 && argc == 5) return handle_definite(argv[2], argv[3], argv[4]);

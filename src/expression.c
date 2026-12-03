@@ -491,6 +491,7 @@ static void emit_sub(const Expr* left, const Expr* right, StrBuf* sb) {
 // true for a sum that needs parentheses as a factor: a+b, a-b, or a multi-term polynomial
 static bool is_sum(const Expr* e) {
     if (e->type == EXPR_BINOP) return e->binop.op == OP_ADD || e->binop.op == OP_SUB;
+    if (e->type == EXPR_PFRAC) return e->pfrac->num.n > 1 && mv_is_const(&e->pfrac->den);
     return e->type == EXPR_POLY && e->poly->head && e->poly->head->next;
 }
 
@@ -537,7 +538,8 @@ static bool is_tan(const Expr* e) {
 static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     bool lp = is_sum(left);
     bool monic_power = right->type == EXPR_POLY && right->poly->head && !right->poly->head->next && rat_is_one(&right->poly->head->coeff);
-    bool rp = (right->type == EXPR_BINOP && !is_tan(right)) || is_sum(right) || (right->type == EXPR_POLY && !monic_power);   // / (3x), not / 3x
+    bool rp = (right->type == EXPR_BINOP && !is_tan(right)) || is_sum(right) || (right->type == EXPR_POLY && !monic_power)   // / (3x), not / 3x
+           || (right->type == EXPR_PFRAC && !pq_is_atomic(right->pfrac));                                               // / (2*a)
     if (lp) sb_append(sb, "(");
     expr_to_string_impl(left, sb);
     if (lp) sb_append(sb, ")");

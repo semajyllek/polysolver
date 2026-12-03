@@ -2,7 +2,6 @@
 // there, and given back as an EXPR_PFRAC (or as the usual polynomial or rational function in x when every parameter
 // has cancelled, so that "a*x/a" prints like "x").
 #include "paramexpr.h"
-#include "pfrac.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,6 +10,7 @@ enum { MAX_POWER = 10000 };                             // the largest integer e
 #define NO_FUNCTIONS "functions together with parameters are not supported yet (only rational functions in x and the parameters)"
 
 static bool to_pfrac(const Expr* e, PFrac* out, const char** why);
+bool param_to_pfrac(const Expr* e, PFrac* out, const char** why) { return to_pfrac(e, out, why); }
 
 // the canonical form of a parameter name: one letter other than x, e and i
 static bool param_of(const Expr* e, PFrac* out, const char** why) {
@@ -31,30 +31,31 @@ static bool integer_exponent(const PFrac* p, long* k, const char** why) {
     return true;
 }
 
-// l op r into *out; false with *why on division by zero or a bad exponent
-static bool combine(BinOp op, const PFrac* l, const PFrac* r, PFrac* out, const char** why) {
+// operands[0] op operands[1] into *out; NULL, or why not (division by zero, a bad exponent)
+static const char* combine(BinOp op, const PFrac operands[2], PFrac* out) {
+    const PFrac *l = &operands[0], *r = &operands[1];
+    const char* why = NULL;
     long k = 0;
     switch (op) {
-        case OP_ADD: *out = pq_add(l, r, 1); return true;
-        case OP_SUB: *out = pq_add(l, r, -1); return true;
-        case OP_MUL: *out = pq_mul(l, r); return true;
-        case OP_DIV: if (pq_div(l, r, out)) return true; *why = "division by zero"; return false;
+        case OP_ADD: *out = pq_add(l, r, 1); return NULL;
+        case OP_SUB: *out = pq_add(l, r, -1); return NULL;
+        case OP_MUL: *out = pq_mul(l, r); return NULL;
+        case OP_DIV: return pq_div(l, r, out) ? NULL : "division by zero";
         case OP_POW:
-            if (!integer_exponent(r, &k, why)) return false;
-            if (pq_pow(l, k, out)) return true;
-            *why = "division by zero";
-            return false;
+            if (!integer_exponent(r, &k, &why)) return why;
+            return pq_pow(l, k, out) ? NULL : "division by zero";
     }
-    return false;
+    return "unknown operator";
 }
 
 static bool binop_pfrac(const Expr* e, PFrac* out, const char** why) {
-    PFrac l, r;
-    if (!to_pfrac(e->binop.left, &l, why)) return false;
-    if (!to_pfrac(e->binop.right, &r, why)) { pq_free(&l); return false; }
-    bool ok = combine(e->binop.op, &l, &r, out, why);
-    pq_free(&l); pq_free(&r);
-    return ok;
+    PFrac operands[2];
+    if (!to_pfrac(e->binop.left, &operands[0], why)) return false;
+    if (!to_pfrac(e->binop.right, &operands[1], why)) { pq_free(&operands[0]); return false; }
+    const char* reason = combine(e->binop.op, operands, out);
+    if (reason) *why = reason;
+    pq_free(&operands[0]); pq_free(&operands[1]);
+    return !reason;
 }
 
 static bool to_pfrac(const Expr* e, PFrac* out, const char** why) {
@@ -80,8 +81,7 @@ static bool to_pfrac(const Expr* e, PFrac* out, const char** why) {
     }
 }
 
-// p as an expression, taken: EXPR_PFRAC, or the usual form when no parameter is left
-static Expr* as_expr(PFrac p) {
+Expr* param_expr(PFrac p) {
     if (pq_has_params(&p)) {
         PFrac* heap = malloc(sizeof(PFrac));
         *heap = p;
@@ -98,7 +98,7 @@ Expr* simplify_params(const Expr* e, const char** why) {
     const char* reason = NULL;
     PFrac p;
     if (!to_pfrac(e, &p, &reason)) { if (why) *why = reason; return NULL; }
-    return as_expr(p);
+    return param_expr(p);
 }
 
 Expr* differentiate_params(const Expr* e, const char** why) {
@@ -107,5 +107,75 @@ Expr* differentiate_params(const Expr* e, const char** why) {
     if (!to_pfrac(e, &p, &reason)) { if (why) *why = reason; return NULL; }
     PFrac d = pq_derivative(&p, 'x');
     pq_free(&p);
-    return as_expr(d);
+    return param_expr(d);
+}
+
+// --- factor hints ---
+
+typedef struct {
+    MPoly* polys;
+    int n;
+} Hints;
+
+// the numerator and denominator of e when of positive degree in x
+static void add_hint(Hints* h, const Expr* e) {
+    PFrac p;
+    const char* why = NULL;
+    if (!to_pfrac(e, &p, &why)) return;
+    MPoly* parts[2] = { &p.num, &p.den };
+    for (int k = 0; k < 2; k++) {
+        if (mv_degree(parts[k], 'x') < 1) continue;
+        h->polys = realloc(h->polys, (size_t)(h->n + 1) * sizeof(MPoly));
+        h->polys[h->n++] = mv_copy(parts[k]);
+    }
+    pq_free(&p);
+}
+
+static void collect_hints(Hints* h, const Expr* e) {
+    if (e->type == EXPR_NEG) { collect_hints(h, e->operand); return; }
+    if (e->type != EXPR_BINOP) return;
+    BinOp op = e->binop.op;
+    if (op == OP_MUL || op == OP_DIV || op == OP_POW) add_hint(h, e->binop.left);
+    if (op == OP_MUL || op == OP_DIV) add_hint(h, e->binop.right);
+    collect_hints(h, e->binop.left);
+    if (op != OP_POW) collect_hints(h, e->binop.right);
+}
+
+int param_hints(const Expr* e, MPoly** out) {
+    Hints h = { NULL, 0 };
+    collect_hints(&h, e);
+    *out = h.polys;
+    return h.n;
+}
+
+// --- specialization ---
+
+// a fraction of e at the values: num/den in Q[x], NULL when den becomes 0
+static Expr* specialized_pfrac(const PFrac* p, const Rational* values) {
+    Polynomial* num = mv_specialize(&p->num, values), *den = mv_specialize(&p->den, values);
+    if (poly_is_zero(den)) { free_polynomial(num); free_polynomial(den); return NULL; }
+    return create_rational_fn(num, den);
+}
+
+// a node with its children specialized; NULL when one of them is
+static Expr* specialized_node(const Expr* e, const Rational* values) {
+    if (e->type == EXPR_BINOP) {
+        Expr* l = param_specialize(e->binop.left, values), *r = l ? param_specialize(e->binop.right, values) : NULL;
+        if (!r) { if (l) free_expr(l); return NULL; }
+        return create_binop_expr(e->binop.op, l, r);
+    }
+    const Expr* child = e->type == EXPR_NEG ? e->operand : e->type == EXPR_LN ? e->ln_arg : e->fn_arg;
+    Expr* c = param_specialize(child, values);
+    if (!c) return NULL;
+    if (e->type == EXPR_NEG) return create_neg(c);
+    return e->type == EXPR_LN ? create_ln(c) : create_function(e->type, c);
+}
+
+Expr* param_specialize(const Expr* e, const Rational* values) {
+    switch (e->type) {
+        case EXPR_PARAM: return create_const_rat(&values[e->var_name[0] - 'a']);
+        case EXPR_PFRAC: return specialized_pfrac(e->pfrac, values);
+        case EXPR_BINOP: case EXPR_NEG: case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: return specialized_node(e, values);
+        default: return expr_copy(e);
+    }
 }
