@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 616 not answered today.
+problems in our input language each item would unblock, out of 613 not answered today.
 
 ## First: reach and trust
 
@@ -22,11 +22,11 @@ depend on, the languages most users work in, and integrals they can actually sta
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and 641 more are
     outside our language for other reasons: inverse trig functions, floats, I). `tools/bench_rubi.py --params` runs them with one integer specialization
-    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 46,850 distinct integrands, 26,573 solved, 5,608
-    proved, 0 wrong. Of its 14,668 misses, 11,057 are a square root with exp, ln, sin or cos (item 7; p = 1/2
-    makes most trig problems such roots), 2,164 fractional powers or elliptic radicands (items 10, 11), 353
-    non-polynomial arguments (item 18), and 180 self-check failures on several roots whose signs differ
-    between intervals (`x^(7/2)/sqrt(2+3/x)` on (-3/2, 0)).
+    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 46,850 distinct integrands, 30,857 solved, 9,968
+    proved, 0 wrong. Of its 6,024 misses, 1,135 are a square root with exp, ln, sin or cos that no map
+    takes (item 7), 2,861 fractional powers, nested roots or elliptic radicands (items 10, 11), 353
+    non-polynomial arguments (item 18), and 569 self-check failures on several roots whose signs differ
+    between intervals (`x^(7/2)/sqrt(2+3/x)` on (-3/2, 0), `cos(x)^(7/2)*(2+2/cos(x))^(3/2)`).
 
 ## Measurement
 

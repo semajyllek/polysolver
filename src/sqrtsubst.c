@@ -2,6 +2,8 @@
 // u = sqrt(a·x + b) (x = (u² - b)/a, dx = (2u/a)·du), which turns exp(sqrt(x)) or ln(x)/x^(5/2) into
 // integrands without that root, and u = ln(x) for f = G(ln x)/x with x nowhere else. The integral in u
 // goes to Risch, the algebraic integrator or the rational one; u is put back and the answer checked.
+// Also the shift u = L = c + d·x (c ≠ 0) when every exp/sin/cos argument is a rational multiple of L
+// (Rubi's sin(c + d·x)): x = (u - c)/d, dx = du/d, so the arguments become multiples of u.
 #include "algsqrt.h"
 #include "risch.h"
 #include "polynomial.h"
@@ -305,6 +307,86 @@ static RischResult through_log(const Expr* f, const Expr* G) {
     RischResult r = back_in_x(integrate_in_u(G), log_back, U, dU, f);
     free_expr(U); free_expr(dU);
     return r;
+}
+
+// --- u = L = c + d·x ---
+
+// a and b proportional: a·lc(b) = b·lc(a)
+static bool proportional(const Polynomial* a, const Polynomial* b) {
+    Rational lead_a, lead_b;
+    rat_init(&lead_a); rat_init(&lead_b);
+    poly_coeff(&lead_a, a, polynomial_degree(a));
+    poly_coeff(&lead_b, b, polynomial_degree(b));
+    Polynomial *left = poly_scale(a, &lead_b), *right = poly_scale(b, &lead_a), *difference = poly_subtract(left, right);
+    bool same = poly_is_zero(difference);
+    free_polynomial(left); free_polynomial(right); free_polynomial(difference);
+    rat_clear(&lead_a); rat_clear(&lead_b);
+    return same;
+}
+
+// the argument of exp/sin/cos e joined to *affine: false unless it is linear and proportional to the others
+static bool join_argument(const Expr* argument, Polynomial** affine) {
+    Expr* canonical = canonicalize((Expr*)argument);
+    bool linear = canonical && canonical->type == EXPR_POLY && polynomial_degree(canonical->poly) == 1;
+    bool ok = linear && (!*affine || proportional(canonical->poly, *affine));
+    if (ok && !*affine) *affine = poly_copy(canonical->poly);
+    free_expr(canonical);
+    return ok;
+}
+
+// every exp/sin/cos argument in e is a rational multiple of one linear *affine (set by the first one met)
+static bool common_affine(const Expr* e, Polynomial** affine) {
+    switch (e->type) {
+        case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return join_argument(e->fn_arg, affine);
+        case EXPR_NEG: return common_affine(e->operand, affine);
+        case EXPR_LN: return common_affine(e->ln_arg, affine);
+        case EXPR_ATAN: case EXPR_SQRT: return common_affine(e->fn_arg, affine);
+        case EXPR_BINOP: return common_affine(e->binop.left, affine) && common_affine(e->binop.right, affine);
+        default: return true;
+    }
+}
+
+// p(X) as one canonical polynomial (sin(7·((x - 5)/7) + 5) -> sin(7x))
+static Expr* composed(const Polynomial* p, const void* X) {
+    Expr* tree = expr_subst_x(&(Expr){ .type = EXPR_POLY, .poly = (Polynomial*)p }, X);
+    Expr* canonical = canonicalize(tree);
+    free_expr(tree);
+    return canonical;
+}
+
+static Expr* shift_back(const Expr* F, const void* affine) { return expr_map_polys(F, composed, affine); }
+
+// the shifted integrand's integral: all of integrate_sqrt when a root is left
+static RischResult integrate_shifted(const Expr* g) {
+    return expr_has_sqrt(g) ? integrate_sqrt(g) : integrate_in_u(g);
+}
+
+bool integrate_sqrt_shifted(const Expr* f, RischResult* out) {
+    Polynomial* affine = NULL;
+    bool applies = (expr_has_exp(f) || expr_has_trig(f)) && common_affine(f, &affine) && affine;
+    Rational shift, slope;                                       // L = slope·x + shift
+    rat_init(&shift); rat_init(&slope);
+    if (applies) { poly_coeff(&shift, affine, 0); poly_coeff(&slope, affine, 1); applies = !rat_is_zero(&shift); }
+    if (applies) {
+        Rational inverse_slope, offset;                          // x = (u - shift)/slope
+        rat_init(&inverse_slope); rat_init(&offset);
+        Rational one = rat_one_val();
+        rat_div(&inverse_slope, &one, &slope);
+        rat_clear(&one);
+        rat_mul(&offset, &shift, &inverse_slope);
+        rat_neg(&offset, &offset);
+        Polynomial* x_in_u = create_polynomial();
+        add_term(x_in_u, &inverse_slope, 1); add_term(x_in_u, &offset, 0);
+        Expr *X = create_poly_expr(x_in_u), *L = create_poly_expr(poly_copy(affine));
+        Expr* g = create_mul(expr_map_polys(f, composed, X), create_const_rat(&inverse_slope));
+        Expr* dU = create_const_rat(&slope);
+        *out = back_in_x(integrate_shifted(g), shift_back, L, dU, f);
+        free_expr(X); free_expr(L); free_expr(g); free_expr(dU);
+        rat_clear(&inverse_slope); rat_clear(&offset);
+    }
+    rat_clear(&shift); rat_clear(&slope);
+    free_polynomial(affine);
+    return applies;
 }
 
 RischResult integrate_sqrt_substituted(const Expr* f) {

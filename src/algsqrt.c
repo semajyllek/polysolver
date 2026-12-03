@@ -1664,6 +1664,8 @@ int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n) {
 }
 
 RischResult integrate_sqrt(const Expr* f) {
+    RischResult shifted;
+    if (integrate_sqrt_shifted(f, &shifted)) return shifted;  // sin(c + d·x): u = c + d·x first
     if (expr_has_fracpow(f)) return integrate_fracpow(f);     // cube roots and beyond: fracpow.c
     RischResult r = integrate_sqrt_plain(f);
     if (r.status == RISCH_UNSUPPORTED && r.reason && strstr(r.reason, "another square root")) {

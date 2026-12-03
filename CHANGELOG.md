@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Shifted arguments under a root:** when every exp, sin and cos argument is a multiple of one c + d·x
+  (`sqrt(2+2*sin(5+7x))`, `cos(5+7x)^3/(2+3*sin(5+7x))^(3/2)`), the integral is taken in u = c + d·x and
+  put back (`sqrtsubst.c`); only k·x was taken before. Rubi with parameters specialized: 30,857 solved
+  (was 26,573), 9,968 proved (was 5,608), 0 wrong; the plain run 6,315 solved (was 6,312).
 - **Benchmark with parameters:** `tools/bench_rubi.py --params` runs the Rubi problems that have symbolic
   parameters, each specialized once (a = 2, b = 3, c = 5, ..., m = 2, n = 3, p = 1/2), into
   `bench/RUBI-PARAMS.md`; `--sample N` runs a seeded sample. Proofs there are never confirmed by Rubi's

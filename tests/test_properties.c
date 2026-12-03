@@ -2874,6 +2874,8 @@ static void test_reg_integrate_trig_root(void) {
         { "sqrt(tan(x))", "1/4 * sqrt(2) * ln(abs(tan(x) - sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) - 1) - 1/4 * sqrt(2) * ln(abs(tan(x) + sqrt(2) * sqrt(tan(x)) + 1)) + 1/2 * sqrt(2) * atan(sqrt(2) * sqrt(tan(x)) + 1)" },
         { "sqrt(sin(x)^2+1)*cos(x)", "1/2 * sin(x) * sqrt(sin(x)^2 + 1) + 1/2 * ln(abs(sin(x) + sqrt(sin(x)^2 + 1)))" },
         { "sin(2x)/sqrt(1+cos(x)^2)", "-2 * sqrt(cos(x)^2 + 1)" },
+        { "sqrt(2+2*sin(5+7*x))", "-2/7 * cos(7x + 5) * sqrt(2 * sin(7x + 5) + 2) / (sin(7x + 5) + 1)" },  // u = 7x + 5 first
+        { "exp(2+3*x)*sqrt(1+exp(2+3*x))", "(2/9 * exp(3x + 2) + 2/9) * sqrt(exp(3x + 2) + 1)" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
@@ -2884,7 +2886,7 @@ static void test_reg_integrate_trig_root(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
-    const char* proved[] = { "sqrt(cos(x))", "1/sqrt(sin(2x))", "1/sqrt(2+cos(x))" };   // the last: dx/y left in u = cos(x)
+    const char* proved[] = { "sqrt(cos(x))", "1/sqrt(sin(2x))", "1/sqrt(2+cos(x))", "1/sqrt(2+cos(1+3*x))" };   // the last: dx/y left in u = cos(x)
     for (size_t i = 0; i < sizeof proved / sizeof proved[0]; i++) {
         Expr* f = parse_input(proved[i]);
         RischResult r = integrate_sqrt(f);
@@ -2895,6 +2897,7 @@ static void test_reg_integrate_trig_root(void) {
         { "sqrt(sin(x)*tan(x))", "|cos|" },                        // sin²/cos: a root meeting y0 in every map
         { "1/((3+cos(x)^2)*sqrt(2+cos(x)))", "degree 3" },         // elliptic third kind, irrational poles
         { "x*sqrt(sin(x))", "together with" },                     // x outside sin
+        { "sqrt(sin(1+x))*cos(2+x)", "together with" },            // arguments not multiples of one c + d·x
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         Expr* f = parse_input(refused[i][0]);

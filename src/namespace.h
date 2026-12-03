@@ -146,6 +146,7 @@
 #define integrate_sqrt ps_integrate_sqrt
 #define integrate_sqrt_parts psi_integrate_sqrt_parts
 #define integrate_sqrt_plain psi_integrate_sqrt_plain
+#define integrate_sqrt_shifted psi_integrate_sqrt_shifted
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root

@@ -1570,9 +1570,11 @@ RootSum terms are put back the same way (`rootsum_map_terms`): `sqrt(tan(x)^2 + 
 
 **Tests.** `test_reg_integrate_abs` pins 10 answers, 5 definite values and 2 refusals. On the Rubi benchmark, 135 problems are solved (the 53 refused as absolute values, most of the 76 |cos| or |sin|, and others), 0 wrong; 22 |cos| or |sin| cases remain (`sqrt(sin(x)·tan(x))`).
 
-### 11.17 Substitutions: u = sqrt(a·x + b) and u = ln(x) (`sqrtsubst.c`)
+### 11.17 Substitutions: u = c + d·x, u = sqrt(a·x + b) and u = ln(x) (`sqrtsubst.c`)
 
 **When.** `integrate_sqrt` first runs without substitutions (`integrate_sqrt_plain`: the exp and trig maps of §11.14–11.15, else algebraic). Only when that refuses for a transcendental function it cannot place (x outside it, or an argument that is not k·x) are these tried.
+
+**u = c + d·x, first.** `integrate_sqrt` starts with `integrate_sqrt_shifted`: when every exp, sin and cos argument is a rational multiple of one linear L = c + d·x with c ≠ 0 (`common_affine`: each argument canonical, degree 1, proportional to the first), x = (u − c)/d turns them into multiples of u and dx = du/d. The maps of §11.14–11.15 need k·x, so `sin(5+7x)` under a root was refused before. Every polynomial is composed and made canonical (`composed` through `expr_map_polys`, so sin(7·((u − 5)/7) + 5) is sin(7u)), the integral in u is the whole of `integrate_sqrt` (one level: the arguments now have no constant), and u = L goes back the same way, checked in x; a proof's part p(u) becomes p(L)·d. Arguments that are not multiples of one L (sin(1 + x)·cos(2 + x)) would need cos(1)-like constants and are left alone.
 
 **u = sqrt(L), L = a·x + b** (the first square root of a linear polynomial in f, or a power L^(n/2)). Every sqrt(q·L) becomes sqrt(q)·u and (q·L)^(n/2) becomes (sqrt(q)·u)^n, x elsewhere (u² − b)/a (`in_root`), times dx/du = 2u/a. The integrand in u has that root no more: `exp(sqrt(x))` is 2u·e^u, `ln(x)/x^(5/2)` is 2·ln(u²)/u⁴. It goes to Risch (exp, ln, sin, cos), the algebraic integrator (other roots), or the rational one. Then u = sqrt(L) is put back with polynomials split by parity, u^(2k) = L^k and u^(2k+1) = L^k·sqrt(L) (`poly_in_root` through `expr_map_polys`, so no sqrt(x)^2 is left), inside every function and RootSum term.
 

@@ -100,5 +100,8 @@ Expr* pell_log_part(const Polynomial* radicand, const Polynomial* numerator, boo
 RischResult integrate_sqrt_parts(const Expr* integrand);              // sqrtparts.c: by parts, ln of algebraic functions
 RischResult integrate_ln_parts(const Expr* integrand);                // sqrtparts.c: ln terms only (the exp/trig path)
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
+// sqrtsubst.c: ∫ f through u = c + d·x (c ≠ 0) when every exp/sin/cos argument is a multiple of it; false (out
+// untouched) when that does not apply
+bool integrate_sqrt_shifted(const Expr* f, RischResult* out);
 
 #endif
