@@ -1465,6 +1465,9 @@ static void test_reg_integrate_exp(void) {
         { "exp(x)/exp(x)", "x" },
         { "x^3*exp(-x^2)", "(-1/2x^2 - 1/2) * exp(-x^2)" },
         { "-exp(-x)+2exp(x)", "exp(-x) + 2 * exp(x)" },            // unary minus before a function
+        { "exp(1/x)/x^2", "-exp(1 / x)" },                          // u = 1/(x - c): exp(-u)
+        { "sin(1/x)/x^2", "cos(1 / x)" },
+        { "exp(2+3/(5+7*x))/(5+7*x)^3", "(1/63x + 2/441) / (x + 5/7) * exp(2 + 3 / (7x + 5))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         RischResult r = risch_str(ok[i][0]);
@@ -1472,13 +1475,14 @@ static void test_reg_integrate_exp(void) {
         expect_str(expr_to_string(r.result), ok[i][1]);
         free_expr(r.result);
     }
-    const char* none[] = { "exp(x^2)", "exp(x)/x", "exp(x)/x^2", "exp(x)/(x^2+1)", "(x+1)*exp(x^2)" };
+    const char* none[] = { "exp(x^2)", "exp(x)/x", "exp(x)/x^2", "exp(x)/(x^2+1)", "(x+1)*exp(x^2)",
+                           "exp(1/x)", "x^3*cos(2+3/x)", "exp(11 + 13*(2 + 3*x)/(5 + 7*x))/(17 + 19*x)" };   // u = 1/(x - c)
     for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
         RischResult r = risch_str(none[i]);
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    const char* outside[] = { "exp(x)/(exp(7x)+2)", "exp(x)/(exp(x)+exp(x^2))", "exp(1/x)", "exp(3)", "exp(exp(x))", "exp(x)^(1/2)" };
+    const char* outside[] = { "exp(x)/(exp(7x)+2)", "exp(x)/(exp(x)+exp(x^2))", "exp(x + 1/x)", "exp(3)", "exp(exp(x))", "exp(x)^(1/2)" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
@@ -1844,13 +1848,14 @@ static void test_reg_integrate_trig(void) {
         expect_str(expr_to_string(r.result), ok[i][1]);
         free_expr(r.result);
     }
-    const char* none[] = { "sin(x)/x", "cos(x^2)", "exp(-x)*sin(x)/x", "exp(x)+exp(x^2)", "exp(x)*cos(x)/(x+1)", "sin(x)/(x^2+1)" };
+    const char* none[] = { "sin(x)/x", "cos(x^2)", "exp(-x)*sin(x)/x", "exp(x)+exp(x^2)", "exp(x)*cos(x)/(x+1)", "sin(x)/(x^2+1)",
+                           "sin(1/x)" };
     for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
         RischResult r = risch_str(none[i]);
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    const char* outside[] = { "exp(x)/(1+cos(x))", "1/(1+cos(x)+cos(x^2))", "sin(1/x)", "cos(1)*x", "sin(x*ln(x))", "sin(sin(x))" };
+    const char* outside[] = { "exp(x)/(1+cos(x))", "1/(1+cos(x)+cos(x^2))", "sin(x + 1/x)", "cos(1)*x", "sin(x*ln(x))", "sin(sin(x))" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);

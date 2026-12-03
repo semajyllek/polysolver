@@ -773,6 +773,8 @@ static bool use_expsum(const Expr* f, const ExpForm* F) {
 }
 
 RischResult integrate_exp(const Expr* f) {
+    RischResult inverted;
+    if (integrate_inverted(f, &inverted)) return inverted;   // exp(a + b/(x - c)^k): u = 1/(x - c)
     if (expr_has_trig(f)) return integrate_trig(f);
     ExpForm F = exp_form(f);
     if (use_expsum(f, &F)) {

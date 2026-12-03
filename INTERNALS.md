@@ -1122,7 +1122,7 @@ Tests:
 
 So only small pieces ever meet a gcd. Re-reducing each result with one big Euclid over Q(x) has the same coefficient growth as over Q: on a degree-12 integrand it took 8.6 s, against 0.05 s now. When `den = 1`, f is a Laurent polynomial and the paths below apply directly. Otherwise the denominator steps further down run first.
 
-Anything else is reported as unsupported, with a reason: independent exponentials, and `exp` of a constant or a non-polynomial.
+Anything else is reported as unsupported, with a reason: independent exponentials, and `exp` of a constant or a non-polynomial. One exception comes first (`integrate_inverted` in `sqrtsubst.c`): when every exp/sin/cos argument is a polynomial in u = 1/(x − c) for one rational c (N/(x − c)^k with deg N ≤ k, or a constant), x = c + 1/u and dx = −du/u² give an integrand with polynomial arguments. Q(x) ≅ Q(u) as differential fields up to the factor du/dx, so the answer in u comes back with u = 1/(x − c) and a proof's part p(u) becomes −p(u)·u², proving the integral in x. Arguments are written back as c₀ + Σ c_k·a^k/(a·x + b)^k (`exp(2 + 3/(7x + 5))`), rational pieces as one rational function, and the answer is checked numerically.
 
 **Theorem.** By Liouville's theorem, ∫ f is elementary iff `∫ f = ∫ a₀ + Σ_{k≠0} y_k·θ^k` with `y_k ∈ Q(x)` satisfying the Risch differential equation `y' + k·v'·y = a_k`. The solution is unique, because `y = C·θ^(−k)` is not rational. ∫ a₀ is the rational integration of §11.2–11.4.
 

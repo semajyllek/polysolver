@@ -18,6 +18,9 @@ typedef ps_risch_result RischResult;
 RischResult integrate_exp(const Expr* f);
 RischResult integrate_ln_trig(const Expr* f);          // ln with sin/cos: u = ln(L) or by parts (sqrtparts.c)
 RischResult integrate_ln_substituted(const Expr* f);   // lnsubst.c: x = (e^u - b)/a, u = ln(a·x + b)
+// sqrtsubst.c: ∫ f through u = 1/(x - c) when every exp/sin/cos argument is a polynomial in it, at least one
+// nonconstant; false (out untouched) when that does not apply
+bool integrate_inverted(const Expr* f, RischResult* out);
 
 // d/dx of f in the same setting; NULL (and *reason) when f is outside it
 Expr* differentiate_exp(const Expr* f, const char** reason);

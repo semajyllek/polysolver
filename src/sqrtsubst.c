@@ -3,10 +3,12 @@
 // integrands without that root, and u = ln(x) for f = G(ln x)/x with x nowhere else. The integral in u
 // goes to Risch, the algebraic integrator or the rational one; u is put back and the answer checked.
 // Also the shift u = L = c + d·x (c ≠ 0) when every exp/sin/cos argument is a rational multiple of L
-// (Rubi's sin(c + d·x)): x = (u - c)/d, dx = du/d, so the arguments become multiples of u.
+// (Rubi's sin(c + d·x)): x = (u - c)/d, dx = du/d, so the arguments become multiples of u. And the inversion
+// u = 1/(x - c) when every exp/sin/cos argument is a polynomial in it (exp(a + b/(c + d·x)^2), sin(a + b/x)).
 #include "algsqrt.h"
 #include "risch.h"
 #include "polynomial.h"
+#include "factor.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -273,13 +275,13 @@ static Expr* poly_in_root(const Polynomial* p, const void* Lv) {
     return e ? create_add(create_poly_expr(A), e) : create_poly_expr(A);
 }
 
-// the result in u written back in x (back(F) given); a proof's part p(u) becomes p(U)·U'
+// the result in u written back in x (back(F) given); a proof's part p(u) becomes p(U)·U' (p(U) when dU is NULL)
 static RischResult back_in_x(RischResult r, Expr* (*back_of)(const Expr*, const void*), const void* ctx, const Expr* dU, const Expr* f) {
     if (r.status == RISCH_UNSUPPORTED) return r;
     Expr* back = back_of(r.result, ctx);
     free_expr(r.result);
     if (!back) return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal error: the answer in u could not be substituted back" };
-    if (r.status == RISCH_NONELEMENTARY) return (RischResult){ r.status, create_mul(back, expr_copy(dU)), r.reason };
+    if (r.status == RISCH_NONELEMENTARY) return (RischResult){ r.status, dU ? create_mul(back, expr_copy(dU)) : back, r.reason };
     if (!sqrt_agrees(back, f)) { free_expr(back); return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the substituted integral does not differentiate back" }; }
     return (RischResult){ RISCH_OK, back, NULL };
 }
@@ -386,6 +388,235 @@ bool integrate_sqrt_shifted(const Expr* f, RischResult* out) {
     }
     rat_clear(&shift); rat_clear(&slope);
     free_polynomial(affine);
+    return applies;
+}
+
+// --- u = 1/(x - c) ---
+
+// the common pole c of the arguments, once one is met
+typedef struct {
+    Rational at;
+    bool found;
+} Pole;
+
+// x - c
+static Polynomial* x_minus(const Rational* c) {
+    Polynomial* linear = create_polynomial();
+    Rational one = rat_one_val(), minus_c;
+    rat_init(&minus_c);
+    rat_neg(&minus_c, c);
+    add_term(linear, &one, 1); add_term(linear, &minus_c, 0);
+    rat_clear(&one); rat_clear(&minus_c);
+    return linear;
+}
+
+// c when den = lc·(x - c)^k; false otherwise
+static bool single_pole(const Polynomial* den, Rational* c) {
+    int order = polynomial_degree(den);
+    Rational lead, k = rat_from_int(order);
+    rat_init(&lead);
+    poly_coeff(&lead, den, order);
+    poly_coeff(c, den, order - 1);                              // -k·c·lc
+    rat_div(c, c, &lead);
+    rat_div(c, c, &k);
+    rat_neg(c, c);
+    Polynomial *linear = x_minus(c), *power = poly_pow(linear, (unsigned)order), *scaled = poly_scale(power, &lead);
+    Polynomial* difference = poly_subtract(scaled, den);
+    bool same = poly_is_zero(difference);
+    free_polynomial(linear); free_polynomial(power); free_polynomial(scaled); free_polynomial(difference);
+    rat_clear(&lead); rat_clear(&k);
+    return same;
+}
+
+// an exp/sin/cos argument N/(x - c)^k with deg N <= k (a polynomial in 1/(x - c)) joined to *pole: true for a
+// constant too; false for any other argument or a second pole
+static bool join_pole(const Expr* argument, Pole* pole) {
+    Expr* canonical = canonicalize((Expr*)argument);
+    bool ok = canonical && canonical->type == EXPR_POLY && polynomial_degree(canonical->poly) <= 0;
+    if (canonical && canonical->type == EXPR_RATIONAL_FN) {
+        const Polynomial *num = canonical->ratfn.num, *den = canonical->ratfn.den;
+        Rational c;
+        rat_init(&c);
+        ok = polynomial_degree(num) <= polynomial_degree(den) && single_pole(den, &c) &&
+             (!pole->found || rat_eq(&c, &pole->at));
+        if (ok && !pole->found) { rat_set(&pole->at, &c); pole->found = true; }
+        rat_clear(&c);
+    }
+    free_expr(canonical);
+    return ok;
+}
+
+// every exp/sin/cos argument in e is a polynomial in 1/(x - c) for one c (set by the first pole met)
+static bool common_pole(const Expr* e, Pole* pole) {
+    switch (e->type) {
+        case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return join_pole(e->fn_arg, pole);
+        case EXPR_NEG: return common_pole(e->operand, pole);
+        case EXPR_BINOP: return common_pole(e->binop.left, pole) && common_pole(e->binop.right, pole);
+        default: return true;
+    }
+}
+
+// how u = 1/(x - c) = a/L goes back, L = a·x + b primitive with a > 0
+typedef struct {
+    Expr* u;                                                    // 1/(x - c)
+    Polynomial* line;                                           // L
+    Rational scale;                                             // a
+} Inversion;
+
+// num/den at u = 1/(x - c), one canonical rational function in x
+static Expr* fraction_back(const Polynomial* num, const Polynomial* den, const void* ctx) {
+    const Inversion* inv = ctx;
+    Expr* top = expr_subst_x(&(Expr){ .type = EXPR_POLY, .poly = (Polynomial*)num }, inv->u);
+    Expr* bottom = den ? expr_subst_x(&(Expr){ .type = EXPR_POLY, .poly = (Polynomial*)den }, inv->u) : create_const(1);
+    Expr* quotient = create_div(top, bottom);
+    Expr* canonical = canonicalize(quotient);
+    free_expr(quotient);
+    return canonical;
+}
+
+// c_k·u^k = c_k·a^k/L^k
+static Expr* argument_term(const Rational* coefficient, int power, const Inversion* inv) {
+    Rational numerator;
+    rat_init(&numerator);
+    rat_pow_int(&numerator, &inv->scale, power);
+    rat_mul(&numerator, &numerator, coefficient);
+    rat_abs(&numerator, &numerator);
+    Expr* line = create_poly_expr(poly_copy(inv->line));
+    Expr* term = create_div(create_const_rat(&numerator), power == 1 ? line : create_pow(line, create_const(power)));
+    rat_clear(&numerator);
+    return term;
+}
+
+// an exp/sin/cos argument Σ c_k·u^k as c_0 + Σ c_k·a^k/L^k (exp(2 + 3/(7x + 5)^2)); NULL unless a polynomial in u
+static Expr* argument_back(const Expr* argument, const Inversion* inv) {
+    Expr* canonical = canonicalize((Expr*)argument);
+    if (!canonical || canonical->type != EXPR_POLY) { free_expr(canonical); return NULL; }
+    Rational constant;
+    rat_init(&constant);
+    poly_coeff(&constant, canonical->poly, 0);
+    Expr* sum = rat_is_zero(&constant) ? NULL : create_const_rat(&constant);     // the constant first: 2 + 3/(7x + 5)
+    rat_clear(&constant);
+    for (const Term* t = canonical->poly->head; t; t = t->next) {
+        if (t->exponent == 0) continue;
+        Expr* term = argument_term(&t->coeff, (int)t->exponent, inv);
+        sum = !sum ? (rat_is_negative(&t->coeff) ? create_neg(term) : term)
+                   : rat_is_negative(&t->coeff) ? create_sub(sum, term) : create_add(sum, term);
+    }
+    free_expr(canonical);
+    return sum ? sum : create_const(0);
+}
+
+static Expr* inverted_back(const Expr* F, const void* ctx);
+
+// a product's factors split: the rational ones multiplied in u, the others already in x (NULL for none)
+typedef struct {
+    Expr *rational, *rest;
+    const Inversion* inv;
+} Product;
+
+static bool rational_leaf(const Expr* e) { return e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN || e->type == EXPR_CONST; }
+
+static Expr* times_or_over(Expr* acc, Expr* factor, bool over) {
+    if (!acc) return over ? create_div(create_const(1), factor) : factor;
+    return over ? create_div(acc, factor) : create_mul(acc, factor);
+}
+
+// the factors of F (divided when over) into P
+static void split_product(const Expr* F, bool over, Product* P) {
+    bool product = F->type == EXPR_BINOP && (F->binop.op == OP_MUL || F->binop.op == OP_DIV);
+    if (product) {
+        split_product(F->binop.left, over, P);
+        split_product(F->binop.right, over != (F->binop.op == OP_DIV), P);
+    } else if (rational_leaf(F)) P->rational = times_or_over(P->rational, expr_copy(F), over);
+    else P->rest = times_or_over(P->rest, inverted_back(F, P->inv), over);
+}
+
+// a product or quotient with its rational factors as one rational function in x (x^3·cos(3/x + 2), not cos/(1/x^3))
+static Expr* product_back(const Expr* F, const Inversion* inv) {
+    Product P = { NULL, NULL, inv };
+    split_product(F, false, &P);
+    if (!P.rational) return P.rest;
+    Expr* canonical = canonicalize(P.rational);
+    free_expr(P.rational);
+    Expr* rational = canonical ? inverted_back(canonical, inv) : NULL;
+    free_expr(canonical);
+    if (!rational) { free_expr(P.rest); return NULL; }
+    return P.rest ? create_mul(rational, P.rest) : rational;
+}
+
+static Expr* binop_back(const Expr* F, const Inversion* inv) {
+    if (F->binop.op == OP_MUL || F->binop.op == OP_DIV) return product_back(F, inv);
+    Expr *left = inverted_back(F->binop.left, inv), *right = inverted_back(F->binop.right, inv);
+    switch (F->binop.op) {
+        case OP_ADD: return create_add(left, right);
+        case OP_SUB: return create_sub(left, right);
+        default: return create_pow(left, right);
+    }
+}
+
+// a function of a polynomial argument in u: the argument written back by argument_back when it can be
+static Expr* function_back(const Expr* F, const Inversion* inv) {
+    Expr* argument = argument_back(F->fn_arg, inv);
+    if (!argument) argument = inverted_back(F->fn_arg, inv);
+    switch (F->type) {
+        case EXPR_EXP: return create_exp(argument);
+        case EXPR_SIN: return create_sin(argument);
+        default: return create_cos(argument);
+    }
+}
+
+// F(u) at u = 1/(x - c): rational pieces as canonical rational functions in x, arguments as sums in 1/L
+static Expr* inverted_back(const Expr* F, const void* ctx) {
+    const Inversion* inv = ctx;
+    switch (F->type) {
+        case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return function_back(F, inv);
+        case EXPR_BINOP: return binop_back(F, inv);
+        case EXPR_NEG: return create_neg(inverted_back(F->operand, inv));
+        case EXPR_LN: return create_ln(inverted_back(F->ln_arg, inv));
+        case EXPR_ATAN: return create_atan(inverted_back(F->fn_arg, inv));
+        case EXPR_ROOTSUM: return rootsum_map_terms(F, inverted_back, inv);
+        default: return expr_map_fractions(F, fraction_back, inv);
+    }
+}
+
+// a proof's part p(u) as p(u)·du/dx = -p(u)·u², simplified in u where it can be (the answer in u is unchanged)
+static RischResult part_times_derivative(RischResult r) {
+    if (r.status != RISCH_NONELEMENTARY) return r;
+    Expr* times = create_mul(r.result, create_neg(create_pow(var_x(), create_const(2))));
+    const char* why = NULL;
+    Expr* simplified = simplify_exp(times, &why);
+    if (simplified) { free_expr(times); times = simplified; }
+    r.result = times;
+    return r;
+}
+
+static Inversion inversion_at(const Rational* c) {
+    Inversion inv;
+    Polynomial* linear = x_minus(c);
+    inv.u = create_div(create_const(1), create_poly_expr(poly_copy(linear)));
+    inv.line = poly_primitive_part(linear);
+    rat_init(&inv.scale);
+    poly_coeff(&inv.scale, inv.line, 1);
+    free_polynomial(linear);
+    return inv;
+}
+
+static void inversion_free(Inversion* inv) { free_expr(inv->u); free_polynomial(inv->line); rat_clear(&inv->scale); }
+
+bool integrate_inverted(const Expr* f, RischResult* out) {
+    if (!expr_has_exp(f) && !expr_has_trig(f)) return false;
+    Pole pole = { .found = false };
+    rat_init(&pole.at);
+    bool applies = common_pole(f, &pole) && pole.found;
+    if (applies) {
+        Expr* X = create_add(create_const_rat(&pole.at), create_div(create_const(1), var_x()));       // x = c + 1/u
+        Expr* g = create_neg(create_div(expr_map_polys(f, composed, X), create_pow(var_x(), create_const(2))));   // dx = -du/u²
+        Inversion inv = inversion_at(&pole.at);
+        *out = back_in_x(part_times_derivative(integrate_in_u(g)), inverted_back, &inv, NULL, f);
+        free_expr(X); free_expr(g);
+        inversion_free(&inv);
+    }
+    rat_clear(&pole.at);
     return applies;
 }
 

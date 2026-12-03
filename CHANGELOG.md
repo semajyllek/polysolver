@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Arguments with a pole:** when every exp, sin and cos argument is a polynomial in one u = 1/(x - c)
+  (`exp(2 + 3/(5+7x)^2)`, `exp(11 + 13*(2+3x)/(5+7x))`, `sin(2 + 3/x)`), the integral is taken in u
+  (x = c + 1/u, dx = -du/u²) and put back with the arguments as `2 + 3/(7x + 5)`; proofs carry over, so
+  `exp(1/x)` and `x^3*cos(2+3/x)` are proved non-elementary instead of refused. Rubi: 6,353 solved (was
+  6,344); with parameters 31,655 solved (was 31,613), 10,332 proved (was 10,172), 0 wrong.
 - **Roots of sin and cos together:** when u = tan, sin or cos of g·x all leave a root of an expression in
   sqrt(1 ± u²) (`sqrt(cos(x))*sqrt(2+2*sin(x))`, `sin(x)^(3/2)/cos(x)^(3/2)`, `sqrt(sin(x)*tan(x))`), the half
   angle u = tan(g·x/2) makes sin and cos rational and the roots roots of rational functions of u; proofs carry

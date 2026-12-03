@@ -1266,12 +1266,12 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
   `sqrt(x^2)` is `|x|`, which is not supported.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
-- Exp, sin and cos arguments must be polynomials. A denominator involving exp may use only one exponential tower: every `exp` argument a rational multiple of one polynomial. A denominator involving sin or cos needs every argument to be an integer multiple of one polynomial (`sin(x)` and `cos(2x)`). These are reported as not supported yet:
+- Exp, sin and cos arguments must be polynomials, or all polynomials in one u = 1/(x − c) (`exp(2 + 3/(5+7x)^2)`, `sin(1/x)/x^2`, integrated in u). A denominator involving exp may use only one exponential tower: every `exp` argument a rational multiple of one polynomial. A denominator involving sin or cos needs every argument to be an integer multiple of one polynomial (`sin(x)` and `cos(2x)`). These are reported as not supported yet:
   - denominators whose residues are algebraic numbers of degree 7 or more, such as `exp(x)/(exp(7x)+2)` or `1/(sin(x)^7+2)`. These are elementary;
   - `exp` or `ln` together with a sin/cos denominator, such as `exp(x)/(1+cos(x))`;
   - `simplify` of any sum of sin/cos in a denominator (`tan(x)`), and `differentiate` of those that need `tan(x/2)`, such as `1/(1+cos(x))` (the exact derivative would be unreadable in `tan(x/2)`);
   - denominators with independent exponentials, such as `exp(x)/(exp(x)+exp(x^2))`;
-  - `exp(1/x)`, `sin(1/x)`, and constants such as `exp(3)` or `cos(1)`;
+  - other non-polynomial arguments such as `exp(x + 1/x)`, and constants such as `exp(3)` or `cos(1)`;
   - `ln(2x)·ln(x)` and `exp(x)·ln(exp(x))`, where the outer ln lies in the inner tower (a new constant `ln 2`, or `ln(exp(x)) = x`);
   - an outer ln in a denominator whose residues are algebraic numbers of degree 7 or more, or of degree above 6 in the outer ln, three or more levels, and `exp` of a non-polynomial (`exp(exp(x))`);
   - `ln` together with `sin` or `cos` beyond the substitution u = ln(a·x + b) and the ln terms by parts or "the derivative divides" (`sin(ln(x))` gives `1/2 * x * sin(ln(abs(x))) - 1/2 * x * cos(ln(abs(x)))`, `ln(cos(x))*tan(x)` gives `-1/2 * ln(abs(cos(x)))^2`, `cos(x)*ln(sin(x))` gives `sin(x) * ln(abs(sin(x))) - sin(x)`, and `ln(x)*sin(x)` is proved non-elementary since the rest after parts is cos(x)/x), such as `sin(x*ln(x))`;
