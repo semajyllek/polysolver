@@ -73,7 +73,9 @@ depend on, the languages most users work in, and integrals they can actually sta
 18. **Non-polynomial arguments (L)** [64], such as `exp(x + 1/x)`, `exp(exp(x))` and `exp(2 + 3·ln(x))`; also
     constants like `exp(3)` and `cos(1)`. Arguments that are polynomials in one 1/(x − c) are done, and
     powers of numbers b^v over Q(ln β)(x); still open: b^v with exp, sin or cos (`7^x*sin(x)`), independent
-    bases (`2^x*3^x`), b^v in a denominator (`2^x/(2+3*4^x)`), and e^c factors (`exp(2 + 3*ln(5x^3))`).
+    bases (`2^x*3^x`), b^v in a denominator (`2^x/(2+3*4^x)`), and e^c factors (`exp(2 + 3*ln(5x^3))`). Most of
+    the problems SymPy solves and we do not are substitutions where the derivative divides (`exp(x)*sin(exp(x))`,
+    `cos(x)*cos(sin(x))`, `exp(atan(x))/(1+x^2)^(3/2)`, `2^ln(x)/x`): a general u = g(x) step would take them.
 19. **An outer ln that lies in the inner tower (M),** such as `ln(2x)·ln(x)` and
     `exp(x)·ln(exp(x))`.
 20. **Three or more tower levels (L),** and degree above 6 in the outer ln.

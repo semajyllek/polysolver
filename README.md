@@ -1339,7 +1339,7 @@ the repository. The results are in [bench/RUBI.md](bench/RUBI.md):
 
 ```bash
 make cli && python3 tools/bench_rubi.py --fetch && python3 tools/bench_rubi.py   # about a minute on 4 workers
-python3 tools/bench_rubi.py --sympy 200                                         # also SymPy on a seeded sample
+python3 tools/bench_rubi.py --sympy 1000                                        # also SymPy on a seeded sample
 ```
 
 Every answer must differentiate back to the integrand at 30 digits. A "no elementary

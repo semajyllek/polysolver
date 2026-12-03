@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **SymPy comparison on 1,000 problems with SymPy 1.14.0** (was 200 with 1.11.1), in bench/RUBI.md: on a seeded
+  sample of the single-variable problems, polysolver solves 779 and proves 152 non-elementary, 0 wrong, in 3.4 s of
+  CPU; SymPy solves 539 (8 more in special functions), 17 wrong (such as 0 for ∫ 1/(1 + x^8)), 421 without an answer
+  (124 of them at the 20 s limit), in 3,684 s. The benchmark no longer counts an answer it cannot evaluate as wrong
+  (9 of SymPy's Piecewise answers): it is its own verdict, "answer not evaluable".
 - **Branch cuts by the standard convention:** where an integrand with asin .. atanh is real only through a branch cut,
   the answer is now checked under the convention of Mathematica, SymPy and mpmath (asin, acos, atanh of t > 1 from
   below, of t < -1 from above), with ln|z| read as the modulus and atan(z) as the principal value for complex z. It

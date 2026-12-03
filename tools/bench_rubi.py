@@ -4,7 +4,7 @@
     python3 tools/bench_rubi.py --fetch            # clone the suite at the pinned commit into ~/.cache
     python3 tools/bench_rubi.py                    # run every problem in our input language, write bench/RUBI.md
     python3 tools/bench_rubi.py --only Hearn -j 2  # one file (substring of its path), 2 workers
-    python3 tools/bench_rubi.py --sympy 200        # also SymPy's integrate on a seeded sample (this file's numbers;
+    python3 tools/bench_rubi.py --sympy 1000       # also SymPy's integrate on a seeded sample (this file's numbers;
                                                    # SymPy's verdicts are reused from ~/.cache when the sample is unchanged)
     python3 tools/bench_rubi.py --check-conversion # our integrands against SymPy's Mathematica parser
     python3 tools/bench_rubi.py --params           # the problems with parameters, each specialized once (PARAM_VALUES),
@@ -283,8 +283,9 @@ def derivative_ok(integrand, answer):
 
 
 def matches(f, dF):
-    """dF == f to 30 digits (relative) at >= 3 sample points; None when f is real nowhere."""
-    checked = 0
+    """dF == f to 30 digits (relative) at >= 3 sample points; None when f is real nowhere; "unevaluable" when dF cannot
+    be evaluated at some point and differs nowhere (SymPy's Piecewise answers: not shown wrong, not shown right)."""
+    checked, unevaluable = 0, False
     with mp.workdps(80):                             # room for cancellation (x^20·e^x has 20!-sized terms)
         points = sample_points(f)
         if not points:
@@ -293,13 +294,16 @@ def matches(f, dF):
             fx, dx = mp_value(f, x0), mp_value(dF, x0)
             if fx is None:
                 continue
-            if dx is None or abs(dx - fx) > mp.mpf(10)**-30 * (1 + abs(fx)):
+            if dx is None:
+                unevaluable = True
+                continue
+            if abs(dx - fx) > mp.mpf(10)**-30 * (1 + abs(fx)):
                 return False
             checked += 1
-    return checked >= 3
+    return "unevaluable" if unevaluable else checked >= 3
 
 
-JUDGED = {True: "solved", False: "wrong", None: "real-nowhere"}
+JUDGED = {True: "solved", False: "wrong", None: "real-nowhere", "unevaluable": "unchecked"}
 
 
 def verdict(prob, code, out, err):
@@ -386,7 +390,7 @@ def sympy_verdict(integrand):
     ok = matches(numeric(cs.x, f), numeric(cs.x, sp.diff(F, cs.x)))
     special = any(not isinstance(a.func, sp.FunctionClass) or a.func.__module__.startswith("sympy.functions.special")
                   for a in F.atoms(sp.Function))       # erf, Ei, li, Si, polylog, hyper, elliptic, ...
-    return JUDGED[ok] if ok is not True or not special else "special"
+    return JUDGED[ok] if ok is not True or not special else "special"   # "unchecked": an answer it cannot evaluate
 
 
 def child_cpu(code):
@@ -495,7 +499,7 @@ def summary(rows, total_by_group, sympy_lines, params=False):
         "# Rubi benchmark" + (", parameters specialized" if params else ""), "",
         f"polysolver {version} ({commit}) on Rubi's MathematicaSyntaxTestSuite at {SUITE_COMMIT[:7]}, "
         f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py "
-        f"{'--params' if params else '--sympy 200'}`.", "",
+        f"{'--params' if params else '--sympy 1000'}`.", "",
         *([PARAMS_NOTE, ""] if params else []),
         ("" if params else "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). ") +
         "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
@@ -555,7 +559,7 @@ def cached_sympy(path, sample):
     hit = [old.get(p["cli"]) for p in sample]
     if any(r is None or r.get("sympy_version", sp.__version__) != sp.__version__ for r in hit):
         return None
-    return [sympy_one(p) if r["sympy"] == "real-nowhere" else (r["sympy"], r["sympy_cpu"])   # re-judged
+    return [sympy_one(p) if r["sympy"] in ("real-nowhere", "wrong") else (r["sympy"], r["sympy_cpu"])   # re-judged
             for p, r in zip(sample, hit)]
 
 
@@ -574,14 +578,16 @@ def compare_sympy(rows, n, jobs, tag):
     sym, base = Counter(v for v, _ in theirs), startup_cpu()
     wrong = [f"`{r['cli']}`" for r, (v, _) in zip(sample, theirs) if v == "wrong"]
     return [f"## Beside SymPy {sp.__version__} (seeded sample of {len(sample)}, {2 * CPU_LIMIT} s CPU each for SymPy)", "",
-            "| engine | solved | answer in special functions | proved non-elementary | wrong | real nowhere (not judged) | no answer |",
-            "|---|---|---|---|---|---|---|",
+            "| engine | solved | answer in special functions | proved non-elementary | wrong | answer not evaluable | real nowhere (not judged) | no answer |",
+            "|---|---|---|---|---|---|---|---|",
             f"| polysolver | {ours['solved']} | - | {ours['nonelementary'] + ours['nonelementary-unconfirmed']} | "
-            f"{ours['wrong'] + ours['wrong-nonelementary']} | {ours['real-nowhere']} | "
-            f"{len(sample) - answered(ours) - ours['wrong'] - ours['wrong-nonelementary'] - ours['real-nowhere']} |",
-            f"| SymPy | {sym['solved']} | {sym['special']} | - | {sym['wrong']} | {sym['real-nowhere']} | {sym['failed'] + sym['timeout']} |",
+            f"{ours['wrong'] + ours['wrong-nonelementary']} | {ours['unchecked']} | {ours['real-nowhere']} | "
+            f"{len(sample) - answered(ours) - ours['wrong'] - ours['wrong-nonelementary'] - ours['unchecked'] - ours['real-nowhere']} |",
+            f"| SymPy | {sym['solved']} | {sym['special']} | - | {sym['wrong']} | {sym['unchecked']} | {sym['real-nowhere']} | "
+            f"{sym['failed'] + sym['timeout']} |",
             "", f"CPU on the sample: polysolver {sum(r['cpu'] for r in sample):.1f} s, "
-            f"SymPy {sum(max(c - base, 0) for _, c in theirs):.0f} s (less {base:.2f} s of Python start-up a call)."] + \
+            f"SymPy {sum(max(c - base, 0) for _, c in theirs):.0f} s (less {base:.2f} s of Python start-up a call); "
+            f"{sym['timeout']} of SymPy's no answers are timeouts."] + \
         (["", "SymPy's wrong answers: " + ", ".join(wrong)] if wrong else [])
 
 
