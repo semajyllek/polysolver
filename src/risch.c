@@ -19,6 +19,7 @@
 #include "tanfield.h"
 #include "rischk1.h"
 #include "risch2.h"
+#include "numbase.h"
 #include <stdlib.h>
 
 // --- the Risch differential equation y' + f·y = g, f a nonzero polynomial ---
@@ -773,6 +774,7 @@ static bool use_expsum(const Expr* f, const ExpForm* F) {
 }
 
 RischResult integrate_exp(const Expr* f) {
+    if (expr_has_numeric_power(f)) return integrate_numeric_base(f);   // 13^(2 + 3x): θ = β^w over Q(ln β)(x)
     RischResult inverted;
     if (integrate_inverted(f, &inverted)) return inverted;   // exp(a + b/(x - c)^k): u = 1/(x - c)
     if (expr_has_trig(f)) return integrate_trig(f);

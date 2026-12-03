@@ -1266,6 +1266,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
   `sqrt(x^2)` is `|x|`, which is not supported.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
+- Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
 - Exp, sin and cos arguments must be polynomials, or all polynomials in one u = 1/(x − c) (`exp(2 + 3/(5+7x)^2)`, `sin(1/x)/x^2`, integrated in u). A denominator involving exp may use only one exponential tower: every `exp` argument a rational multiple of one polynomial. A denominator involving sin or cos needs every argument to be an integer multiple of one polynomial (`sin(x)` and `cos(2x)`). These are reported as not supported yet:
   - denominators whose residues are algebraic numbers of degree 7 or more, such as `exp(x)/(exp(7x)+2)` or `1/(sin(x)^7+2)`. These are elementary;
   - `exp` or `ln` together with a sin/cos denominator, such as `exp(x)/(1+cos(x))`;

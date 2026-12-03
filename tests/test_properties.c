@@ -2825,6 +2825,36 @@ static void test_reg_print_signs(void) {
 
 // u = e^(g·x) for integrands algebraic in exp(k·x): ∫ f(u)/(g·u) du over u > 0, where a square without a
 // root u > 0 leaves its root (sqrt(1 + sinh²) = cosh); proofs carry over
+// powers of numbers (numbase.c): θ = β^w over Q(ln β)(x), y = Σ y_j·ln(β)^(-j)
+static void test_reg_integrate_numeric_base(void) {
+    const char* ok[][2] = {
+        { "x*13^x", "(x / ln(13) - 1 / (ln(13)^2)) * 13^(x)" },
+        { "13^(2+3*x^2)*x", "1/6 / ln(13) * 13^(3x^2 + 2)" },
+        { "4^x/2^x", "1 / ln(2) * 2^(x)" },                         // one base β = 2
+        { "x*(1/2)^x", "(-x / ln(2) - 1 / (ln(2)^2)) * 2^(-x)" },
+        { "13^(2+3/x)/x^2", "-1/3 * 13^(2 + 3 / x) / ln(13)" },     // u = 1/x first
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        RischResult r = risch_str(ok[i][0]);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        free_expr(r.result);
+    }
+    const char* none[] = { "13^(2+3*x^2)", "13^x/x", "2^x/x^2", "13^(2 + 3/x)*x^2" };
+    for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
+        RischResult r = risch_str(none[i]);
+        assert(r.status == RISCH_NONELEMENTARY && r.result);
+        free_expr(r.result);
+    }
+    const char* outside[] = { "2^x*3^x", "2^x/(1+4^x)", "7^x*sin(x)", "(-2)^x", "2^(x+1/x)" };
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        RischResult r = risch_str(outside[i]);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+    }
+    printf("  test_reg_integrate_numeric_base PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof none / sizeof none[0], sizeof outside / sizeof outside[0]);
+}
+
 static void test_reg_integrate_exp_root(void) {
     const char* ok[][2] = {
         { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
@@ -3608,6 +3638,7 @@ void run_property_tests(void) {
     RUN(test_reg_integrate_power);
     RUN(test_reg_print_signs);
     RUN(test_reg_integrate_exp_root);
+    RUN(test_reg_integrate_numeric_base);
     RUN(test_reg_integrate_trig_root);
     RUN(test_reg_integrate_substituted);
     RUN(test_reg_integrate_fracpow);

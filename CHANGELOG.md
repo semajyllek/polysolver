@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Powers of numbers:** `13^(2+3x^2)`, `x*(1/2)^x` and `4^x/2^x` integrate over Q(ln β)(x), all bases powers of
+  one β: the Risch equation y' + k·ln(β)·v'·y = a is solved exactly as a polynomial in 1/ln(β), so
+  `∫ x*13^x = (x/ln(13) - 1/ln(13)^2)*13^x`, and when the series cannot stop by the degree bound the integral
+  is proved non-elementary (`13^x/x`, `13^(2+3x^2)`); exponents in 1/(x - c) (`13^(2+3/x)/x^3`) go through
+  u = 1/(x - c) first. Rubi: 6,358 solved (was 6,353); with parameters 31,708 solved (was 31,655), 10,465
+  proved (was 10,332), 0 wrong; Exponentials answered 77% (was 53%).
 - **Arguments with a pole:** when every exp, sin and cos argument is a polynomial in one u = 1/(x - c)
   (`exp(2 + 3/(5+7x)^2)`, `exp(11 + 13*(2+3x)/(5+7x))`, `sin(2 + 3/x)`), the integral is taken in u
   (x = c + 1/u, dx = -du/u²) and put back with the arguments as `2 + 3/(7x + 5)`; proofs carry over, so

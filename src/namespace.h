@@ -99,6 +99,7 @@
 #define expr_has_exp psi_expr_has_exp
 #define expr_has_fracpow psi_expr_has_fracpow
 #define expr_has_ln psi_expr_has_ln
+#define expr_has_numeric_power psi_expr_has_numeric_power
 #define expr_has_rootsum psi_expr_has_rootsum
 #define expr_has_sqrt psi_expr_has_sqrt
 #define expr_has_trig psi_expr_has_trig
@@ -142,6 +143,7 @@
 #define integrate_ln_parts psi_integrate_ln_parts
 #define integrate_ln_substituted psi_integrate_ln_substituted
 #define integrate_ln_trig psi_integrate_ln_trig
+#define integrate_numeric_base psi_integrate_numeric_base
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
@@ -242,6 +244,7 @@
 #define mono_init_radical psi_mono_init_radical
 #define mono_mul_trig psi_mono_mul_trig
 #define no_residue_rest psi_no_residue_rest
+#define numeric_power psi_numeric_power
 #define parse_and_simplify ps_parse_simplify
 #define parse_endpoint ps_parse_endpoint
 #define parse_expression psi_parse_expression

@@ -9,6 +9,7 @@
 #include "risch.h"
 #include "polynomial.h"
 #include "factor.h"
+#include "numbase.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -247,7 +248,7 @@ static Expr* log_form(const Expr* e, int* k) {
 // ∫ g du by whichever integrator its functions call for
 static RischResult integrate_in_u(const Expr* g) {
     if (expr_has_sqrt(g)) return integrate_sqrt_plain(g);
-    if (expr_has_exp(g) || expr_has_ln(g) || expr_has_trig(g)) return integrate_exp(g);
+    if (expr_has_exp(g) || expr_has_ln(g) || expr_has_trig(g) || expr_has_numeric_power(g)) return integrate_exp(g);
     Expr* F = integrate((Expr*)g, "x");
     return F ? (RischResult){ RISCH_OK, F, NULL } : (RischResult){ RISCH_UNSUPPORTED, NULL, integrate_error() };
 }
@@ -451,7 +452,9 @@ static bool common_pole(const Expr* e, Pole* pole) {
     switch (e->type) {
         case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return join_pole(e->fn_arg, pole);
         case EXPR_NEG: return common_pole(e->operand, pole);
-        case EXPR_BINOP: return common_pole(e->binop.left, pole) && common_pole(e->binop.right, pole);
+        case EXPR_BINOP:
+            if (numeric_power(e)) return join_pole(e->binop.right, pole);                // 13^(2 + 3/x)
+            return common_pole(e->binop.left, pole) && common_pole(e->binop.right, pole);
         default: return true;
     }
 }
@@ -508,18 +511,21 @@ static Expr* argument_back(const Expr* argument, const Inversion* inv) {
 
 static Expr* inverted_back(const Expr* F, const void* ctx);
 
-// a product's factors split: the rational ones multiplied in u, the others already in x (NULL for none)
+// a product's factors split: the rational ones multiplied in u, the others already in x, above and below the line
 typedef struct {
-    Expr *rational, *rest;
+    Expr *rational, *above, *below;                             // NULL for none
     const Inversion* inv;
 } Product;
 
-static bool rational_leaf(const Expr* e) { return e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN || e->type == EXPR_CONST; }
-
-static Expr* times_or_over(Expr* acc, Expr* factor, bool over) {
-    if (!acc) return over ? create_div(create_const(1), factor) : factor;
-    return over ? create_div(acc, factor) : create_mul(acc, factor);
+// e is rational in u: canonicalize reduces it (no function, no power of a number)
+static bool rational_leaf(const Expr* e) {
+    if (expr_has_numeric_power(e)) return false;
+    Expr* canonical = canonicalize((Expr*)e);
+    free_expr(canonical);
+    return canonical != NULL;
 }
+
+static Expr* times(Expr* acc, Expr* factor) { return acc ? create_mul(acc, factor) : factor; }
 
 // the factors of F (divided when over) into P
 static void split_product(const Expr* F, bool over, Product* P) {
@@ -527,25 +533,54 @@ static void split_product(const Expr* F, bool over, Product* P) {
     if (product) {
         split_product(F->binop.left, over, P);
         split_product(F->binop.right, over != (F->binop.op == OP_DIV), P);
-    } else if (rational_leaf(F)) P->rational = times_or_over(P->rational, expr_copy(F), over);
-    else P->rest = times_or_over(P->rest, inverted_back(F, P->inv), over);
+    } else if (F->type == EXPR_NEG) {                                       // -a = (-1)·a
+        P->rational = times(P->rational, create_const(-1));
+        split_product(F->operand, over, P);
+    } else if (rational_leaf(F)) {
+        Expr* leaf = expr_copy(F);
+        P->rational = over ? create_div(P->rational ? P->rational : create_const(1), leaf) : times(P->rational, leaf);
+    } else if (over) P->below = times(P->below, inverted_back(F, P->inv));
+    else P->above = times(P->above, inverted_back(F, P->inv));
+}
+
+// the rational factor in x: NULL for 1, and *negative for -1 (written as a sign)
+static Expr* rational_factor(Expr* rational, const Inversion* inv, bool* negative, bool* failed) {
+    Expr* canonical = canonicalize(rational);
+    free_expr(rational);
+    if (!canonical) { *failed = true; return NULL; }
+    Rational value;
+    rat_init(&value);
+    bool constant = canonical->type == EXPR_POLY && polynomial_degree(canonical->poly) <= 0;
+    if (constant) poly_coeff(&value, canonical->poly, 0);
+    rat_neg(&value, &value);
+    *negative = constant && rat_is_one(&value);
+    rat_neg(&value, &value);
+    bool unit = constant && (rat_is_one(&value) || *negative);
+    rat_clear(&value);
+    Expr* factor = unit ? NULL : inverted_back(canonical, inv);
+    free_expr(canonical);
+    return factor;
 }
 
 // a product or quotient with its rational factors as one rational function in x (x^3·cos(3/x + 2), not cos/(1/x^3))
 static Expr* product_back(const Expr* F, const Inversion* inv) {
-    Product P = { NULL, NULL, inv };
+    Product P = { NULL, NULL, NULL, inv };
     split_product(F, false, &P);
-    if (!P.rational) return P.rest;
-    Expr* canonical = canonicalize(P.rational);
-    free_expr(P.rational);
-    Expr* rational = canonical ? inverted_back(canonical, inv) : NULL;
-    free_expr(canonical);
-    if (!rational) { free_expr(P.rest); return NULL; }
-    return P.rest ? create_mul(rational, P.rest) : rational;
+    bool negative = false, failed = false;
+    Expr* rational = P.rational ? rational_factor(P.rational, inv, &negative, &failed) : NULL;
+    if (failed) { free_expr(P.above); free_expr(P.below); return NULL; }
+    Expr* top = rational ? (P.above ? create_mul(rational, P.above) : rational) : P.above;
+    if (P.below) top = create_div(top ? top : create_const(1), P.below);
+    if (!top) top = create_const(1);
+    return negative ? create_neg(top) : top;
 }
 
 static Expr* binop_back(const Expr* F, const Inversion* inv) {
     if (F->binop.op == OP_MUL || F->binop.op == OP_DIV) return product_back(F, inv);
+    if (numeric_power(F)) {                                                         // b^v: v as an argument
+        Expr* exponent = argument_back(F->binop.right, inv);
+        return create_pow(expr_copy(F->binop.left), exponent ? exponent : inverted_back(F->binop.right, inv));
+    }
     Expr *left = inverted_back(F->binop.left, inv), *right = inverted_back(F->binop.right, inv);
     switch (F->binop.op) {
         case OP_ADD: return create_add(left, right);
@@ -604,7 +639,7 @@ static Inversion inversion_at(const Rational* c) {
 static void inversion_free(Inversion* inv) { free_expr(inv->u); free_polynomial(inv->line); rat_clear(&inv->scale); }
 
 bool integrate_inverted(const Expr* f, RischResult* out) {
-    if (!expr_has_exp(f) && !expr_has_trig(f)) return false;
+    if (!expr_has_exp(f) && !expr_has_trig(f) && !expr_has_numeric_power(f)) return false;
     Pole pole = { .found = false };
     rat_init(&pole.at);
     bool applies = common_pole(f, &pole) && pole.found;

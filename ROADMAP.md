@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 575 not answered today.
+problems in our input language each item would unblock, out of 570 not answered today.
 
 ## First: reach and trust
 
@@ -22,10 +22,11 @@ depend on, the languages most users work in, and integrals they can actually sta
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and 641 more are
     outside our language for other reasons: inverse trig functions, floats, I). `tools/bench_rubi.py --params` runs them with one integer specialization
-    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 46,850 distinct integrands, 31,655 solved, 10,332
-    proved, 0 wrong. Of its 4,862 misses, 1,110 are a square root with exp, ln, sin or cos that no map
+    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 46,850 distinct integrands, 31,708 solved, 10,465
+    proved, 0 wrong. Of its 4,676 misses, 1,110 are a square root with exp, ln, sin or cos that no map
     takes (item 7), 2,588 fractional powers, nested roots or elliptic radicands (items 10, 11), 161
-    non-polynomial arguments (item 18), and 35 self-check failures.
+    non-polynomial arguments (item 18), 183 powers of numbers with exp, sin or cos, other bases or in a
+    denominator (item 18), and 35 self-check failures.
 
 ## Measurement
 
@@ -70,7 +71,9 @@ depend on, the languages most users work in, and integrals they can actually sta
     with sin or cos beyond u = ln(a·x + b) and parts, such as `sin(x*ln(x))` (mostly special functions in Rubi).
 17. **Independent exponentials in a denominator (L),** such as `exp(x)/(exp(x)+exp(x^2))`.
 18. **Non-polynomial arguments (L)** [64], such as `exp(x + 1/x)`, `exp(exp(x))` and `exp(2 + 3·ln(x))`; also
-    constants like `exp(3)` and `cos(1)`. Arguments that are polynomials in one 1/(x − c) are done.
+    constants like `exp(3)` and `cos(1)`. Arguments that are polynomials in one 1/(x − c) are done, and
+    powers of numbers b^v over Q(ln β)(x); still open: b^v with exp, sin or cos (`7^x*sin(x)`), independent
+    bases (`2^x*3^x`), b^v in a denominator (`2^x/(2+3*4^x)`), and e^c factors (`exp(2 + 3*ln(5x^3))`).
 19. **An outer ln that lies in the inner tower (M),** such as `ln(2x)·ln(x)` and
     `exp(x)·ln(exp(x))`.
 20. **Three or more tower levels (L),** and degree above 6 in the outer ln.

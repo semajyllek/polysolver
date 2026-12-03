@@ -8,6 +8,7 @@
 #include "factor.h"
 #include "solver.h"
 #include "matrix.h"
+#include "numbase.h"
 #include "definite.h"
 #include "risch.h"
 #include "algsqrt.h"
@@ -142,6 +143,8 @@ static int handle_exp(const char* action, Expr* raw) {
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
         rc = print_risch(integrate_exp(raw));
+    } else if (expr_has_numeric_power(raw)) {
+        fprintf(stderr, "Error: powers of numbers such as 2^x are supported by integrate only, for now.\n");
     } else if (strcmp(action, "differentiate") == 0 || strcmp(action, "simplify") == 0) {
         out = action[0] == 'd' ? differentiate_exp(raw, &why) : simplify_exp(raw, &why);
         if (out) rc = print_and_free(out);
@@ -228,7 +231,7 @@ int main(int argc, char* argv[]) {
     const char* input = argv[2];
     Expr* raw = parse_input(input);
     if (raw && expr_has_sqrt(raw)) return handle_sqrt(action, raw);
-    if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw))) return handle_exp(action, raw);
+    if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw) || expr_has_numeric_power(raw))) return handle_exp(action, raw);
     Expr* expr = raw ? simplify(raw) : NULL;
     free_expr(raw);
     if (expr == NULL) {
