@@ -166,8 +166,11 @@ static bool apply_function(ExprStack* exprs, OpStack* ops) {
     OpEntry f = ostack_pop(ops);
     Expr* arg = estack_pop(exprs);
     if (!arg) return false;
+    static const ExprType INVERSES[] = { [FN_ATAN] = EXPR_ATAN, [FN_ASIN] = EXPR_ASIN, [FN_ACOS] = EXPR_ACOS,
+                                         [FN_ASINH] = EXPR_ASINH, [FN_ACOSH] = EXPR_ACOSH, [FN_ATANH] = EXPR_ATANH };
     Expr* call = f.fn == FN_EXP ? create_exp(arg) : f.fn == FN_LN ? create_ln(arg) : f.fn == FN_SIN ? create_sin(arg)
                : f.fn == FN_COS ? create_cos(arg) : f.fn == FN_SQRT ? create_sqrt(arg)
+               : f.fn >= FN_ATAN ? create_function(INVERSES[f.fn], arg)
                : create_div(create_sin(arg), create_cos(expr_copy(arg)));     // tan = sin/cos
     estack_push(exprs, call);
     return true;
@@ -286,7 +289,7 @@ Expr* parse_input(const char* input) {
     if (expression == NULL && isalpha((unsigned char)*p)) {      // "y", "pi", "sqr(": a name we do not know
         int n = 0;
         while (isalpha((unsigned char)p[n])) n++;
-        fprintf(stderr, "Error: unknown name '%.*s' at position %ld (the variable is x; functions are exp, ln, sin, cos, tan, sqrt).\n",
+        fprintf(stderr, "Error: unknown name '%.*s' at position %ld (the variable is x; functions are exp, ln, sin, cos, tan, sqrt, atan, asin, acos, asinh, acosh, atanh).\n",
                 n, p, (long)(p - input) + 1);
         return NULL;
     }

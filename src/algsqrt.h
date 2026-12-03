@@ -50,6 +50,15 @@ RischResult integrate_algebraic(const Expr* f, const SqrtSetup* s);   // ∫ f (
 bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈ f where f is real (a loose check)
 // F' ≈ f to about 1e-6 at fixed points and pts[0 .. n-1] where f is real: how many agree, -1 at a disagreement
 int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n);
+bool sqrt_real_at(const Expr* f, double x0);                            // f finite and real at x0 (evaluated over C)
+// F' ≈ f at pts[0 .. n-1] only (no fixed points), a real argument above 1 on the cut of asin, acos, atanh taken from
+// below (-0·i, mpmath's side) or above (+0·i, C's): how many agree, -1 at a disagreement
+typedef struct {
+    const double* pts;
+    int n;
+    bool below;
+} PointSet;
+int sqrt_agree_only(const Expr* F, const Expr* f, const PointSet* points);
 extern const char CHEBYSHEV_PROOF[];
 // a rational parametrization of y² = U, deg U = 1 or 2: x = X(t), y = Y(t), and t = Ta(x) + Tb(x)·y; false for a
 // conic without a rational point

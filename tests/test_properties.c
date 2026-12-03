@@ -2855,6 +2855,38 @@ static void test_reg_integrate_numeric_base(void) {
            sizeof none / sizeof none[0], sizeof outside / sizeof outside[0]);
 }
 
+// inverse trig and hyperbolic functions of one argument (a·x + b)/(c·x + d) (arcsubst.c): u = asin(L), ...
+static void test_reg_integrate_inverse(void) {
+    const char* ok[][2] = {
+        { "x*asin(x)", "(1/2x^2 - 1/4) * asin(x) + 1/4x * sqrt(-x^2 + 1)" },
+        { "atan(x)", "x * atan(x) - 1/2 * ln(abs(x^2 + 1))" },
+        { "asinh(x)", "x * asinh(x) - sqrt(x^2 + 1)" },
+        { "x*acosh(x)^2", "(1/2x^2 - 1/4) * acosh(x)^2 - 1/2x * sqrt(x^2 - 1) * acosh(x) + 1/4x^2 - 1/8" },
+        { "atanh(1/(2*x))", "(x + 1/2) * atanh(1 / (2x)) + 1/2 * ln(abs(2x - 1))" },   // a Möbius argument
+        { "asin(x)/sqrt(7-7*x^2)", "1/14 * sqrt(7) * asin(x)^2" },                     // sqrt(7) taken out
+    };
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
+        RischResult r = risch_str(ok[i][0]);
+        assert(r.status == RISCH_OK);
+        expect_str(expr_to_string(r.result), ok[i][1]);
+        free_expr(r.result);
+    }
+    const char* none[] = { "asin(x)/x", "x*atan(x)/(1+x^2)", "sqrt(5+20*x^2)*atan(2*x)" };
+    for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
+        RischResult r = risch_str(none[i]);
+        assert(r.status == RISCH_NONELEMENTARY && r.result);
+        free_expr(r.result);
+    }
+    // a nonlinear argument, two functions, and an integrand also real through atanh's cut (|1/(2x)| > 1)
+    const char* outside[] = { "x*atanh(5*x^3)", "asin(x)*acos(x)", "exp(3*atanh(1/(2*x)))*sqrt(5-5/(2*x))*x^3" };
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        RischResult r = risch_str(outside[i]);
+        assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
+    }
+    printf("  test_reg_integrate_inverse PASSED (%zu exact, %zu proofs, %zu refused)\n", sizeof ok / sizeof ok[0],
+           sizeof none / sizeof none[0], sizeof outside / sizeof outside[0]);
+}
+
 static void test_reg_integrate_exp_root(void) {
     const char* ok[][2] = {
         { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
@@ -3639,6 +3671,7 @@ void run_property_tests(void) {
     RUN(test_reg_print_signs);
     RUN(test_reg_integrate_exp_root);
     RUN(test_reg_integrate_numeric_base);
+    RUN(test_reg_integrate_inverse);
     RUN(test_reg_integrate_trig_root);
     RUN(test_reg_integrate_substituted);
     RUN(test_reg_integrate_fracpow);

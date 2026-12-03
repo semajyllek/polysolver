@@ -52,8 +52,12 @@ TEMPLATES = {
     "Tanh": "((exp({u})-exp(-({u})))/(exp({u})+exp(-({u}))))",
     "Coth": "((exp({u})+exp(-({u})))/(exp({u})-exp(-({u}))))",
     "Sech": "(2/(exp({u})+exp(-({u}))))", "Csch": "(2/(exp({u})-exp(-({u}))))",
+    "ArcSin": "asin({u})", "ArcCos": "acos({u})", "ArcTan": "atan({u})",
+    "ArcSinh": "asinh({u})", "ArcCosh": "acosh({u})", "ArcTanh": "atanh({u})",
+    "ArcCsc": "asin(1/({u}))", "ArcSec": "acos(1/({u}))", "ArcCot": "atan(1/({u}))",
+    "ArcCsch": "asinh(1/({u}))", "ArcSech": "acosh(1/({u}))", "ArcCoth": "atanh(1/({u}))",
 }
-CLI_NAMES = {"x", "exp", "ln", "sin", "cos", "tan", "sqrt"}
+CLI_NAMES = {"x", "exp", "ln", "sin", "cos", "tan", "sqrt", "asin", "acos", "atan", "asinh", "acosh", "atanh"}
 # heads that keep a Rubi answer elementary; any other head (Erf, EllipticF, PolyLog, Int, ...) does not
 ELEMENTARY = {"x", "E", "Pi", "I", "Rt", "Log", "Sqrt", "Exp", "Sin", "Cos", "Tan", "Cot", "Sec", "Csc",
               "Sinh", "Cosh", "Tanh", "Coth", "Sech", "Csch", "ArcTan", "ArcTanh", "ArcCot", "ArcCoth",

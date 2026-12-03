@@ -1716,6 +1716,25 @@ The candidates for R are x, the linear factors of B and S, and first the tangent
 
 **Tests.** `test_reg_integrate_ln_trig` pins 6 answers (substitution, the derivative divides, by parts), 2 proofs and 1 refusal. On the Rubi benchmark, 34 problems are solved and 2 more proved non-elementary (`ln(sin(x))*sin(x)^2`, `ln(sin(sqrt(x)))`), 0 wrong.
 
+### 11.24 Inverse trig and hyperbolic functions (`arcsubst.c`)
+
+`asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` are parsed into their own node types (`atan` into `EXPR_ATAN`, which answers already used). When every one of them in the integrand is the same function of the same argument L = (α·x + β)/(γ·x + δ), the integral is taken in u, the function itself:
+
+| function | L(u) | dL/du | sqrt(Q(L)) | back in x |
+|---|---|---|---|---|
+| asin | sin u | cos u | sqrt(1 − L²) = cos u | sin u = L, cos u = r |
+| acos | cos u | −sin u | sqrt(1 − L²) = sin u | sin u = r, cos u = L |
+| atan | tan u | 1/cos² u | sqrt(1 + L²) = 1/cos u | sin u = L/r, cos u = 1/r |
+| asinh | sinh u | cosh u | sqrt(1 + L²) = cosh u | e^u = L + r |
+| acosh | cosh u | sinh u | sqrt(L² − 1) = sinh u | e^u = L + r |
+| atanh | tanh u | 1/cosh² u | sqrt(1 − L²) = 1/cosh u | e^u = (1 + L)/r |
+
+Here r = sqrt(Q(L)), and the root identities hold on the principal branches (u ∈ [−π/2, π/2] for asin, [0, π] for acos, u ≥ 0 for acosh). x = (δ·L(u) − β)/(α − γ·L(u)) and dx = (αδ − βγ)·L'(u)/(α − γ·L(u))² du. A root sqrt(κ·Q) or (κ·Q)^(p/2) in the integrand, κ > 0 constant, becomes κ^(p/2) times a power of the root in u. When sqrt(κ) is irrational and the root is a factor of the top-level product, it is taken out of the integral and multiplies the answer, so the integral in u has no constant root for the square-root path to stumble on.
+
+The integral in u is a sin/cos or exp integral, done by the Risch integrators of §11.6–11.8 (or `integrate_sqrt` when another root is left). Its answer comes back term by term. sin(k·u) and cos(k·u) are expanded by de Moivre in sin u and cos u, e^(k·u) is (e^u)^k, tan(u/2) is sin u/(1 + cos u), and every polynomial in u becomes one in the inverse function. The result is expanded into Σ A_k·u^k, each algebraic A_k is simplified to a + b·r by `simplify_sqrt`, and a top-level log c·ln|R| or c·ln|B·r| is split over the irreducible factors of R or of B²·Q (constants dropped). `∫ atan(x)` comes back as `x * atan(x) - 1/2 * ln(abs(x^2 + 1))` rather than in ln|cos u|.
+
+**Checks.** The answer is compared with the integrand at points inside the function's real domain (at least two must agree) and at the fixed points wherever the integrand is real. Some integrands are also real outside that domain through the branch cuts: x·acosh(x)² for |x| < 1, where acosh is imaginary, or exp(3·atanh(L))·sqrt(5 − 5/(2x)) for |L| > 1. A real argument on a cut takes a side by convention: C's `catanh(2 + 0i)` is +iπ/2, mpmath's `atanh(2)` is −iπ/2. At such points the answer must agree under both conventions (`sqrt_agree_only` with the cut taken from above and from below), or no answer is claimed. A proof in u proves the integral in x: Q(x, r, u) and Q(u, sin u, cos u) (or Q(u, e^u)) correspond, and each is elementary over the other. A proof's part is reported as p(u)·du/dx in x.
+
 ## 12. CLI Pipeline
 
 The `cli/main.c` entry point ties everything together:

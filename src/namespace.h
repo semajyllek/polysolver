@@ -57,12 +57,14 @@
 #define cp_zero psi_cp_zero
 #define create_add ps_expr_add
 #define create_atan ps_expr_atan
+#define create_binop_expr psi_create_binop_expr
 #define create_const ps_expr_int
 #define create_const_rat ps_expr_rational
 #define create_const_str ps_expr_decimal
 #define create_cos ps_expr_cos
 #define create_div ps_expr_div
 #define create_exp ps_expr_exp
+#define create_function psi_create_function
 #define create_ln ps_expr_ln
 #define create_mul ps_expr_mul
 #define create_neg ps_expr_neg
@@ -96,8 +98,10 @@
 #define expr_at_pi psi_expr_at_pi
 #define expr_copy ps_expr_copy
 #define expr_eval ps_expr_eval
+#define expr_has_atan psi_expr_has_atan
 #define expr_has_exp psi_expr_has_exp
 #define expr_has_fracpow psi_expr_has_fracpow
+#define expr_has_inverse psi_expr_has_inverse
 #define expr_has_ln psi_expr_has_ln
 #define expr_has_numeric_power psi_expr_has_numeric_power
 #define expr_has_rootsum psi_expr_has_rootsum
@@ -139,6 +143,7 @@
 #define integrate_expsum psi_integrate_expsum
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
+#define integrate_inverse_substituted psi_integrate_inverse_substituted
 #define integrate_inverted psi_integrate_inverted
 #define integrate_ln_parts psi_integrate_ln_parts
 #define integrate_ln_substituted psi_integrate_ln_substituted
@@ -153,6 +158,7 @@
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
+#define is_inverse_function psi_is_inverse_function
 #define is_zero_expr psi_is_zero_expr
 #define isolate_real_roots ps_real_roots
 #define k2_accumulate psi_k2_accumulate
@@ -402,10 +408,12 @@
 #define sqf_sign_product psi_sqf_sign_product
 #define sqf_take psi_sqf_take
 #define sqf_trig_ctx psi_sqf_trig_ctx
+#define sqrt_agree_only psi_sqrt_agree_only
 #define sqrt_agree_points psi_sqrt_agree_points
 #define sqrt_agrees psi_sqrt_agrees
 #define sqrt_is_proof psi_sqrt_is_proof
 #define sqrt_log_part psi_sqrt_log_part
+#define sqrt_real_at psi_sqrt_real_at
 #define sqrt_shape psi_sqrt_shape
 #define sqrt_shape_free psi_sqrt_shape_free
 #define sqrt_value_at psi_sqrt_value_at

@@ -2,6 +2,7 @@
 // rational parametrization of y² = U or a reduction (deg U <= 2); with several roots (converted
 // in sqrtfield.c), the integral piece by piece over their products.
 #include "algsqrt.h"
+#include "arcsubst.h"
 #include "fracpow.h"
 #include "sqrtfield.h"
 #include "rootreal.h"
@@ -1385,6 +1386,16 @@ static double complex denoised(double complex z) {
     return fabs(cimag(z)) <= 1e-12 * cabs(z) ? creal(z) : z;
 }
 
+// a real argument above 1, on the cut of asin, acos and atanh, taken from below (-0·i, mpmath's side) when this is set,
+// from above (C's +0·i) otherwise; integrands real only through the cuts are checked on both sides (arcsubst.c)
+static bool cut_from_below = false;
+
+static double complex on_cut(double complex z) {
+    z = denoised(z);
+    if (cut_from_below && cimag(z) == 0 && creal(z) > 1) return CMPLX(creal(z), -0.0);
+    return z;
+}
+
 static double complex eval_c_binop(const Expr* e, double x, bool* ok) {
     double complex l = eval_c(e->binop.left, x, ok), r = eval_c(e->binop.right, x, ok);
     switch (e->binop.op) {
@@ -1413,6 +1424,12 @@ static double complex eval_c(const Expr* e, double x, bool* ok) {
             return log(v);
         }
         case EXPR_ATAN: return atan(real_of(eval_c(e->fn_arg, x, ok), ok));
+        case EXPR_ASIN: return casin(on_cut(eval_c(e->fn_arg, x, ok)));        // principal branches over C
+        case EXPR_ACOS: return cacos(on_cut(eval_c(e->fn_arg, x, ok)));
+        case EXPR_ASINH: return casinh(denoised(eval_c(e->fn_arg, x, ok)));
+        case EXPR_ACOSH: return cacosh(denoised(eval_c(e->fn_arg, x, ok)));
+        case EXPR_ATANH: return catanh(on_cut(eval_c(e->fn_arg, x, ok)));
+        case EXPR_EXP: return cexp(eval_c(e->fn_arg, x, ok));
         case EXPR_ROOTSUM: *ok = false; return 0;
         default: return expr_eval(e, x, ok);                 // constants, x, polynomials, rational functions
     }
@@ -1469,6 +1486,20 @@ static int agree_count(const Expr* F, const Expr* f, const Agree* a) {
         checked++;
     }
     return checked;
+}
+
+int sqrt_agree_only(const Expr* F, const Expr* f, const PointSet* points) {
+    bool saved = cut_from_below;
+    cut_from_below = points->below;
+    int count = agree_count(F, f, &(Agree){ points->pts, points->n, SQF_LINE, 1e-6 });
+    cut_from_below = saved;
+    return count;
+}
+
+bool sqrt_real_at(const Expr* f, double x0) {
+    bool ok = true;
+    double complex v = eval_c(f, x0, &ok);
+    return ok && isfinite(cabs(v)) && fabs(cimag(v)) <= 1e-9 * (1 + cabs(v));
 }
 
 static bool agrees_where_real(const Expr* F, const Expr* f, SqfDomain d) {
@@ -1671,6 +1702,8 @@ int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n) {
 }
 
 RischResult integrate_sqrt(const Expr* f) {
+    RischResult inverse;
+    if (integrate_inverse_substituted(f, &inverse)) return inverse;   // asin(L), ...: u = asin(L) (arcsubst.c)
     RischResult shifted;
     if (integrate_sqrt_shifted(f, &shifted)) return shifted;  // sin(c + d·x): u = c + d·x first
     if (expr_has_fracpow(f)) return integrate_fracpow(f);     // cube roots and beyond: fracpow.c

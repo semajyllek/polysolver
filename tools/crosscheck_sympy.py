@@ -54,7 +54,9 @@ def to_sympy(text, extra=None):
     text = text.replace("ln(abs(", "log((").replace("^", "**")
     return parse_expr(text, local_dict={"x": x, "t": t, "atan": sp.atan, "sqrt": sp.sqrt,
                                         "log": sp.log, "ln": sp.log, "Abs": sp.Abs, "pi": sp.pi, "cos": sp.cos,
-                                        "sin": sp.sin, "tan": sp.tan, "cot": sp.cot, "csc": sp.csc, "exp": sp.exp, **(extra or {})},
+                                        "sin": sp.sin, "tan": sp.tan, "cot": sp.cot, "csc": sp.csc, "exp": sp.exp,
+                                        "asin": sp.asin, "acos": sp.acos, "asinh": sp.asinh, "acosh": sp.acosh,
+                                        "atanh": sp.atanh, **(extra or {})},
                       transformations=TRANSFORMS)
 
 

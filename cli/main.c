@@ -143,6 +143,8 @@ static int handle_exp(const char* action, Expr* raw) {
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
         rc = print_risch(integrate_exp(raw));
+    } else if (expr_has_inverse(raw) || expr_has_atan(raw)) {
+        fprintf(stderr, "Error: inverse trig and hyperbolic functions are supported by integrate only, for now.\n");
     } else if (expr_has_numeric_power(raw)) {
         fprintf(stderr, "Error: powers of numbers such as 2^x are supported by integrate only, for now.\n");
     } else if (strcmp(action, "differentiate") == 0 || strcmp(action, "simplify") == 0) {
@@ -231,7 +233,8 @@ int main(int argc, char* argv[]) {
     const char* input = argv[2];
     Expr* raw = parse_input(input);
     if (raw && expr_has_sqrt(raw)) return handle_sqrt(action, raw);
-    if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw) || expr_has_numeric_power(raw))) return handle_exp(action, raw);
+    if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw) || expr_has_numeric_power(raw) ||
+                expr_has_inverse(raw) || expr_has_atan(raw))) return handle_exp(action, raw);
     Expr* expr = raw ? simplify(raw) : NULL;
     free_expr(raw);
     if (expr == NULL) {

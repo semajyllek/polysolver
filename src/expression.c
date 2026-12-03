@@ -97,6 +97,9 @@ Expr* create_atan(Expr* arg) { return create_unary_fn(EXPR_ATAN, arg); }
 Expr* create_exp(Expr* arg) { return create_unary_fn(EXPR_EXP, arg); }
 Expr* create_sin(Expr* arg) { return create_unary_fn(EXPR_SIN, arg); }
 Expr* create_cos(Expr* arg) { return create_unary_fn(EXPR_COS, arg); }
+Expr* create_function(ExprType type, Expr* arg) { return create_unary_fn(type, arg); }
+Expr* create_binop_expr(BinOp op, Expr* left, Expr* right) { return create_binop(op, left, right); }
+bool is_inverse_function(ExprType type) { return type >= EXPR_ASIN && type <= EXPR_ATANH; }
 
 Expr* create_rootsum(Polynomial* q, Polynomial** s, int s_deg) {
     Expr* e = malloc(sizeof(Expr));
@@ -162,6 +165,7 @@ Expr* expr_map_fractions(const Expr* e, Expr* (*frac)(const Polynomial*, const P
         case EXPR_SIN: return create_sin(expr_map_fractions(e->fn_arg, frac, ctx));
         case EXPR_COS: return create_cos(expr_map_fractions(e->fn_arg, frac, ctx));
         case EXPR_SQRT: return create_sqrt(expr_map_fractions(e->fn_arg, frac, ctx));
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_unary_fn(e->type, expr_map_fractions(e->fn_arg, frac, ctx));
         case EXPR_BINOP: return create_binop(e->binop.op, expr_map_fractions(e->binop.left, frac, ctx), expr_map_fractions(e->binop.right, frac, ctx));
         case EXPR_ROOTSUM: return rootsum_map_terms(e, map_term, &(FracMap){ frac, ctx });
         default: return expr_copy(e);                          // constants
@@ -232,6 +236,7 @@ Expr* expr_copy(const Expr* e) {
         case EXPR_SIN: return create_sin(expr_copy(e->fn_arg));
         case EXPR_COS: return create_cos(expr_copy(e->fn_arg));
         case EXPR_SQRT: return create_sqrt(expr_copy(e->fn_arg));
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_unary_fn(e->type, expr_copy(e->fn_arg));
         case EXPR_TRIG: return create_trig(e->trig.kind, &e->trig.angle);
         case EXPR_ROOTSUM: {
             if (e->rootsum.c) {
@@ -256,6 +261,7 @@ static bool has_type(const Expr* e, ExprType t) {
         case EXPR_NEG: return has_type(e->operand, t);
         case EXPR_LN: return has_type(e->ln_arg, t);
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return has_type(e->fn_arg, t);
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return has_type(e->fn_arg, t);
         default: return false;
     }
 }
@@ -263,6 +269,11 @@ static bool has_type(const Expr* e, ExprType t) {
 bool expr_has_exp(const Expr* e) { return has_type(e, EXPR_EXP); }
 bool expr_has_ln(const Expr* e) { return has_type(e, EXPR_LN); }
 bool expr_has_trig(const Expr* e) { return has_type(e, EXPR_SIN) || has_type(e, EXPR_COS); }
+bool expr_has_atan(const Expr* e) { return has_type(e, EXPR_ATAN); }
+bool expr_has_inverse(const Expr* e) {
+    for (ExprType t = EXPR_ASIN; t <= EXPR_ATANH; t++) if (has_type(e, t)) return true;
+    return false;
+}
 
 bool expr_has_rootsum(const Expr* e) {
     if (e->type == EXPR_ROOTSUM) return true;
@@ -300,6 +311,7 @@ void free_expr(Expr* expr) {
         case EXPR_EXP:
         case EXPR_SIN:
         case EXPR_COS:
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
             free_expr(expr->fn_arg);
             break;
         case EXPR_ROOTSUM:
@@ -635,7 +647,7 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
             break;
         case EXPR_NEG: {
             ExprType t = expr->operand->type;              // a function call needs no parentheses
-            bool call = t == EXPR_EXP || t == EXPR_SIN || t == EXPR_COS || t == EXPR_LN || t == EXPR_ATAN || t == EXPR_SQRT || t == EXPR_TRIG
+            bool call = t == EXPR_EXP || t == EXPR_SIN || t == EXPR_COS || t == EXPR_LN || t == EXPR_ATAN || t == EXPR_SQRT || t == EXPR_TRIG || is_inverse_function(t)
                      || (t == EXPR_BINOP && expr->operand->binop.op != OP_ADD && expr->operand->binop.op != OP_SUB);
             sb_append(sb, call ? "-" : "-(");
             expr_to_string_impl(expr->operand, sb);
@@ -690,8 +702,10 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
         case EXPR_SQRT:
         case EXPR_EXP:
         case EXPR_SIN:
-        case EXPR_COS: {
-            static const char* names[] = { [EXPR_ATAN] = "atan(", [EXPR_SQRT] = "sqrt(", [EXPR_EXP] = "exp(", [EXPR_SIN] = "sin(", [EXPR_COS] = "cos(" };
+        case EXPR_COS:
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: {
+            static const char* names[] = { [EXPR_ATAN] = "atan(", [EXPR_SQRT] = "sqrt(", [EXPR_EXP] = "exp(", [EXPR_SIN] = "sin(", [EXPR_COS] = "cos(",
+                                           [EXPR_ASIN] = "asin(", [EXPR_ACOS] = "acos(", [EXPR_ASINH] = "asinh(", [EXPR_ACOSH] = "acosh(", [EXPR_ATANH] = "atanh(" };
             sb_append(sb, names[expr->type]);
             expr_to_string_impl(expr->fn_arg, sb);
             sb_append(sb, ")");
@@ -986,6 +1000,7 @@ Expr* canonicalize(Expr* expr) {
         case EXPR_EXP:                                    // not a rational function (risch.c)
         case EXPR_SIN:
         case EXPR_COS:
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
             return NULL;
     }
     return NULL;
@@ -1142,6 +1157,17 @@ double expr_eval(const Expr* e, double x, bool* ok) {
         case EXPR_EXP: return exp(expr_eval(e->fn_arg, x, ok));
         case EXPR_SIN: return sin(expr_eval(e->fn_arg, x, ok));
         case EXPR_COS: return cos(expr_eval(e->fn_arg, x, ok));
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ATANH: {           // real on (-1, 1) ([-1, 1] for asin, acos)
+            double v = expr_eval(e->fn_arg, x, ok);
+            if (e->type == EXPR_ATANH ? fabs(v) >= 1.0 : fabs(v) > 1.0) *ok = false;
+            return e->type == EXPR_ASIN ? asin(v) : e->type == EXPR_ACOS ? acos(v) : atanh(v);
+        }
+        case EXPR_ASINH: return asinh(expr_eval(e->fn_arg, x, ok));
+        case EXPR_ACOSH: {
+            double v = expr_eval(e->fn_arg, x, ok);
+            if (v < 1.0) *ok = false;
+            return acosh(v);
+        }
         case EXPR_SQRT: {
             double v = expr_eval(e->fn_arg, x, ok);
             if (v < 0.0) *ok = false;

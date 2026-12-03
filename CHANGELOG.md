@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Inverse trig and hyperbolic functions:** `asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` are parsed, and
+  integrate when every one is the same function of one argument L = (a·x + b)/(c·x + d): u = asin(L) (and so on)
+  makes x rational in sin u and cos u (or e^u) and sqrt(k·(1 - L^2)) a multiple of cos u, the trig or exp
+  integrators do the rest, and the answer comes back collected by powers of u (`x*asin(x)`,
+  `atan(x) -> x * atan(x) - 1/2 * ln(abs(x^2 + 1))`, `atanh(1/(2x))`); proofs carry over (`asin(x)/x`). Answers
+  are checked inside the real domain and, where the integrand is also real through a branch cut, on both sides of
+  the cut, or refused. The benchmark converts ArcSin .. ArcCsch. Rubi: 8,603 problems in our language (was 8,186),
+  6,519 solved (was 6,358), 1,257 proved (was 1,234); with parameters 56,594 in language (was 46,850), 34,625
+  solved (was 31,708), 14,050 proved (was 10,465); 0 wrong, and no earlier answer changed.
 - **Powers of numbers:** `13^(2+3x^2)`, `x*(1/2)^x` and `4^x/2^x` integrate over Q(ln β)(x), all bases powers of
   one β: the Risch equation y' + k·ln(β)·v'·y = a is solved exactly as a polynomial in 1/ln(β), so
   `∫ x*13^x = (x/ln(13) - 1/ln(13)^2)*13^x`, and when the series cannot stop by the degree bound the integral

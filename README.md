@@ -37,6 +37,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - A conic without a rational point (`3 - x^2`) uses the classical reduction to `∫ 1/sqrt(U)`.
   - That is how `sqrt(x^2+1)`, `1/sqrt(1-x^2)`, `x/sqrt(x+1)` and `1/sqrt(3-x^2)` come out in closed form.
   - Definite integrals over finite ranges are exact: `∫₀¹ sqrt(1-x^2)` gives `1/4 * pi`.
+- **Inverse trig and hyperbolic functions**: `asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` of one argument (a·x + b)/(c·x + d) integrate through u = asin(L), ... and the trig or exp integrators: `x*asin(x)`, `atan(x)`, `acosh(5x)^2` and `atanh(1/(2x))` come out in closed form, and `asin(x)/x` is proved non-elementary.
 - **Fractional powers** such as `x^(1/3)`, `(x+1)^(2/3)` and `(1-x^3)^(1/3)` integrate when one root makes the integrand rational: `x^(1/3)/(1+x)`, `x^8/((1-x^3)^(2/3)*(1+x^3))` and `(1+x)^(1/4)/(1-x)^(1/4)` come out in closed form, and `(1+x^3)^(1/3)` is proved non-elementary (Chebyshev).
 - **Definite integrals**:
   - exact values with constants folded (`ln(4/3)`, `1/9 * sqrt(3) * pi`);
@@ -555,6 +556,27 @@ Cube roots of even quadratics, k/((x² + c)·(a + b·x²)^(1/3)) with a > 0 and 
 Powers of a monomial are folded first: (c·x^m)^(p/q) is c^(p/q)·x^(m·p/q) when m is odd (both are real only for x > 0, where they agree) or when m·p/q is an even integer (`(x^6)^(1/3)` is x² everywhere). So `1/(1+(x^3)^(2/3))` gives `atan(x)`, valid for x > 0, where the integrand is real. Powers that equal |x|^r on the whole line, such as `(x^4)^(1/4)`, are left alone.
 
 These are reported as not supported: other algebraic integrands (`1/((x+1)*(x^3+2)^(1/3))`, `x^(1/3)*sqrt(x+1)`), fractional powers together with exp, ln, sin or cos, fractional powers of constants (`2^(1/3)*x`), and definite integrals and `simplify`/`differentiate` of them.
+
+### Inverse trig and hyperbolic functions
+
+`asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` integrate when every one in the integrand is the same function of the same argument L = (a·x + b)/(c·x + d). The substitution u = asin(L) (and so on) gives x as a rational function of sin u and cos u (or e^u), and a root `sqrt(k·(1 - L^2))` becomes `sqrt(k)·cos(u)`; the trig or exp integrators do the rest, and sin u, cos u and u are put back. Answers are checked by differentiation, also where the integrand is real only through a branch cut, and a proof in u is one in x.
+
+```console
+$ ./polysolver integrate "x*asin(x)"
+(1/2x^2 - 1/4) * asin(x) + 1/4x * sqrt(-x^2 + 1)
+
+$ ./polysolver integrate "atan(x)"
+x * atan(x) - 1/2 * ln(abs(x^2 + 1))
+
+$ ./polysolver integrate "acosh(5x)^2"
+x * acosh(5x)^2 - 2/5 * sqrt(25x^2 - 1) * acosh(5x) + 2x
+
+$ ./polysolver integrate "atanh(1/(2x))"
+(x + 1/2) * atanh(1 / (2x)) + 1/2 * ln(abs(2x - 1))
+
+$ ./polysolver integrate "asin(x)/x"
+no elementary antiderivative: the part (1/2x^2 - 1/2 - 1/2 * sqrt(-x^2 + 1)) / (x^3 - x) * asin(x) (Risch: its residues are not constants)
+```
 
 ### Definite integrals of rational functions
 
@@ -1250,6 +1272,7 @@ det      = 9999999999999999997900000000000000000021/99999999999999999999
 - Functions:
   - `exp(u)`, `ln(u)`, `sin(u)`, `cos(u)`, `tan(u)` (read as `sin(u)/cos(u)`, printed back as `tan(u)`), `sqrt(u)`, and half-integer powers such as `x^(3/2)`;
   - accepted by `simplify`, `differentiate` and `integrate`, with the limits below;
+  - `asin(u)`, `acos(u)`, `atan(u)`, `asinh(u)`, `acosh(u)` and `atanh(u)`, accepted by `integrate` only;
   - `factor` and `solve` take polynomials only.
 - The variable is `x`. Any other name is an error that names it: `y`, `pi` inside an expression, or a misspelt function.
 
@@ -1266,6 +1289,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
 
   `sqrt(x^2)` is `|x|`, which is not supported.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
+- Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
 - Exp, sin and cos arguments must be polynomials, or all polynomials in one u = 1/(x − c) (`exp(2 + 3/(5+7x)^2)`, `sin(1/x)/x^2`, integrated in u). A denominator involving exp may use only one exponential tower: every `exp` argument a rational multiple of one polynomial. A denominator involving sin or cos needs every argument to be an integer multiple of one polynomial (`sin(x)` and `cos(2x)`). These are reported as not supported yet:
   - denominators whose residues are algebraic numbers of degree 7 or more, such as `exp(x)/(exp(7x)+2)` or `1/(sin(x)^7+2)`. These are elementary;
