@@ -10,6 +10,7 @@
 //   deg P >= 3      -> Lazard–Rioboo–Trager (logpart.c): logs/atans when the log coefficients
 //                      have degree <= 2 over Q, otherwise an exact RootSum.
 // Every result of the Hermite step is checked exactly (g' + a/D* == r/D) before use.
+#include "paramexpr.h"
 #include "expression.h"
 #include "factor.h"
 #include "logpart.h"
@@ -415,6 +416,7 @@ Expr* integrate(Expr* expr, const char* variable) {
     (void)variable; // single variable for now
     last_error = NULL;
     if (!expr) { last_error = "no expression"; return NULL; }
+    if (expr_has_param(expr)) { last_error = PARAMS_NOT_YET; return NULL; }
     Expr* canonical = canonicalize(expr);
     Expr* result = NULL;
     if (!canonical) last_error = "only polynomials and rational functions can be integrated";

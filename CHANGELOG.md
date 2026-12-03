@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Parameters, stage 1:** letters other than x (not e or i) are parameters. `simplify` and `differentiate` take
+  rational functions in x and the parameters exactly, over Q(a, b, ...)(x): `(x^2-a^2)/(x-a)` is `x + a`, and the
+  derivative of `(a*x+b)/(c*x+d)` is `(a*d - b*c) / (c^2*x^2 + 2*c*d*x + d^2)`. New multivariate polynomials
+  (`mpoly.c`) with a recursive gcd bounded by evaluation, reduced fractions (`pfrac.c`), and output that reads back
+  to itself. Two letters together are an error, never a product (`ax`: write `a*x`). Every other action refuses
+  parameters with a reason, for now. A property test checks each parametric result against the univariate engine at
+  random values of the parameters. No Rubi verdict changed.
 - **SymPy comparison on 1,000 problems with SymPy 1.14.0** (was 200 with 1.11.1), in bench/RUBI.md: on a seeded
   sample of the single-variable problems, polysolver solves 779 and proves 152 non-elementary, 0 wrong, in 3.4 s of
   CPU; SymPy solves 539 (8 more in special functions), 17 wrong (such as 0 for ∫ 1/(1 + x^8)), 421 without an answer

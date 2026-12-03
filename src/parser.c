@@ -286,11 +286,13 @@ Expr* parse_input(const char* input) {
         free_expr(expression);
         return NULL;
     }
-    if (expression == NULL && isalpha((unsigned char)*p)) {      // "y", "pi", "sqr(": a name we do not know
+    if (expression == NULL && isalpha((unsigned char)*p)) {      // "ax", "pi", "sqr(", "e": a name we do not know
         int n = 0;
         while (isalpha((unsigned char)p[n])) n++;
-        fprintf(stderr, "Error: unknown name '%.*s' at position %ld (the variable is x; functions are exp, ln, sin, cos, tan, sqrt, atan, asin, acos, asinh, acosh, atanh).\n",
-                n, p, (long)(p - input) + 1);
+        bool reserved = n == 1 && (*p == 'e' || *p == 'i');
+        fprintf(stderr, "Error: %s '%.*s' at position %ld (the variable is x, parameters are single letters other than e and i, "
+                "so write a*x for a times x; functions are exp, ln, sin, cos, tan, sqrt, atan, asin, acos, asinh, acosh, atanh).\n",
+                reserved ? "reserved name" : "unknown name", n, p, (long)(p - input) + 1);
         return NULL;
     }
     if (expression == NULL) {

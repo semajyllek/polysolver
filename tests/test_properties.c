@@ -27,6 +27,8 @@
 #include "risch.h"
 #include "expfield.h"
 #include "algsqrt.h"
+#include "paramexpr.h"
+#include "pfrac.h"
 #include <complex.h>
 
 static bool derivative_is(const Expr* F, const Polynomial* num, const Polynomial* den);
@@ -487,9 +489,133 @@ static void test_lrt_direct(void) {
     printf("  test_lrt_direct PASSED (%zu cases)\n", sizeof cases / sizeof cases[0]);
 }
 
+// parameters: rational functions in x and letters, reduced by the multivariate gcd, printed re-parseably
+static void test_reg_params(void) {
+    const char* simplified[][2] = {
+        { "a*x^2/(x+b)", "a*x^2 / (x + b)" },
+        { "(x^2-a^2)/(x-a)", "x + a" },
+        { "a*x/a", "x" },                                           // no parameter left: the usual form
+        { "x/(b-a*x)", "-x / (a*x - b)" },                          // the denominator's leading coefficient positive
+        { "(x+a)^3", "x^3 + 3*a*x^2 + 3*a^2*x + a^3" },
+        { "(a^2*x^2 - b^2)/(a*x - b)", "a*x + b" },
+        { "(a^2 - b^2)/(a + b)*x", "(a - b)*x" },
+        { "(x*a + x*b + a + b)/(x + 1)", "a + b" },
+        { "x/2/a - b/3", "(1/2*x - 1/3*a*b) / a" },
+    };
+    for (size_t i = 0; i < sizeof simplified / sizeof simplified[0]; i++) {
+        expect_str(simplify_str(simplified[i][0]), simplified[i][1]);
+        expect_str(simplify_str(simplified[i][1]), simplified[i][1]);   // the printed form reads back to itself
+    }
+    Expr* e = parse_input("(a*x+b)/(c*x+d)"), *d = differentiate_params(e, NULL);
+    expect_str(expr_to_string(d), "(a*d - b*c) / (c^2*x^2 + 2*c*d*x + d^2)");
+    free_expr(e); free_expr(d);
+    // d/dx of n/D^3 has the denominator D^4 (only gcd(d, d') is computed; the full gcd used to take minutes)
+    Expr *big = parse_input("(a*x^3+b*x^2+c*x+d)/(x^2+a*x+b)^3"), *dbig = differentiate_params(big, NULL);
+    Expr *den = parse_input("(x^2+a*x+b)^4"), *want = simplify_params(den, NULL);
+    assert(dbig && dbig->type == EXPR_PFRAC && mv_eq(&dbig->pfrac->den, &want->pfrac->num));
+    free_expr(big); free_expr(dbig); free_expr(den); free_expr(want);
+    const char* refused[] = { "x^a", "sin(a*x)", "a/(b-b)" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        Expr* r = parse_input(refused[i]);
+        const char* why = NULL;
+        assert(r && !simplify_params(r, &why) && why);
+        free_expr(r);
+    }
+    Expr* f = parse_input("a*x");
+    assert(!integrate(f, "x") && strstr(integrate_error(), "parameters"));
+    free_expr(f);
+    printf("  test_reg_params PASSED (%zu simplified, %zu refused)\n", sizeof simplified / sizeof simplified[0],
+           sizeof refused / sizeof refused[0]);
+}
+
+// a random expression in x, a and b (or with a, b replaced by values when values is not NULL; the same shape for
+// the same generator state)
+static Expr* random_param_tree(int depth, const long* values) {
+    long pick = rnd(0, depth > 0 ? 7 : 3);
+    if (pick == 0) return create_var("x");
+    if (pick == 1 || pick == 2) {
+        const char* name = pick == 1 ? "a" : "b";
+        return values ? create_const(values[pick - 1]) : create_var(name);
+    }
+    if (pick == 3) return create_const(rnd(-3, 3));
+    if (pick == 7) return create_pow(random_param_tree(depth - 1, values), create_const(rnd(-2, 3)));
+    static const BinOp OPS[] = { OP_ADD, OP_SUB, OP_MUL, OP_DIV };
+    BinOp op = OPS[pick - 4 < 4 ? pick - 4 : 0];
+    Expr* l = random_param_tree(depth - 1, values);
+    return create_binop_expr(op, l, random_param_tree(depth - 1, values));
+}
+
+// e (a polynomial, rational function or EXPR_PFRAC) at a = values[0], b = values[1], as num/den in Q[x]; false
+// when the denominator vanishes there
+static bool specialized_fraction(const Expr* e, const long* values, Polynomial** num, Polynomial** den) {
+    if (e->type == EXPR_POLY) {
+        Rational one = rat_one_val();
+        *num = poly_copy(e->poly); *den = poly_constant(&one);
+        rat_clear(&one);
+        return true;
+    }
+    if (e->type == EXPR_RATIONAL_FN) { *num = poly_copy(e->ratfn.num); *den = poly_copy(e->ratfn.den); return true; }
+    Rational v[MP_VARS];
+    for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+    mpq_set_si(v[0].val, values[0], 1); mpq_set_si(v[1].val, values[1], 1);
+    *num = mv_specialize(&e->pfrac->num, v);
+    *den = mv_specialize(&e->pfrac->den, v);
+    for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    if (!poly_is_zero(*den)) return true;
+    free_polynomial(*num); free_polynomial(*den);
+    return false;
+}
+
+// p/q = r/s exactly
+static bool same_fraction(Polynomial* p, Polynomial* q, Polynomial* r, Polynomial* s) {
+    Polynomial *ps = poly_multiply(p, s), *rq = poly_multiply(r, q), *diff = poly_subtract(ps, rq);
+    bool same = poly_is_zero(diff);
+    free_polynomial(ps); free_polynomial(rq); free_polynomial(diff);
+    free_polynomial(p); free_polynomial(q); free_polynomial(r); free_polynomial(s);
+    return same;
+}
+
+// the parametric result specialized equals the univariate result on the specialized input (simplify, d/dx)
+static int param_trial(bool derivative) {
+    long values[2] = { rnd(-4, 4), rnd(-4, 4) };
+    int depth = rnd(3, 4);
+    unsigned long long saved = rng_state;
+    Expr* general = random_param_tree(depth, NULL);
+    rng_state = saved;                                          // the same shape again, with numbers
+    Expr* special = random_param_tree(depth, values);
+    Expr* g = derivative ? differentiate_params(general, NULL) : simplify_params(general, NULL);
+    Expr* h = derivative ? differentiate(special, "x") : simplify(special);
+    int checked = 0;
+    Polynomial *p, *q, *r, *t;
+    if (g && h && specialized_fraction(g, values, &p, &q)) {
+        if (!specialized_fraction(h, values, &r, &t)) { free_polynomial(p); free_polynomial(q); }
+        else {
+            if (!same_fraction(p, q, r, t)) {
+                char *gs = expr_to_string(general), *ss = expr_to_string(special);
+                fprintf(stderr, "    param mismatch (%s): %s at a=%ld b=%ld vs %s\n", derivative ? "d/dx" : "simplify", gs, values[0], values[1], ss);
+                assert(0);
+            }
+            checked = 1;
+        }
+    }
+    free_expr(general); free_expr(special); free_expr(g); free_expr(h);
+    return checked;
+}
+
+static void test_prop_params(void) {
+    unsigned long long outer = rng_state;                       // the later tests keep their own random inputs
+    rng_state ^= 0x9e3779b97f4a7c15ULL;
+    int checked = 0;
+    for (int i = 0; i < 4 * TRIALS; i++) checked += param_trial(i % 2 == 1);
+    rng_state = outer;
+    assert(checked >= TRIALS);
+    printf("  test_prop_params PASSED (%d of %d trials compared with the univariate engine)\n", checked, 4 * TRIALS);
+}
+
 static void test_reg_parser_rejects_partial(void) {
+    // other single letters are parameters now; two letters together, e and i are errors, never products or a second x
     const char* bad[] = { "x^2 = 4", "2x $ 3", "2x)", "(2x", "2 +", "*3",
-                          "y^2", "sqr(x)", "3*pi*x", "x+t" };     // every letter used to be read as x
+                          "ax^2", "sqr(x)", "3*pi*x", "x+e", "i^2" };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) assert(parse_and_simplify(bad[i]) == NULL);
     expect_str(simplify_str("  3x  "), "3x");
     expect_str(simplify_str("-x^2 + 1"), "-x^2 + 1");  // used to parse as (-x)^2
@@ -3661,6 +3787,8 @@ void run_property_tests(void) {
     RUN(test_reg_output_not_truncated);
     RUN(test_reg_rejects_non_polynomials);
     RUN(test_reg_parser_rejects_partial);
+    RUN(test_reg_params);
+    RUN(test_prop_params);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

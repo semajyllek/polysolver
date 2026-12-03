@@ -9,6 +9,8 @@
 #include <complex.h>
 #include "roots.h"
 #include "qsurd.h"
+#include "pfrac.h"
+#include "paramexpr.h"
 
 // --- constructors ---
 
@@ -37,8 +39,15 @@ Expr* create_const_str(const char* literal) {
 
 Expr* create_var(const char* name) {
     Expr* e = malloc(sizeof(Expr));
-    e->type = EXPR_VAR;
+    e->type = strcmp(name, "x") == 0 ? EXPR_VAR : EXPR_PARAM;   // every other name is a parameter, never a second x
     e->var_name = strdup(name);
+    return e;
+}
+
+Expr* create_pfrac(struct PFrac* value) {
+    Expr* e = malloc(sizeof(Expr));
+    e->type = EXPR_PFRAC;
+    e->pfrac = value;
     return e;
 }
 
@@ -225,7 +234,8 @@ Expr* create_pi(void) {
 Expr* expr_copy(const Expr* e) {
     switch (e->type) {
         case EXPR_CONST: return create_const_rat(&e->constant);
-        case EXPR_VAR: return create_var(e->var_name);
+        case EXPR_VAR: case EXPR_PARAM: return create_var(e->var_name);
+        case EXPR_PFRAC: { PFrac* p = malloc(sizeof(PFrac)); *p = pq_copy(e->pfrac); return create_pfrac(p); }
         case EXPR_BINOP: return create_binop(e->binop.op, expr_copy(e->binop.left), expr_copy(e->binop.right));
         case EXPR_NEG: return create_neg(expr_copy(e->operand));
         case EXPR_POLY: return create_poly_expr(poly_copy(e->poly));
@@ -267,6 +277,18 @@ static bool has_type(const Expr* e, ExprType t) {
 }
 
 bool expr_has_exp(const Expr* e) { return has_type(e, EXPR_EXP); }
+// one walk (it guards hot entry points such as simplify and integrate_sqrt)
+bool expr_has_param(const Expr* e) {
+    switch (e->type) {
+        case EXPR_PARAM: case EXPR_PFRAC: return true;
+        case EXPR_BINOP: return expr_has_param(e->binop.left) || expr_has_param(e->binop.right);
+        case EXPR_NEG: return expr_has_param(e->operand);
+        case EXPR_LN: return expr_has_param(e->ln_arg);
+        case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return expr_has_param(e->fn_arg);
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return expr_has_param(e->fn_arg);
+        default: return false;
+    }
+}
 bool expr_has_ln(const Expr* e) { return has_type(e, EXPR_LN); }
 bool expr_has_trig(const Expr* e) { return has_type(e, EXPR_SIN) || has_type(e, EXPR_COS); }
 bool expr_has_atan(const Expr* e) { return has_type(e, EXPR_ATAN); }
@@ -286,8 +308,12 @@ bool expr_has_rootsum(const Expr* e) {
 void free_expr(Expr* expr) {
     if (!expr) return;
     switch (expr->type) {
-        case EXPR_VAR:
+        case EXPR_VAR: case EXPR_PARAM:
             free(expr->var_name);
+            break;
+        case EXPR_PFRAC:
+            pq_free(expr->pfrac);
+            free(expr->pfrac);
             break;
         case EXPR_BINOP:
             free_expr(expr->binop.left);
@@ -642,8 +668,11 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
             free(s);
             break;
         }
-        case EXPR_VAR:
+        case EXPR_VAR: case EXPR_PARAM:
             sb_append(sb, expr->var_name);
+            break;
+        case EXPR_PFRAC:
+            sb_append_owned(sb, pq_to_string(expr->pfrac));
             break;
         case EXPR_NEG: {
             ExprType t = expr->operand->type;              // a function call needs no parentheses
@@ -1001,12 +1030,14 @@ Expr* canonicalize(Expr* expr) {
         case EXPR_SIN:
         case EXPR_COS:
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_PARAM: case EXPR_PFRAC:                 // parameters: simplify_params (paramexpr.c)
             return NULL;
     }
     return NULL;
 }
 
 Expr* simplify(Expr* expr) {
+    if (expr && expr_has_param(expr)) return simplify_params(expr, NULL);
     return canonicalize(expr);
 }
 
@@ -1053,7 +1084,8 @@ Expr* factor(Expr* expr) {
 
 Expr* differentiate(Expr* expr, const char* variable) {
     if (!expr) return NULL;
-    (void)variable;
+    if (variable && strcmp(variable, "x") != 0) return NULL;        // only x is the variable
+    if (expr_has_param(expr)) return differentiate_params(expr, NULL);
 
     Expr* canonical = canonicalize(expr);
     if (!canonical) return NULL;
@@ -1140,6 +1172,7 @@ double expr_eval(const Expr* e, double x, bool* ok) {
     switch (e->type) {
         case EXPR_CONST: return rat_to_double(&e->constant);
         case EXPR_VAR: return x;
+        case EXPR_PARAM: case EXPR_PFRAC: *ok = false; return 0;   // no value without the parameters
         case EXPR_BINOP: return eval_binop(e, x, ok);
         case EXPR_NEG: return -expr_eval(e->operand, x, ok);
         case EXPR_POLY: return poly_evaluate(e->poly, x);

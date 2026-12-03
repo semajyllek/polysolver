@@ -20,6 +20,7 @@
 //     relevant polynomials (a rational polynomial never vanishes at q·π, so the band only has
 //     to be narrow enough), and F is evaluated at q·π exactly (constfold.h: expr_at_pi);
 //   * without an elementary antiderivative, the numeric value is given alone.
+#include "paramexpr.h"
 #include "definite.h"
 #include "constfold.h"
 #include "expsum.h"
@@ -877,6 +878,7 @@ static DefiniteResult definite_exp(Expr* f, const Bounds* ab) {
 }
 
 DefiniteResult integrate_definite(Expr* f, const Bounds* ab) {
+    if (expr_has_param(f)) return (DefiniteResult){ NULL, 0, PARAMS_NOT_YET, NULL };
     if (expr_has_exp(f) || expr_has_trig(f) || expr_has_ln(f) || ab->a.pi || ab->b.pi) return definite_exp(f, ab);
     DefiniteResult r = { NULL, 0, NULL, NULL };
     Expr* c = canonicalize(f);

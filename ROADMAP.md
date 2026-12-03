@@ -18,7 +18,11 @@ depend on, the languages most users work in, and integrals they can actually sta
 3. **WebAssembly build (M):** compile the library to WASM (Emscripten) with a small JavaScript
    API and an npm package, so web pages, notebooks and calculators get exact integration on the
    client. Nothing comparable exists for JavaScript.
-4. **Symbolic parameters and several variables (L).** `∫ 1/(x^2+a^2)`, with case splits where
+4. **Symbolic parameters and several variables (L).** Stage 1 is done: parameters in `simplify` and `differentiate`
+    over Q(a, b, ...)(x). Next, in stages: rational integration over K = Q(a, b, ...) (Hermite and
+    Lazard–Rioboo–Trager need only gcds and resultants; answers piecewise by sign, collapsed by `--assume`,
+    with conditions such as a ≠ 0), then exp/ln/sin/cos over K(x), then roots of expressions in the parameters;
+    `factor` with parameters needs multivariate factoring. `∫ 1/(x^2+a^2)`, with case splits where
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization

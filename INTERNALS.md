@@ -517,6 +517,22 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`)
+
+Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
+
+**Representation.** `MPoly` is a sparse polynomial over Q in up to 26 letters. Its terms are sorted in lex order with x first, then a, b, c, ..., so a polynomial reads as Σ c_k(a, b, ...)·x^k from the top. `PFrac` is num/den in lowest terms, with den having integer coefficients of gcd 1 and a positive leading coefficient. Equal functions therefore have equal forms, and zero is num = 0. Both are values with caller-owned storage, the shape of the coefficient types in `kpoly_tmpl.h`, so the field K = Q(a, b, ...) of the next stage (rational integration over K) is a `PFrac` without x. `EXPR_PFRAC` carries one in an expression.
+
+**gcd.** It is recursive over the letters. For the first letter v present in either polynomial, the contents in v (gcds of the coefficients of the powers of v) are split off. The primitive parts then go through a primitive pseudo-remainder sequence in v. Before the sequence, a degree bound is computed by evaluation: every other letter is set to an integer at a point where neither leading coefficient in v vanishes, and the univariate gcd (`poly_gcd`) is taken. The gcd of the images is a multiple of the image of the gcd, so its degree is an upper bound. A bound of 0 settles the case exactly: only the contents meet. That is the common case, and it is also the worst case for the sequence, which used to take minutes proving that coefficients have no common factor. If the bound equals one polynomial's degree and that polynomial divides the other, it is the gcd.
+
+**Derivative.** For reduced n/d with g = gcd(d, d'), the derivative is (n'·(d/g) − n·(d'/g)) / (d·(d/g)). This is already reduced: each factor p^k of d becomes p^(k+1), and the numerator is −n·(d'/g), which is not 0 mod p. So only the small gcd(d, d') is computed, not the gcd of the expanded numerator with d².
+
+**Printing** groups by powers of x: `(a + 2*b)*x^2 + d*x - c`, `x / (a*x + b)`. Every product carries `*`, so the output reads back to itself. That is tested.
+
+**Where they are accepted.** `simplify` and `differentiate` route a tree with a parameter to `simplify_params`/`differentiate_params`, which accept rational functions in x and the parameters. Functions, non-integer exponents and division by zero are refused with a reason. When every parameter cancels, the result is the usual polynomial or rational function (`a*x/a` is `x`). Every other entry point refuses parameters with `PARAMS_NOT_YET`. This covers `integrate`, `integrate_exp` and `integrate_sqrt` with their simplify and differentiate siblings, and both definite paths; `canonicalize` returns NULL, and `expr_eval` has no value. Division by an expression in the parameters assumes it is nonzero, as `x/x` is 1.
+
+**Tests.** `test_reg_params` pins forms, round trips, the cubed-denominator derivative and the refusals. `test_prop_params` builds random expressions in x, a and b. It replaces a and b by random integers in the same tree and checks that the parametric result, specialized, equals the univariate engine's result on the specialized input, exactly, for both simplify and d/dx.
+
 ---
 
 ## 7. The Shunting-Yard Parser

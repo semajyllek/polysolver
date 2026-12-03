@@ -44,6 +44,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - infinite bounds and bounds at rational multiples of π;
   - divergence detected exactly, and jumps of arctangents corrected;
   - every exact value compared with numeric quadrature at run time.
+- **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd) and differentiate exactly: `(x^2-a^2)/(x-a)` is `x + a`. Integration with parameters is next on the [roadmap](ROADMAP.md).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
 
 ## Build
@@ -103,6 +104,12 @@ $ ./polysolver simplify "(exp(2x) - 1)/(exp(x) - 1)"
 
 $ ./polysolver simplify "sin(x)^2 + cos(x)^2"
 1
+
+$ ./polysolver simplify "(x^2-a^2)/(x-a)"
+x + a
+
+$ ./polysolver simplify "x/(b-a*x) + 1/a"
+-b / (a^2*x - a*b)
 ```
 
 ### Factor
@@ -182,6 +189,9 @@ $ ./polysolver differentiate "ln(x^2+1)^2"
 
 $ ./polysolver differentiate "tan(x)"
 tan(x)^2 + 1
+
+$ ./polysolver differentiate "(a*x+b)/(c*x+d)"
+(a*d - b*c) / (c^2*x^2 + 2*c*d*x + d^2)
 ```
 
 ### Integrate rational functions
@@ -1274,7 +1284,7 @@ det      = 9999999999999999997900000000000000000021/99999999999999999999
   - accepted by `simplify`, `differentiate` and `integrate`, with the limits below;
   - `asin(u)`, `acos(u)`, `atan(u)`, `asinh(u)`, `acosh(u)` and `atanh(u)`, accepted by `integrate` only;
   - `factor` and `solve` take polynomials only.
-- The variable is `x`. Any other name is an error that names it: `y`, `pi` inside an expression, or a misspelt function.
+- The variable is `x`. Any other single letter except `e` and `i` is a parameter (`a`, `b`, `y`), accepted by `simplify` and `differentiate` in rational functions. Two letters together are an error that names them, never a product: write `a*x`, not `ax`. So are `e`, `i`, `pi` inside an expression, and a misspelt function.
 
 ## Limits
 
@@ -1288,6 +1298,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
+- Parameters: only `simplify` and `differentiate`, of rational functions in `x` and the parameters. They are not supported in functions (`exp(a*x)`), exponents (`x^a`), `factor`, `solve` or `integrate` yet; division by an expression in the parameters assumes it is not zero, as `x/x` is `1`.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.

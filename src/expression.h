@@ -22,8 +22,12 @@ typedef enum {
     EXPR_ACOS,
     EXPR_ASINH,
     EXPR_ACOSH,
-    EXPR_ATANH
+    EXPR_ATANH,
+    EXPR_PARAM,                    // a parameter: a letter other than x (var_name), only simplify and differentiate take it
+    EXPR_PFRAC                     // a rational function in x and parameters (pfrac.h), the canonical form with parameters
 } ExprType;
+
+struct PFrac;
 
 // exact trig constants at rational multiples of π (EXPR_TRIG); TRIG_NONE is angle·π itself
 typedef enum { TRIG_NONE, TRIG_COS, TRIG_SIN, TRIG_COT, TRIG_CSC } TrigKind;
@@ -40,7 +44,8 @@ typedef struct ps_expr {
     ExprType type;
     union {
         Rational constant;         // EXPR_CONST
-        char* var_name;            // EXPR_VAR
+        char* var_name;            // EXPR_VAR (always x), EXPR_PARAM (one letter)
+        struct PFrac* pfrac;       // EXPR_PFRAC
         struct {                   // EXPR_BINOP
             BinOp op;
             struct ps_expr* left;
@@ -71,7 +76,9 @@ typedef struct ps_expr {
 Expr* create_const_rat(const Rational* value);
 Expr* create_const(long value);              // exact integer constant
 Expr* create_const_str(const char* literal); // exact decimal literal ("1.25", "2e30")
-Expr* create_var(const char* name);
+Expr* create_var(const char* name);          // x, or a parameter (EXPR_PARAM) for any other name
+Expr* create_pfrac(struct PFrac* value);     // takes value (a heap PFrac)
+bool  expr_has_param(const Expr* e);         // a parameter anywhere in e
 Expr* create_add(Expr* left, Expr* right);
 Expr* create_sub(Expr* left, Expr* right);
 Expr* create_mul(Expr* left, Expr* right);

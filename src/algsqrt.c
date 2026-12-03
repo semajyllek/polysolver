@@ -1,6 +1,7 @@
 // Q(x)(y), y = sqrt(U): arithmetic, derivative, output, and the integral of a + b·y through a
 // rational parametrization of y² = U or a reduction (deg U <= 2); with several roots (converted
 // in sqrtfield.c), the integral piece by piece over their products.
+#include "paramexpr.h"
 #include "algsqrt.h"
 #include "arcsubst.h"
 #include "fracpow.h"
@@ -144,6 +145,7 @@ static bool form_of(const Expr* e, SqCtx* c, SqFn* f) {
 
 // simplify (deriv false) or differentiate e: one root through Q(x)(y), several through sqrtfield.c
 static Expr* sqrt_action(const Expr* e, bool deriv, const char** why) {
+    if (expr_has_param(e)) { *why = PARAMS_NOT_YET; return NULL; }
     SqfCtx m = { .n = 0 };
     Sqf g;
     Expr* r = NULL;
@@ -1719,6 +1721,7 @@ int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n) {
 }
 
 RischResult integrate_sqrt(const Expr* f) {
+    if (expr_has_param(f)) return (RischResult){ RISCH_UNSUPPORTED, NULL, PARAMS_NOT_YET };
     RischResult inverse;
     if (integrate_inverse_substituted(f, &inverse)) return inverse;   // asin(L), ...: u = asin(L) (arcsubst.c)
     RischResult shifted;

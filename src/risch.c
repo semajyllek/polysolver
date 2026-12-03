@@ -9,6 +9,7 @@
 //     q follows term by term from the top, and a nonzero remainder means no solution.
 // The same file handles θ = ln(u), denominators in θ (Hermite reduction and the residue test),
 // and θ = tan(H) with its special factor 1 + θ² (see the sections below).
+#include "paramexpr.h"
 #include "risch.h"
 #include "expfield.h"
 #include "integrate.h"
@@ -775,6 +776,7 @@ static bool use_expsum(const Expr* f, const ExpForm* F) {
 }
 
 RischResult integrate_exp(const Expr* f) {
+    if (expr_has_param(f)) return failure(RISCH_UNSUPPORTED, PARAMS_NOT_YET);
     RischResult inverse;
     if (integrate_inverse_substituted(f, &inverse)) return inverse;    // asin(L), ...: u = asin(L) (arcsubst.c)
     if (expr_has_numeric_power(f)) return integrate_numeric_base(f);   // 13^(2 + 3x): θ = β^w over Q(ln β)(x)
@@ -815,6 +817,7 @@ static Expr* differentiate_trig(const Expr* f, const char** reason) {
 }
 
 Expr* differentiate_exp(const Expr* f, const char** reason) {
+    if (expr_has_param(f)) { *reason = PARAMS_NOT_YET; return NULL; }
     if (expr_has_trig(f)) return differentiate_trig(f, reason);
     ExpForm F = exp_form(f);
     Expr* r = NULL;
@@ -831,6 +834,7 @@ Expr* differentiate_exp(const Expr* f, const char** reason) {
 }
 
 Expr* simplify_exp(const Expr* f, const char** reason) {
+    if (expr_has_param(f)) { *reason = PARAMS_NOT_YET; return NULL; }
     if (expr_has_trig(f)) return simplify_expsum(f, reason);
     ExpForm F = exp_form(f);
     Expr* r = NULL;

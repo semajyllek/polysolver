@@ -48,8 +48,10 @@ Token* get_next_token(const char** input) {
         }
     }
 
-    // the variable: x only (any other letter is an error, not a silent second name for x)
-    if (**input == 'x') {
+    // the variable x, or a parameter: one letter other than e and i, not followed by another letter ("ax" is an
+    // error: write a*x; "pi" and "sqr(" too, rather than products of letters)
+    char c = **input;
+    if (c >= 'a' && c <= 'z' && c != 'e' && c != 'i' && !isalpha((unsigned char)(*input)[1])) {
         token->type = TOKEN_VARIABLE;
         token->variable = strndup(*input, 1); // Store the variable character
         (*input)++;

@@ -5,6 +5,7 @@
 // ln and atan, through Q(x)(y) with limits where a denominator vanishes), atan jumps inside
 // corrected, folded exactly, and compared with tanh-sinh quadrature, which never samples an
 // endpoint (1/sqrt(1 - x^2) at 1). An infinite end is mapped to u = 0 by x = 1/u.
+#include "paramexpr.h"
 #include "algsqrt.h"
 #include "definite.h"
 #include "constfold.h"
@@ -1069,6 +1070,7 @@ static bool signed_form(const Expr* f, SqfCtx* m, Sqf* g) {
 }
 
 DefiniteResult integrate_definite_sqrt(const Expr* f, const Bounds* ab) {
+    if (expr_has_param(f)) return fail(PARAMS_NOT_YET);
     if (ab->a.pi || ab->b.pi) return fail("multiples of pi as bounds are not supported with square roots");
     SqfCtx m;
     Sqf g;

@@ -12,6 +12,7 @@
 #include "definite.h"
 #include "risch.h"
 #include "algsqrt.h"
+#include "paramexpr.h"
 
 static void print_usage(const char* program_name) {
     fprintf(stderr, "Usage: %s <action> \"<expression>\"\n", program_name);
@@ -173,6 +174,20 @@ static int handle_sqrt(const char* action, Expr* raw) {
     return rc;
 }
 
+// actions on an expression with parameters: simplify and differentiate (rational functions in x and the parameters)
+static int handle_params(const char* action, Expr* raw) {
+    const char* why = NULL;
+    int rc = 1;
+    bool simplify_action = strcmp(action, "simplify") == 0, differentiate_action = strcmp(action, "differentiate") == 0;
+    if (simplify_action || differentiate_action) {
+        Expr* out = simplify_action ? simplify_params(raw, &why) : differentiate_params(raw, &why);
+        if (out) rc = print_and_free(out);
+        else fprintf(stderr, "Error: %s.\n", why);
+    } else fprintf(stderr, "Error: parameters (letters other than x) are supported by simplify and differentiate only, for now.\n");
+    free_expr(raw);
+    return rc;
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         print_usage(argv[0]);
@@ -232,6 +247,7 @@ int main(int argc, char* argv[]) {
 
     const char* input = argv[2];
     Expr* raw = parse_input(input);
+    if (raw && expr_has_param(raw)) return handle_params(action, raw);
     if (raw && expr_has_sqrt(raw)) return handle_sqrt(action, raw);
     if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw) || expr_has_numeric_power(raw) ||
                 expr_has_inverse(raw) || expr_has_atan(raw))) return handle_exp(action, raw);

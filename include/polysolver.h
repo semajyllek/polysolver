@@ -213,7 +213,7 @@ PS_API void ps_solutions_free(ps_solutions* sol);
 PS_API ps_expr* ps_expr_int(long value);                                             // exact integer constant
 PS_API ps_expr* ps_expr_rational(const ps_rational* value);
 PS_API ps_expr* ps_expr_decimal(const char* literal);                                // exact decimal literal ("1.25", "2e30")
-PS_API ps_expr* ps_expr_var(const char* name);
+PS_API ps_expr* ps_expr_var(const char* name);                                      // x, or a parameter (any other letter)
 PS_API ps_expr* ps_expr_from_poly(ps_poly* poly);
 PS_API ps_expr* ps_expr_ratfn(ps_poly* num, ps_poly* den);
 PS_API ps_expr* ps_expr_add(ps_expr* left, ps_expr* right);
