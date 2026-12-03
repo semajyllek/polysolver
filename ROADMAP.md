@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 661 not answered today.
+problems in our input language each item would unblock, out of 634 not answered today.
 
 ## First: reach and trust
 
@@ -22,8 +22,8 @@ depend on, the languages most users work in, and integrals they can actually sta
     the answer depends on a parameter's sign or on a parameter being zero. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization
-    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 34,990 solved, 14,367
-    proved, 0 wrong. Of its 7,230 misses, 2,558 are inverse trig and hyperbolic functions (item 21a); of the rest, 1,110 are a square root with exp, ln, sin or cos that no map
+    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 35,411 solved, 14,367
+    proved, 0 wrong. Of its 6,816 misses, 2,137 are inverse trig and hyperbolic functions (item 21a); of the rest, 1,110 are a square root with exp, ln, sin or cos that no map
     takes (item 7), 2,588 fractional powers, nested roots or elliptic radicands (items 10, 11), 161
     non-polynomial arguments (item 18), 183 powers of numbers with exp, sin or cos, other bases or in a
     denominator (item 18), and 41 self-check failures.
@@ -80,12 +80,13 @@ depend on, the languages most users work in, and integrals they can actually sta
 21. **`simplify` of sin/cos sums in a denominator (M),** such as `tan(x)`, and readable
     derivatives of the `tan(x/2)` cases, such as `1/(1+cos(x))`.
 
-21a. **More inverse trig and hyperbolic integrands (M)** [2,558 with parameters]: 809 with a root that is not
+21a. **More inverse trig and hyperbolic integrands (M)** [2,137 with parameters]: 809 with a root that is not
     sqrt(k·(1 − L²)) (or 1 + L², L² − 1), mostly another quadratic (`asin(5x)·sqrt(7 + 11x^2)`, elliptic in u);
     715 with a nonlinear argument whose parts leave a log in G = ∫ B (`asin(5x^2)/x`: u = x^2 first would make it
-    `asin(5u)/(2u)`, a proof) or two different functions; 547 answers that
-    hold on the real domain but not through the branch cuts, where the integrand is real too (`exp(acosh(L))` for
-    L < -1: a continuation of the answer that holds there, or a piecewise one); and definite integrals with these
+    `asin(5u)/(2u)`, a proof) or two different functions; 126 answers that
+    hold on the real domain but not through the branch cuts, where the integrand is real too, even under the standard
+    convention (`x*exp(acosh(3x + 2))` for x < -1, where the answer is another real function, and `acosh(2x)^2/x^3`
+    for |x| < 1/2, where only its real part is right): a piecewise answer or Re F; and definite integrals with these
     functions.
 
 ## Expressiveness

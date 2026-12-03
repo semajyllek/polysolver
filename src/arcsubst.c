@@ -855,12 +855,14 @@ static bool holds_inside(const Expr* answer, const Expr* f, const Arc* A) {
 }
 
 // where f is real only through the branch cuts (x·acosh(x)² for |x| < 1, exp(3·atanh(L))·sqrt(...) for |L| > 1) its
-// values depend on which side of a cut a real argument is taken (C and mpmath differ): the answer must hold on both
+// values depend on which side of a cut a real argument is taken. The answer must hold under the standard convention
+// (Mathematica, SymPy, mpmath; counter-clockwise continuity): asin, acos and atanh of a real t > 1 from below, of t < -1
+// from above, roots and acosh from above. C's signed zero (+0·i: t > 1 from above too) mixes sides, so that in
+// x^4·acos(2x)², acos(2) and sqrt(-3) flip sign apart and a right answer fails there.
 static bool holds_off_branch(const Expr* answer, const Expr* f, const Arc* A) {
     double points[PROBE_COUNT];
     int n = off_branch_points(f, A, points);
-    return n == 0 || (sqrt_agree_only(answer, f, &(PointSet){ points, n, false, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 1 &&
-                      sqrt_agree_only(answer, f, &(PointSet){ points, n, true, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 1);
+    return n == 0 || sqrt_agree_only(answer, f, &(PointSet){ points, n, true, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 1;
 }
 
 static RischResult checked(Expr* answer, const Expr* f, const Arc* A) {

@@ -2866,6 +2866,8 @@ static void test_reg_integrate_inverse(void) {
         { "asin(x)/sqrt(7-7*x^2)", "1/14 * sqrt(7) * asin(x)^2" },                     // sqrt(7) taken out
         { "asin(x)/(sqrt(1-x)*sqrt(1+x))", "1/2 * asin(x)^2" },                       // two linear roots paired
         // a second atan in the answer is not u = atan(5x) (it used to be collected as one: wrong by 5-10%)
+        // real through acos's cut (|2x| > 1): it holds there under the standard convention (C's +0·i flips acos(2) alone)
+        { "x^4*acos(2*x)^2", "1/5x^5 * acos(2x)^2 + (-1/25x^4 - 1/75x^2 - 1/150) * sqrt(-4x^2 + 1) * acos(2x) - 2/125x^5 - 2/225x^3 - 1/75x" },
         // by parts for a nonlinear argument (sqrtparts.c): G·arc(g) - ∫ G·g'·arc'(g)
         { "x*atan(x^2)", "1/2x^2 * atan(x^2) - 1/4 * ln(abs(x^4 + 1))" },
         { "x*acosh(x^2)", "1/2x^2 * acosh(x^2) - 1/2 * sqrt(x^4 - 1)" },
@@ -2891,8 +2893,10 @@ static void test_reg_integrate_inverse(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    // ln with an inverse function, two functions, and an integrand also real through atanh's cut (|1/(2x)| > 1)
-    const char* outside[] = { "ln(x)*atan(x^2)", "asin(x)*acos(x)", "exp(3*atanh(1/(2*x)))*sqrt(5-5/(2*x))*x^3" };
+    // ln with an inverse function, two functions, and answers that fail through a cut (atanh's |1/(2x)| > 1, acosh's
+    // 3x + 2 < -1: there F' = -f or another real function)
+    const char* outside[] = { "ln(x)*atan(x^2)", "asin(x)*acos(x)", "exp(3*atanh(1/(2*x)))*sqrt(5-5/(2*x))*x^3",
+                              "x*exp(acosh(2+3*x))" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);

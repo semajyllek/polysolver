@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Branch cuts by the standard convention:** where an integrand with asin .. atanh is real only through a branch cut,
+  the answer is now checked under the convention of Mathematica, SymPy and mpmath (asin, acos, atanh of t > 1 from
+  below, of t < -1 from above), with ln|z| read as the modulus and atan(z) as the principal value for complex z. It
+  used to have to hold under C's signed zero as well, which mixes sides: in `x^4*acos(2x)^2` C's acos(2) flips sign
+  while sqrt(1 - 4x^2) does not, so right answers were refused. Answers that are still wrong through a cut stay
+  refused (`x*exp(acosh(2+3x))` for x < -1). Rubi with parameters 35,411 solved (was 34,990), branch-cut refusals
+  547 -> 126; plain 6,662 solved (was 6,635); 0 wrong, no earlier answer changed. Inverse hyperbolic answered 74%
+  (was 67%).
 - **Inverse functions by parts:** an inverse function of any other argument (`x*atan(x^2)`, `asin(sqrt(x))`,
   `x*acosh(x^2)`), or one the substitution u = arc(L) refuses, goes by parts like ln(H): G·arc(g) − ∫ G·g'·arc'(g)
   with G = ∫ B free of logs, or c·arc(g)^(k+1)/(k+1) when the derivative divides. The rest is algebraic, and a proof

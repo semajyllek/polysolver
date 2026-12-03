@@ -313,13 +313,13 @@ static const double ARC_POINTS[] = { -6.3, -3.9, -2.6, -1.81, -1.27, -0.93, -0.6
                                      0.021, 0.058, 0.11, 0.23, 0.35, 0.47, 0.71, 0.97, 1.21, 1.73, 2.43, 3.7, 5.9 };
 #define ARC_POINT_COUNT (int)(sizeof ARC_POINTS / sizeof ARC_POINTS[0])
 
-// F' = f: at three points (the fixed ones for ln); with an inverse function at three of ARC_POINTS on both sides of its
-// branch cuts (C's +0·i and mpmath's -0·i), gross errors only (relative 1e-4, as for the substitution u = arc(L))
+// F' = f: at three points (the fixed ones for ln); with an inverse function at three of ARC_POINTS, through its branch
+// cuts under the standard convention (Mathematica, SymPy, mpmath: `sqrt_agree_only` with below), gross errors only
+// (relative 1e-4, as for the substitution u = arc(L))
 static bool holds(const Expr* antiderivative, const Expr* integrand) {
     if (!expr_has_inverse(integrand) && !expr_has_atan(integrand)) return sqrt_agree_points(antiderivative, integrand, NULL, 0) >= 3;
-    PointSet above = { ARC_POINTS, ARC_POINT_COUNT, false, 1e15, 1e-4, 0 }, below = above;
-    below.below = true;
-    return sqrt_agree_only(antiderivative, integrand, &above) >= 3 && sqrt_agree_only(antiderivative, integrand, &below) >= 3;
+    PointSet standard = { ARC_POINTS, ARC_POINT_COUNT, true, 1e15, 1e-4, 0 };
+    return sqrt_agree_only(antiderivative, integrand, &standard) >= 3;
 }
 
 // the answer from the parts and the integral of the rest, checked against the integrand

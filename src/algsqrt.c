@@ -1386,8 +1386,10 @@ static double complex denoised(double complex z) {
     return fabs(cimag(z)) <= 1e-12 * cabs(z) ? creal(z) : z;
 }
 
-// a real argument above 1, on the cut of asin, acos and atanh, taken from below (-0·i, mpmath's side) when this is set,
-// from above (C's +0·i) otherwise; integrands real only through the cuts are checked on both sides (arcsubst.c)
+// the standard convention (Mathematica, SymPy, mpmath) when this is set: a real argument above 1, on the cut of asin,
+// acos and atanh, taken from below (-0·i; C's +0·i takes it from above), and the printed formula read over C as
+// written: ln|z| = ln of the modulus, atan(z) principal, for z off the real line. Integrands real only through the cuts
+// are checked this way (arcsubst.c, sqrtparts.c); elsewhere ln and atan need a real argument.
 static bool cut_from_below = false;
 
 static double complex on_cut(double complex z) {
@@ -1419,11 +1421,12 @@ static double complex eval_c(const Expr* e, double x, bool* ok) {
         case EXPR_BINOP: return eval_c_binop(e, x, ok);
         case EXPR_NEG: return -eval_c(e->operand, x, ok);
         case EXPR_LN: {
+            if (cut_from_below) { double m = cabs(eval_c(e->ln_arg, x, ok)); if (m == 0) *ok = false; return log(m); }
             double v = fabs(real_of(eval_c(e->ln_arg, x, ok), ok));
             if (v == 0) *ok = false;
             return log(v);
         }
-        case EXPR_ATAN: return atan(real_of(eval_c(e->fn_arg, x, ok), ok));
+        case EXPR_ATAN: return cut_from_below ? catan(denoised(eval_c(e->fn_arg, x, ok))) : atan(real_of(eval_c(e->fn_arg, x, ok), ok));
         case EXPR_ASIN: return casin(on_cut(eval_c(e->fn_arg, x, ok)));        // principal branches over C
         case EXPR_ACOS: return cacos(on_cut(eval_c(e->fn_arg, x, ok)));
         case EXPR_ASINH: return casinh(denoised(eval_c(e->fn_arg, x, ok)));
