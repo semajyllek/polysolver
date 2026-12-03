@@ -115,6 +115,26 @@ void answer_free(ParamAnswer* a) {
     *a = (ParamAnswer){ 0 };
 }
 
+// e times factor, e taken
+static Expr* times_factor(Expr* e, const Expr* factor) { return create_mul(e, expr_copy(factor)); }
+
+void answer_times(ParamAnswer* a, const Expr* factor) {
+    if (a->common) a->common = times_factor(a->common, factor);
+    for (int i = 0; i < a->n_splits; i++) {
+        a->splits[i].when_positive = times_factor(a->splits[i].when_positive, factor);
+        a->splits[i].when_negative = times_factor(a->splits[i].when_negative, factor);
+    }
+}
+
+void answer_merge(ParamAnswer* a, ParamAnswer* from) {
+    if (from->common) answer_add(a, from->common);
+    for (int i = 0; i < from->n_splits; i++) answer_split(a, from->splits[i]);
+    for (int i = 0; i < from->n_nonzero; i++) answer_nonzero(a, &from->nonzero[i]);
+    for (int i = 0; i < from->n_nonzero; i++) mv_free(&from->nonzero[i]);
+    free(from->splits); free(from->nonzero);
+    *from = (ParamAnswer){ .assume = from->assume };
+}
+
 // the index of key among the first n distinct keys, or -1
 static int key_index(const MPoly* keys, int n, const MPoly* key) {
     for (int i = 0; i < n; i++) if (mv_eq(&keys[i], key)) return i;

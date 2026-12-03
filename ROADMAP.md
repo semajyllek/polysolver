@@ -20,19 +20,16 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
     `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
-    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 4,712 of 49,287 distinct
-    integrands with their parameters kept, 0 wrong). The misses, by what the integrand has:
-    - 10,831 only exp/ln/sin/cos (stage 3: the Risch machinery over K(x), whose coefficient arithmetic is already
-      per-type templates).
-    - 11,950 only roots or fractional powers (stage 4).
-    - 3,276 only inverse functions.
-    - 17,452 a mixture of these.
-    - 986 a denominator factor of degree ≥ 3 with parameters that the input does not split. This needs factoring
-      over K (multivariate factoring, which `factor` with parameters needs too), or Lazard–Rioboo–Trager with
-      RootSums over K.
-
-    Special values solvable for one letter (`a = 0`, `a = b`), factored denominators and the
-    C API (`ps_integrate_cases`) are done. Also left: special values of other conditions (`4*a*c - b^2 = 0`),
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 6,005 of 49,287 distinct
+    integrands with their parameters kept, 0 wrong). The largest groups of misses: 13,877 have exp, sin or cos in a
+    denominator (sec, csc, tan, sech, ...: Hermite reduction and the residue test over K[θ], as `kpoly.c` does over
+    Q(x)); about 13,000 have roots or fractional powers (stage 4); 11,779 have inverse functions or ln mixed with other
+    functions; 986 have a denominator factor of degree ≥ 3 with parameters that the input does not split (factoring
+    over K, or Lazard–Rioboo–Trager with RootSums over K). Special values solvable for one letter (`a = 0`, `a = b`), factored denominators and the
+    C API (`ps_integrate_cases`) are done. Stage 3 is done: exp, sin and cos of polynomials (complex exponentials and
+    the Risch differential equation over K(i)(x)), and ln of one rational function (Liouville's levels). Left from it:
+    exp, sin or cos in a denominator (Hermite reduction and residues over K[θ]), several different logarithms, exp of
+    a rational function, and proofs of non-elementarity with conditions. Also left: special values of other conditions (`4*a*c - b^2 = 0`),
     numerators printed factored (`(a*g - b*f)^2`), and definite integrals. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization

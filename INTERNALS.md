@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -554,7 +554,25 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 
 **Printing.** The rational part keeps Q and B/D⁻ apart. The denominator of B/D⁻ and of each coefficient is divided by the known factors (the conditions recorded so far, which have no x, and the parts of D*): monomials go into the front coefficient, the others become powers. So `-1/(2*b*(b*x + a)^2)` replaces `-1/2 / (b^3*x^2 + 2*a*b^2*x + a^2*b)`. A power of a fraction in the parameters, or a single letter's power, needs no parentheses as a divisor.
 
-**Tests.** `test_reg_params` pins forms, round trips, the cubed-denominator derivative and the refusals. `test_prop_params` builds random expressions in x, a and b. It replaces a and b by random integers in the same tree and checks that the parametric result, specialized, equals the univariate engine's result on the specialized input, exactly, for both simplify and d/dx. `test_reg_param_integrals` pins answers, cases, assumptions and refusals. `test_prop_param_integrals` integrates random products of linear and quadratic factors with coefficients in a and b. It specializes the answer at random a, b, picks the case whose signs hold, and checks F' = f numerically away from poles. `tools/bench_rubi.py --symbolic` runs Rubi's problems with their parameters kept ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), judged the same way at two specializations.
+**exp, sin and cos (`paramexp.c`).** The tree is read into Σ r_j·exp(w_j), with r_j in K(i)(x) and w_j in K(i)[x]. Each element of K(i)(x) is a pair re + i·im of `PFrac`s, and division multiplies by the conjugate, since c² + d² ≠ 0 over a real field. Here sin F = −(i/2)·e^(iF) + (i/2)·e^(−iF), cos F = ½·e^(iF) + ½·e^(−iF), products merge exponents, and terms whose coefficients cancel are dropped.
+- **The w = 0 part** is a rational integral (`add_rational_integral`).
+- **A w free of x** is a constant factor: exp(E)·(cos F·∫ 2·Re r − sin F·∫ 2·Im r), each integral with its cases, merged through `answer_times`/`answer_merge`.
+- **Any other w** needs y with y′ + w′·y = r over K(i)(x), solved as in `risch.c`. The pole orders of y are those of r plus one, so a simple pole means no solution. Otherwise y = q/h with h = gcd(D, D′), and q is solved from the top of h·q′ + (w′·h − h′)·q = N·h²/D. Each y is checked exactly.
+- **Conjugate pairs:** the input is real, so terms come in pairs. Only the representative (F's leading coefficient positive) is solved, and the pair is written as 2·exp(E)·(Re y·cos F − Im y·sin F).
+- **When it holds:** d/dx(y·e^w) = (y′ + w′·y)·e^w for every value of the parameters, so the answer holds wherever y's coefficients are defined, even where w′ = 0.
+- **No solution:** that holds only for generic parameters, since special values can be elementary. So it is reported as a refusal, not a proof.
+
+**ln (`paramlog.c`).** One argument u in K(x); f = Σ a_k·θ^k with θ = ln(u). By Liouville, ∫ f = Σ_{k=1}^{n+1} b_k·θ^k + ∫ (a_0 − b_1·η), where η = u′/u and a_k = b_k′ + (k+1)·b_{k+1}·η.
+- **The levels**, from the top, are limited integrations (`limited_integral` in `paramint.c`). The rational part R of ∫ g comes from the decomposition, and g − R′ must be d·η with d free of x. That d fixes the constant of the level above: b_{k+1} = R_{k+1} + d/(k+1).
+- **The last level** is a rational integral with its cases.
+- **Checks:** the levels are checked exactly.
+- **A log of something free of x** is a constant: θ^k times ∫ a_k.
+- **Printing:** θ is printed as ln of u in canonical form.
+- **When the log part is not d·η,** ∫ ln(x)/(a + b*x) for example, it is a refusal for generic parameters, as above.
+
+**Bug found by the benchmark:** a zero rational integrand used to build a 0 × 0 system whose back-substitution read the pivot at index −1. The cancelled e⁰ terms of cosh·sinh reached it, and so did ln(a·x)/x. The benchmark counted those crashes as timeouts. Zero integrands now return at once.
+
+**Tests.** `test_reg_params` pins forms, round trips, the cubed-denominator derivative and the refusals. `test_prop_params` builds random expressions in x, a and b. It replaces a and b by random integers in the same tree and checks that the parametric result, specialized, equals the univariate engine's result on the specialized input, exactly, for both simplify and d/dx. `test_reg_param_integrals` pins answers, cases, assumptions and refusals; `test_reg_param_exp`, `test_reg_param_log` and `test_reg_param_trig` do the same for the functions. `test_prop_param_exp`, `test_prop_param_log` and `test_prop_param_trig` build integrands known to be elementary and check each answer's derivative at random values of a and b: r·exp(w) with r = y′ + w′·y, the levels a_k = b_k′ + (k+1)·b_{k+1}·η, and the derivative of exp(E)·(P·sin F + Q·cos F). `test_prop_param_integrals` integrates random products of linear and quadratic factors with coefficients in a and b. It specializes the answer at random a, b, picks the case whose signs hold, and checks F' = f numerically away from poles. `tools/bench_rubi.py --symbolic` runs Rubi's problems with their parameters kept ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), judged the same way at two specializations.
 
 ---
 

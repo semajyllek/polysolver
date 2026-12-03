@@ -87,5 +87,27 @@ void  answer_split(ParamAnswer* a, SplitTerm term);                             
 // the cases of a into out (a's conditions moved); false with out->reason when there are too many distinct keys
 bool  answer_cases(ParamAnswer* a, ParamIntegral* out);
 void  answer_free(ParamAnswer* a);
+void  answer_times(ParamAnswer* a, const Expr* factor);                         // every term times factor (copied)
+void  answer_merge(ParamAnswer* a, ParamAnswer* from);                         // from's terms and conditions moved in
+
+// --- shared by paramint.c and paramexp.c ---
+
+struct PFrac;
+// ∫ f dx for f in K(x) added to a (e: the integrand as written, for the factors it shows); NULL, or why not
+const char* add_rational_integral(ParamAnswer* a, const struct PFrac* f, const Expr* e);
+// g = R' + d·η with R in K(x) and d in K: limited integration for a logarithm with η = u'/u
+typedef struct {
+    const struct PFrac* g;
+    const struct PFrac* eta;
+    const Expr* e;                  // the integrand as written (for the factors it shows)
+} LimitedProblem;
+// R and d into *rational and *d; NULL, or why not (then nothing is returned)
+const char* limited_integral(const LimitedProblem* in, struct PFrac* rational, struct PFrac* d);
+// ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
+bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// r in K(x) as an expression, its denominator factored and the content recorded as a condition
+Expr* param_fraction_expr(ParamAnswer* a, const struct PFrac* r);
+// ∫ Σ r_j·exp(w_j) dx, r_j in K(x), w_j in K[x] (paramexp.c); false with out->reason
+bool  integrate_exp_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 
 #endif

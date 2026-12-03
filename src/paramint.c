@@ -11,6 +11,7 @@
 #include "paramint.h"
 #include "paramexpr.h"
 #include "pfrac.h"
+#include "risch.h"
 #include <stdlib.h>
 
 enum { MAX_UNKNOWNS = 60 };                              // the largest linear system attempted
@@ -189,6 +190,7 @@ static bool eliminate(System* s, int i, const Step* step) {
 // ũ_i = (det·m_i,n − Σ_(j>i) m_ij·ũ_j)/m_ii from the bottom (exact: ũ = det·u is a polynomial by Cramer's rule),
 // stored as m_i,n with m_ii = det
 static bool back_substitute(System* s) {
+    if (s->n == 0) return true;
     MPoly det = mv_copy(at(s, s->n - 1, s->n - 1));
     bool ok = true;
     for (int i = s->n - 1; i >= 0 && ok; i--) {
@@ -719,15 +721,49 @@ typedef struct {
 } Integrand;
 
 // the cases of the integral: the rational part and each part's closed form
-static bool cases_of(const Integrand* in, const ParamAssumptions* assume, ParamIntegral* out) {
+const char* add_rational_integral(ParamAnswer* a, const PFrac* f, const Expr* e) {
+    if (pq_is_zero(f)) return NULL;                    // nothing to add (and no 0 × 0 system)
     Decomposition d;
-    if ((out->reason = decompose(in->f, in->e, &d))) return false;
+    const char* why = decompose(f, e, &d);
+    if (why) return why;
+    rational_part(a, &d);
+    for (int j = 0; j < d.basis.n && !why; j++) why = part_integral(a, &d.basis.parts[j], &d.numerators[j]);
+    decomposition_free(&d);
+    return why;
+}
+
+const char* limited_integral(const LimitedProblem* in, PFrac* rational, PFrac* d) {
+    *rational = pq_const_si(0);
+    *d = pq_const_si(0);
+    if (pq_is_zero(in->g)) return NULL;
+    Decomposition dec;
+    const char* why = decompose(in->g, in->e, &dec);
+    if (why) return why;
+    PFrac sum = pq_add(&dec.polynomial, &dec.fraction, 1), dr = pq_derivative(&sum, 'x'), h = pq_add(in->g, &dr, -1);
+    decomposition_free(&dec);
+    pq_free(rational); pq_free(d);
+    *rational = sum;
+    bool ok = pq_div(&h, in->eta, d) && !pq_has_x(d);      // the log part must be d·η
+    pq_free(&dr); pq_free(&h);
+    if (!ok) { pq_free(rational); pq_free(d); return "no elementary antiderivative for generic values of the parameters (a polylogarithm, as in ln(x)/(a + b*x)); values where it may exist are not determined"; }
+    return NULL;
+}
+
+Expr* param_fraction_expr(ParamAnswer* a, const PFrac* r) {
+    if (!pq_has_params(&(PFrac){ r->den, r->den }) && mv_is_const(&r->den)) return param_expr(pq_copy(r));   // a number below
+    MPoly content = mv_content(&r->den, 'x');
+    if (!mv_is_const(&content)) answer_nonzero(a, &content);
+    mv_free(&content);
+    Factored f = factored(a, r, &(Basis){ NULL, 0 });
+    Expr* top = param_expr(pq_from_mp(f.top));
+    return f.over ? create_div(top, f.over) : top;
+}
+
+static bool cases_of(const Integrand* in, const ParamAssumptions* assume, ParamIntegral* out) {
     ParamAnswer a = { .assume = assume };
-    rational_part(&a, &d);
-    for (int j = 0; j < d.basis.n && !out->reason; j++) out->reason = part_integral(&a, &d.basis.parts[j], &d.numerators[j]);
+    out->reason = add_rational_integral(&a, in->f, in->e);
     bool ok = !out->reason && answer_cases(&a, out);
     answer_free(&a);
-    decomposition_free(&d);
     return ok;
 }
 
@@ -802,12 +838,36 @@ static void special_values(ParamIntegral* out, const Expr* e, const Level* level
     }
 }
 
-static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
+// an integrand with exp and no parameter left: the usual Risch integrator, its answer as the only case
+static bool plain_exp_integral(const Expr* e, ParamIntegral* out) {
+    RischResult r = integrate_exp(e);
+    if (r.status != RISCH_OK) {
+        out->reason = r.status == RISCH_NONELEMENTARY ? "no elementary antiderivative there" : r.reason;
+        if (r.result) free_expr(r.result);
+        return false;
+    }
+    out->cases = malloc(sizeof(ParamCase));
+    out->n_cases = 1;
+    out->cases[0] = (ParamCase){ NULL, 0, r.result };
+    return true;
+}
+
+// rational functions, or sums of them times exponentials (paramexp.c)
+static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out) {
+    bool functions = expr_has_exp(e) || expr_has_ln(e) || expr_has_trig(e);
+    if (functions && !expr_has_param(e)) return plain_exp_integral(e, out);
+    if (expr_has_ln(e)) return integrate_log_params(e, level->assume, out);
+    if (functions) return integrate_exp_params(e, level->assume, out);
     PFrac f;
-    *out = (ParamIntegral){ 0 };
     if (!param_to_pfrac(e, &f, &out->reason)) return false;
     bool ok = pq_has_params(&f) ? cases_of(&(Integrand){ &f, e }, level->assume, out) : plain_integral(&f, out);
     pq_free(&f);
+    return ok;
+}
+
+static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
+    *out = (ParamIntegral){ 0 };
+    bool ok = integrate_any(e, level, out);
     if (ok && level->depth < MAX_DEPTH) special_values(out, e, level);
     return ok;
 }

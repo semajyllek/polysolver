@@ -850,6 +850,185 @@ static void test_prop_param_integrals(void) {
            checked, TRIALS, counts.specials);
 }
 
+// exp with parameters: exact answers, constant factors, merged exponentials, special values, refusals
+static void test_reg_param_exp(void) {
+    const char* exact[][2] = {
+        { "x*exp(a*x)", "(a*x - 1) / a^2 * exp(a*x)\nprovided a != 0\nif a = 0: 1/2x^2" },
+        { "x^2*exp(a*x+b)", "(a^2*x^2 - 2*a*x + 2) / a^3 * exp(a*x + b)\nprovided a != 0\nif a = 0: 1/3x^3 * exp(b)" },
+        { "x*exp(a*x^2)", "1 / (2*a) * exp(a*x^2)\nprovided a != 0\nif a = 0: 1/2x^2" },
+        { "exp(a*x)*exp(b*x)", "1 / (a + b) * exp((a + b)*x)\nprovided a + b != 0\nif a = -b: x" },   // merged
+        { "exp(a*x)*(1+a*x)", "x * exp(a*x)" },                                // no condition: y = x
+        { "x/(x^2+a)+exp(a*x)", "1/2 * ln(abs(x^2 + a)) + 1 / a * exp(a*x)\nprovided a != 0\nif a = 0: x + ln(abs(x))" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
+    const char* refused[] = { "exp(a*x)/x", "exp(a*x)*sqrt(x)", "exp(a/x)", "exp(a*x)/(1+exp(x))" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    printf("  test_reg_param_exp PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// a random polynomial in x of degree <= max with coefficients 0, ±1, ±2, a, b, a + b
+static MPoly random_kx(int max) {
+    MPoly p = mv_zero();
+    for (int k = 0; k <= max; k++) {
+        static const char* PICKS[] = { "0", "1", "-2", "a", "b", "a+b", "2", "-1" };
+        Expr* c = parse_input(PICKS[rnd(0, 7)]);
+        PFrac f;
+        const char* why = NULL;
+        assert(param_to_pfrac(c, &f, &why));
+        MPoly t = mv_times_power(&f.num, 'x', k), sum = mv_add(&p, &t, 1);
+        mv_free(&t); mv_free(&p); pq_free(&f); free_expr(c);
+        p = sum;
+    }
+    return p;
+}
+
+// one elementary exp integrand: r·exp(w) with r = y' + w'·y for random y = P/L^k and w; its answer checked by the
+// derivative at random a, b; 1 when compared
+static int param_exp_trial(void) {
+    MPoly w = random_kx((int)rnd(1, 2)), p = random_kx((int)rnd(0, 3)), l = random_kx(1), lk = mv_pow(&l, (unsigned)rnd(0, 2));
+    PFrac y, wf = pq_from_mp(w), dw = pq_derivative(&wf, 'x');
+    int compared = 0;
+    bool made = pq_make(p, lk, &y);                              // takes p and lk
+    if (mv_degree(&wf.num, 'x') < 1 || !made) { if (made) pq_free(&y); pq_free(&wf); pq_free(&dw); mv_free(&l); return 0; }
+    PFrac dy = pq_derivative(&y, 'x'), wy = pq_mul(&dw, &y), r = pq_add(&dy, &wy, 1);
+    PFrac* heap = malloc(sizeof(PFrac));
+    *heap = r;
+    Expr* e = create_mul(create_pfrac(heap), create_exp(param_expr(pq_copy(&wf))));
+    ParamIntegral res;
+    if (!pq_is_zero(heap)) {
+        bool ok = integrate_params(e, NULL, &res);
+        if (!ok) { char* es = expr_to_string(e); fprintf(stderr, "    exp integral refused for %s: %s\n", es, res.reason); assert(0); }
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        mpq_set_si(v[0].val, rnd(-3, 3), 1); mpq_set_si(v[1].val, rnd(-3, 3), 1);
+        compared = specialized_agrees(e, &res, v) > 0;
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+        free_param_integral(&res);
+    }
+    free_expr(e);
+    pq_free(&y); pq_free(&wf); pq_free(&dw); pq_free(&dy); pq_free(&wy); mv_free(&l);
+    return compared;
+}
+
+static void test_prop_param_exp(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x2545f4914f6cdd1dULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_exp_trial();
+    rng_state = outer;
+    assert(checked >= TRIALS / 3);
+    printf("  test_prop_param_exp PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
+}
+
+// ln with parameters: exact answers (Liouville's levels), a log of a constant, refusals
+static void test_reg_param_log(void) {
+    const char* exact[][2] = {
+        { "ln(a*x+b)", "x * ln(abs(a*x + b)) - x + b * ln(abs(a*x + b)) / a\nprovided a != 0\nif a = 0: x * ln(abs(b))" },
+        { "x*ln(x^2+a)", "1/2x^2 * ln(abs(x^2 + a)) - 1/2x^2 + 1/2*a * ln(abs(x^2 + a))" },
+        { "ln(a*x)/x", "1/2 * ln(abs(a*x))^2" },                               // the top level's constant
+        { "ln(b)*x", "1/2x^2 * ln(abs(b))" },                                   // a constant log
+        { "(a+b*x)*ln(x)", "(1/2*b*x^2 + a*x) * ln(abs(x)) - 1/4*b*x^2 - a*x" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
+    const char* refused[] = { "ln(x)/(a+b*x)", "ln(x)*ln(x+a)", "1/ln(a*x)", "ln(a*x)*exp(x)" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    printf("  test_reg_param_log PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// one elementary log integrand: Σ a_k·ln(u)^k with a_k = b_k' + (k+1)·b_(k+1)·η for random b_1 = P/L, b_2 a constant,
+// plus a random polynomial a_0; its answer checked by the derivative at random a, b; 1 when compared
+static int param_log_trial(void) {
+    MPoly u = random_kx((int)rnd(1, 2)), p = random_kx((int)rnd(0, 2)), l = random_kx(1), c = random_kx(0), p0 = random_kx(2);
+    PFrac uf = pq_from_mp(u), b1, b2 = pq_from_mp(c), a0 = pq_from_mp(p0), du = pq_derivative(&uf, 'x'), eta;
+    bool made = pq_make(p, l, &b1);
+    int compared = 0;
+    if (!made || !pq_has_x(&uf) || !pq_div(&du, &uf, &eta)) { if (made) pq_free(&b1); pq_free(&uf); pq_free(&b2); pq_free(&a0); pq_free(&du); return 0; }
+    PFrac two = pq_const_si(2), db1 = pq_derivative(&b1, 'x'), b2e = pq_mul(&b2, &eta), a1 = pq_mul(&two, &b2e), b1e = pq_mul(&b1, &eta);
+    PFrac a1s = pq_add(&db1, &a1, 1), a0s = pq_add(&a0, &b1e, 1);         // a_0 + b_1·η keeps ∫ (a_0 + b_1·η − b_1·η) rational
+    PFrac* coeffs[2] = { malloc(sizeof(PFrac)), malloc(sizeof(PFrac)) };
+    *coeffs[0] = a0s; *coeffs[1] = a1s;
+    Expr* theta = create_ln(param_expr(pq_copy(&uf)));
+    Expr* e = create_add(create_pfrac(coeffs[0]), create_mul(create_pfrac(coeffs[1]), theta));
+    ParamIntegral res;
+    if (!integrate_params(e, NULL, &res)) { char* es = expr_to_string(e); fprintf(stderr, "    log integral refused for %s: %s\n", es, res.reason); assert(0); }
+    Rational v[MP_VARS];
+    for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+    mpq_set_si(v[0].val, rnd(-3, 3), 1); mpq_set_si(v[1].val, rnd(-3, 3), 1);
+    compared = specialized_agrees(e, &res, v) > 0;
+    for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    free_param_integral(&res); free_expr(e);
+    pq_free(&uf); pq_free(&b1); pq_free(&b2); pq_free(&a0); pq_free(&du); pq_free(&eta);
+    pq_free(&two); pq_free(&db1); pq_free(&b2e); pq_free(&a1); pq_free(&b1e);
+    return compared;
+}
+
+static void test_prop_param_log(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x6a09e667f3bcc909ULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_log_trial();
+    rng_state = outer;
+    assert(checked >= TRIALS / 3);
+    printf("  test_prop_param_log PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
+}
+
+// sin and cos with parameters (complex exponentials, conjugate pairs written back in real form)
+static void test_reg_param_trig(void) {
+    const char* exact[][2] = {
+        { "x*sin(a*x)", "-x / a * cos(a*x) + 1 / a^2 * sin(a*x)\nprovided a != 0\nif a = 0: 0" },
+        { "exp(a*x)*sin(b*x)", "(-b / (a^2 + b^2) * cos(b*x) + a / (a^2 + b^2) * sin(b*x)) * exp(a*x)\nprovided a^2 + b^2 != 0" },
+        { "sin(a*x)^3", "1 / (12*a) * cos(3*a*x) - 3 / (4*a) * cos(a*x)\nprovided a != 0\nif a = 0: 0" },
+        { "cos(a)*x", "1/2x^2 * cos(a)" },                                     // a constant factor
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
+    const char* refused[] = { "sin(a*x)/x", "tan(a*x)", "sin(a/x)", "sin(a*x)*ln(x)" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    printf("  test_reg_param_trig PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// c·f for an expression f, c in K(x) (copied)
+static Expr* pfrac_times(const PFrac* c, Expr* f) {
+    PFrac* heap = malloc(sizeof(PFrac));
+    *heap = pq_copy(c);
+    return create_mul(create_pfrac(heap), f);
+}
+
+// one elementary trig integrand: d/dx (exp(E)·(P·sin F + Q·cos F)) = exp(E)·((P' − Q·F' + E'·P)·sin F + (Q' + P·F' + E'·Q)·cos F)
+// for random P = p/L, Q and polynomials E, F; its answer checked by the derivative at random a, b; 1 when compared
+static int param_trig_trial(void) {
+    MPoly fp = random_kx((int)rnd(1, 2)), ep = random_kx((int)rnd(0, 1)), pp = random_kx((int)rnd(0, 2)), l = random_kx(1), qp = random_kx((int)rnd(0, 2));
+    PFrac F = pq_from_mp(fp), E = pq_from_mp(ep), P, Q = pq_from_mp(qp);
+    bool made = pq_make(pp, l, &P);
+    if (!made || !pq_has_x(&F)) { if (made) pq_free(&P); pq_free(&F); pq_free(&E); pq_free(&Q); return 0; }
+    PFrac dF = pq_derivative(&F, 'x'), dE = pq_derivative(&E, 'x'), dP = pq_derivative(&P, 'x'), dQ = pq_derivative(&Q, 'x');
+    PFrac qf = pq_mul(&Q, &dF), ep_ = pq_mul(&dE, &P), pf = pq_mul(&P, &dF), eq = pq_mul(&dE, &Q);
+    PFrac s1 = pq_add(&dP, &qf, -1), sin_c = pq_add(&s1, &ep_, 1), c1 = pq_add(&dQ, &pf, 1), cos_c = pq_add(&c1, &eq, 1);
+    Expr* body = create_add(pfrac_times(&sin_c, create_sin(param_expr(pq_copy(&F)))), pfrac_times(&cos_c, create_cos(param_expr(pq_copy(&F)))));
+    Expr* e = pq_is_zero(&E) ? body : create_mul(body, create_exp(param_expr(pq_copy(&E))));
+    ParamIntegral res;
+    int compared = 0;
+    if (!integrate_params(e, NULL, &res)) { char* es = expr_to_string(e); fprintf(stderr, "    trig integral refused for %s: %s\n", es, res.reason); assert(0); }
+    Rational v[MP_VARS];
+    for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+    mpq_set_si(v[0].val, rnd(-3, 3), 1); mpq_set_si(v[1].val, rnd(-3, 3), 1);
+    compared = specialized_agrees(e, &res, v) > 0;
+    for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    free_param_integral(&res); free_expr(e);
+    PFrac* all[] = { &F, &E, &P, &Q, &dF, &dE, &dP, &dQ, &qf, &ep_, &pf, &eq, &s1, &sin_c, &c1, &cos_c };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) pq_free(all[i]);
+    return compared;
+}
+
+static void test_prop_param_trig(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0xbb67ae8584caa73bULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_trig_trial();
+    rng_state = outer;
+    assert(checked >= TRIALS / 3);
+    printf("  test_prop_param_trig PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
+}
+
 static void test_reg_parser_rejects_partial(void) {
     // other single letters are parameters now; two letters together, e and i are errors, never products or a second x
     const char* bad[] = { "x^2 = 4", "2x $ 3", "2x)", "(2x", "2 +", "*3",
@@ -4030,6 +4209,12 @@ void run_property_tests(void) {
     RUN(test_prop_mpoly_gcd);
     RUN(test_reg_param_integrals);
     RUN(test_prop_param_integrals);
+    RUN(test_reg_param_exp);
+    RUN(test_prop_param_exp);
+    RUN(test_reg_param_log);
+    RUN(test_prop_param_log);
+    RUN(test_reg_param_trig);
+    RUN(test_prop_param_trig);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

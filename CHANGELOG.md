@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Parameters, stage 3:** exp, ln, sin and cos with parameters integrate.
+  - **exp, sin and cos:** `x^2*exp(a*x)`, `x*sin(a*x)`, `exp(a*x)*sin(b*x)`, `sin(a*x)*cos(b*x)`, each with its
+    conditions and special values. They are read as complex exponentials over K(i)(x), one Risch differential
+    equation per exponential, and written back in sin/cos.
+  - **ln:** one ln argument with its powers (`x^2*ln(a*x+b)`, `ln(a*x)/x`), by Liouville's levels with limited
+    integration over K.
+  - **No elementary antiderivative:** where none exists for general parameter values (`sin(a*x)/x`,
+    `ln(x)/(a+b*x)`), the answer says so as a refusal, not a proof, since special values can be elementary.
+  - **Checks:** every solution is checked exactly. Property tests check derivatives on integrands built to be
+    elementary.
+  - **Benchmark:** with parameters kept, Rubi goes from 4,712 to 6,005 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
+  - **Crash fixed:** a zero rational integrand (cosh·sinh's cancelled terms, `ln(a*x)/x`) indexed a 0 × 0 system;
+    found by the benchmark, where it showed as timeouts.
 - **Integrals with parameters, polished:**
   - **Special values.** A condition such as `a != 0` or `a - b != 0` that can be solved for one letter is now
     integrated there too, two levels deep: `1/(a*x+b)` adds `if a = 0 and b != 0: x / b`, and `1/((x+a)*(x+b))` adds

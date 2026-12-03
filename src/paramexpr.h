@@ -7,7 +7,7 @@
 #include "pfrac.h"
 
 // the reason every other action gives for an expression with parameters
-#define PARAMS_NOT_YET "parameters (letters other than x) are supported by simplify, differentiate and indefinite integration of rational functions (ps_integrate_cases, the CLI's integrate), for now"
+#define PARAMS_NOT_YET "parameters (letters other than x) are supported by simplify and differentiate of rational functions, and by indefinite integration with exp, ln, sin and cos (ps_integrate_cases, the CLI's integrate), for now"
 
 // e as a reduced fraction (an EXPR_PFRAC, or the usual polynomial or rational function when no parameter is left);
 // NULL with *why (when why is not NULL) otherwise

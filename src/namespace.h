@@ -23,14 +23,17 @@
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
 #define MAZUR_PROOF psi_MAZUR_PROOF
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
+#define add_rational_integral psi_add_rational_integral
 #define add_term ps_poly_add_term
 #define algebraic_antiderivative psi_algebraic_antiderivative
 #define algebraic_with_logs psi_algebraic_with_logs
 #define answer_add psi_answer_add
 #define answer_cases psi_answer_cases
 #define answer_free psi_answer_free
+#define answer_merge psi_answer_merge
 #define answer_nonzero psi_answer_nonzero
 #define answer_split psi_answer_split
+#define answer_times psi_answer_times
 #define approx_complex_roots psi_approx_complex_roots
 #define c_solve_rde psi_c_solve_rde
 #define canonicalize ps_canonicalize
@@ -151,6 +154,7 @@
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
 #define integrate_error ps_integrate_error
 #define integrate_exp ps_integrate_exp
+#define integrate_exp_params psi_integrate_exp_params
 #define integrate_expsum psi_integrate_expsum
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
@@ -159,6 +163,7 @@
 #define integrate_ln_parts psi_integrate_ln_parts
 #define integrate_ln_substituted psi_integrate_ln_substituted
 #define integrate_ln_trig psi_integrate_ln_trig
+#define integrate_log_params psi_integrate_log_params
 #define integrate_numeric_base psi_integrate_numeric_base
 #define integrate_params psi_integrate_params
 #define integrate_poly psi_integrate_poly
@@ -231,6 +236,7 @@
 #define kp_square_free psi_kp_square_free
 #define ksf_free psi_ksf_free
 #define lead_sign psi_lead_sign
+#define limited_integral psi_limited_integral
 #define linsys_result_free ps_linsys_free
 #define linsys_result_to_string ps_linsys_to_string
 #define linsys_solve ps_linsys_solve
@@ -292,6 +298,7 @@
 #define no_residue_rest psi_no_residue_rest
 #define numeric_power psi_numeric_power
 #define param_expr psi_param_expr
+#define param_fraction_expr psi_param_fraction_expr
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
 #define param_lines psi_param_lines
