@@ -166,6 +166,7 @@
 #define integrate_log_params psi_integrate_log_params
 #define integrate_numeric_base psi_integrate_numeric_base
 #define integrate_params psi_integrate_params
+#define integrate_params_generic psi_integrate_params_generic
 #define integrate_poly psi_integrate_poly
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
@@ -173,6 +174,7 @@
 #define integrate_sqrt_plain psi_integrate_sqrt_plain
 #define integrate_sqrt_shifted psi_integrate_sqrt_shifted
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
+#define integrate_substituted psi_integrate_substituted
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
 #define is_inverse_function psi_is_inverse_function
@@ -304,6 +306,7 @@
 #define param_lines psi_param_lines
 #define param_sign psi_param_sign
 #define param_specialize psi_param_specialize
+#define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute
 #define param_to_pfrac psi_param_to_pfrac
 #define parse_and_simplify ps_parse_simplify

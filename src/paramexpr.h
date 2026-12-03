@@ -28,5 +28,7 @@ Expr* param_specialize(const Expr* e, const Rational* values);
 
 // e with the parameter letter replaced by the polynomial value (no x); NULL where a denominator becomes 0
 Expr* param_substitute(const Expr* e, char letter, const MPoly* value);
+// e with x replaced by the expression X (parameter fractions as Σ c_k·X^k, polynomials and RootSums by expr_subst_x)
+Expr* param_subst_x(const Expr* e, const Expr* X);
 
 #endif

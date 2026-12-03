@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -528,6 +528,13 @@ Every letter other than x is a parameter. The tokenizer takes one letter (not `e
 Three shortcuts come first. (1) When both polynomials have the same single letter, the univariate modular gcd (`poly_gcd_fast`) is used. (2) When one polynomial's letters are a subset of the other's, the gcd must divide the smaller one. So it is the gcd of the smaller one with the coefficients of the larger one viewed as a polynomial in the extra letters. This is the case of a numerator over a determinant in the parameters only. (3) For at most 3 letters, the heuristic gcd of Char, Geddes and Gonnet runs: the main letter is set to an integer ξ = 2·min(‖a‖∞, ‖b‖∞) + 29, the gcd of the images is taken recursively, and the result is rebuilt from the symmetric ξ-adic digits of that gcd. The candidate is kept only when its primitive part divides both inputs, and then it is the gcd. Each level returns the gcd over Z, including the gcd of the integer contents: dropping it once accepted a proper divisor of the true gcd. With more letters, ξ grows at every level until evaluation dominates; a 7-letter case went from a 10 s timeout to 0.4 s once the cap sent it to the sequence. The pseudo-remainder sequence remains the fallback. `test_prop_mpoly_gcd` checks that for a = g·u and b = g·v, g divides gcd(a, b), which divides both.
 
 `mv_add` merges the two sorted term lists, a product by one term keeps the order, and `mv_divexact` subtracts each step's multiple in place. It moves the remainder's terms and allocates only the new products, instead of copying the whole remainder at each step.
+
+**Arithmetic (Henrici).** All inputs are reduced, so only small gcds are needed.
+- **Products:** (p/q)·(r/s) needs only gcd(p, s) and gcd(r, q).
+- **Sums:** with g = gcd(b, d), a/b ± c/d = (a·(d/g) ± c·(b/g)) / (b·(d/g)), and only the numerator's gcd with g remains.
+- **Powers:** a power of a reduced fraction needs no gcd at all.
+
+With 5–6 letters, the gcd of whole expanded numerators and denominators fell back to the slow pseudo-remainder sequence. On Rubi's trig integrands with parameters, building the integrand in t took 12–20 s, and now takes 0.01 s.
 
 **Derivative.** For reduced n/d with g = gcd(d, d'), the derivative is (n'·(d/g) − n·(d'/g)) / (d·(d/g)). This is already reduced: each factor p^k of d becomes p^(k+1), and the numerator is −n·(d'/g), which is not 0 mod p. So only the small gcd(d, d') is computed, not the gcd of the expanded numerator with d².
 
@@ -569,6 +576,18 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - **A log of something free of x** is a constant: θ^k times ∫ a_k.
 - **Printing:** θ is printed as ln of u in canonical form.
 - **When the log part is not d·η,** ∫ ln(x)/(a + b*x) for example, it is a refusal for generic parameters, as above.
+
+**Functions in denominators (`paramsubst.c`).** When the sum route refuses (a division by a sum with exp, sin or cos), and every exp/sin/cos argument is an integer multiple of one H = g·(p + q·x) with x nowhere else, a substitution makes the integrand a rational function of t over K:
+- **exp:** t = exp(H).
+- **sin, cos, unchanged by H → H + π:** t = tan(H). The cosine is carried as a spare parameter letter z = cos H, so sin(nH) and cos(nH) come from (1 + i·t)^n·z^n. The integrand must be even in z, and then z² = 1/(1 + t²).
+- **sin, cos otherwise:** t = tan(H/2), with (1 + i·t)^(2n)/(1 + t²)^n.
+
+Then:
+- **dx/dt** is 1/(t·g·q), 1/((1 + t²)·g·q) or 2/((1 + t²)·g·q).
+- **Factor hints:** the images in t of the input's divisors, and 1 + t², are attached to the integrand so that the rational integrator splits along them.
+- **Integration:** the rational integral in t (no special values: the caller computes them on the original integrand) has t put back as exp(H), tan(H) or tan(H/2) (`param_subst_x`).
+- **Tidying:** ln(exp(u)) and atan(tan(u)) are written as u. Both are antiderivatives, differing by a piecewise constant, and u is continuous.
+- **Validity:** like the univariate tan answers, an answer holds between the poles of tan.
 
 **Bug found by the benchmark:** a zero rational integrand used to build a 0 × 0 system whose back-substitution read the pivot at index −1. The cancelled e⁰ terms of cosh·sinh reached it, and so did ln(a·x)/x. The benchmark counted those crashes as timeouts. Zero integrands now return at once.
 

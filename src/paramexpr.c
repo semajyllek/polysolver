@@ -150,17 +150,43 @@ int param_hints(const Expr* e, MPoly** out) {
 
 // --- specialization and substitution ---
 
-// what replaces the leaves: the values of all parameters, or one letter's polynomial
+// what replaces the leaves: the values of all parameters, one letter's polynomial, or x's expression
 typedef struct {
     const Rational* values;         // NULL for a substitution
     char letter;
     const MPoly* value;
+    const Expr* x;                  // x ← this (values and value unused)
 } Replacement;
 
 static Expr* replaced(const Expr* e, const Replacement* r);
 
+// Σ_k (c_k/den)·X^k for the powers of x in num, den free of x (X^0 = 1)
+static Expr* powers_of(const MPoly* num, const MPoly* den, const Expr* X) {
+    Expr* sum = NULL;
+    for (int k = mv_degree(num, 'x'); k >= 0; k--) {
+        PFrac c;
+        if (!pq_make(mv_coeff(num, 'x', k), mv_copy(den), &c)) continue;
+        if (pq_is_zero(&c)) { pq_free(&c); continue; }
+        Expr* t = param_expr(c);
+        if (k == 1) t = create_mul(t, expr_copy(X));
+        else if (k > 1) t = create_mul(t, create_pow(expr_copy(X), create_const(k)));
+        sum = expr_append_sum(sum, t);
+    }
+    return sum ? sum : create_const(0);
+}
+
+// a fraction with x replaced by X: Σ c_k·X^k over Σ d_k·X^k
+static Expr* pfrac_at(const PFrac* p, const Expr* X) {
+    if (mv_degree(&p->den, 'x') <= 0) return powers_of(&p->num, &p->den, X);
+    MPoly one = mv_const_si(1);
+    Expr* out = create_div(powers_of(&p->num, &one, X), powers_of(&p->den, &one, X));
+    mv_free(&one);
+    return out;
+}
+
 // a fraction with the replacement made, NULL when its denominator becomes 0
 static Expr* replaced_pfrac(const PFrac* p, const Replacement* r) {
+    if (r->x) return pfrac_at(p, r->x);
     if (r->values) {
         Polynomial* num = mv_specialize(&p->num, r->values), *den = mv_specialize(&p->den, r->values);
         if (poly_is_zero(den)) { free_polynomial(num); free_polynomial(den); return NULL; }
@@ -193,6 +219,8 @@ static Expr* replaced_node(const Expr* e, const Replacement* r) {
 }
 
 static Expr* replaced(const Expr* e, const Replacement* r) {
+    if (r->x && (e->type == EXPR_VAR || e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN || e->type == EXPR_ROOTSUM))
+        return expr_subst_x(e, r->x);                     // x itself, polynomials, rational functions and RootSums
     switch (e->type) {
         case EXPR_PARAM: return replaced_param(e, r);
         case EXPR_PFRAC: return replaced_pfrac(e->pfrac, r);
@@ -203,6 +231,8 @@ static Expr* replaced(const Expr* e, const Replacement* r) {
     }
 }
 
-Expr* param_specialize(const Expr* e, const Rational* values) { return replaced(e, &(Replacement){ values, 0, NULL }); }
+Expr* param_specialize(const Expr* e, const Rational* values) { return replaced(e, &(Replacement){ values, 0, NULL, NULL }); }
 
-Expr* param_substitute(const Expr* e, char letter, const MPoly* value) { return replaced(e, &(Replacement){ NULL, letter, value }); }
+Expr* param_substitute(const Expr* e, char letter, const MPoly* value) { return replaced(e, &(Replacement){ NULL, letter, value, NULL }); }
+
+Expr* param_subst_x(const Expr* e, const Expr* X) { return replaced(e, &(Replacement){ NULL, 0, NULL, X }); }

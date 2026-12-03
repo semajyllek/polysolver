@@ -20,12 +20,13 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
     `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
-    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 6,005 of 49,287 distinct
-    integrands with their parameters kept, 0 wrong). The largest groups of misses: 13,877 have exp, sin or cos in a
-    denominator (sec, csc, tan, sech, ...: Hermite reduction and the residue test over K[θ], as `kpoly.c` does over
-    Q(x)); about 13,000 have roots or fractional powers (stage 4); 11,779 have inverse functions or ln mixed with other
-    functions; 986 have a denominator factor of degree ≥ 3 with parameters that the input does not split (factoring
-    over K, or Lazard–Rioboo–Trager with RootSums over K). Special values solvable for one letter (`a = 0`, `a = b`), factored denominators and the
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 12,258 of 49,287 distinct
+    integrands with their parameters kept, 0 wrong, 26 timeouts). The largest groups of misses: about 13,000 have
+    roots or fractional powers (stage 4); 11,779 have inverse functions or ln mixed with other functions; 4,254 have
+    exp/sin/cos in a denominator that the substitution does not take (arguments that are not multiples of one linear
+    H, or a quartic in t); 1,390 have x outside a function in a denominator (Hermite reduction and the residue test
+    over K[θ], as `kpoly.c` does over Q(x)); 1,597 have a denominator factor of degree ≥ 3 with parameters that the
+    input does not split (factoring over K, or Lazard–Rioboo–Trager with RootSums over K). Special values solvable for one letter (`a = 0`, `a = b`), factored denominators and the
     C API (`ps_integrate_cases`) are done. Stage 3 is done: exp, sin and cos of polynomials (complex exponentials and
     the Risch differential equation over K(i)(x)), and ln of one rational function (Liouville's levels). Left from it:
     exp, sin or cos in a denominator (Hermite reduction and residues over K[θ]), several different logarithms, exp of

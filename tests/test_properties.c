@@ -981,7 +981,7 @@ static void test_reg_param_trig(void) {
         { "cos(a)*x", "1/2x^2 * cos(a)" },                                     // a constant factor
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
-    const char* refused[] = { "sin(a*x)/x", "tan(a*x)", "sin(a/x)", "sin(a*x)*ln(x)" };
+    const char* refused[] = { "sin(a*x)/x", "x*tan(a*x)", "sin(a/x)", "sin(a*x)*ln(x)" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     printf("  test_reg_param_trig PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
 }
@@ -1027,6 +1027,65 @@ static void test_prop_param_trig(void) {
     rng_state = outer;
     assert(checked >= TRIALS / 3);
     printf("  test_prop_param_trig PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
+}
+
+// exp, sin and cos in denominators with parameters: t = exp(H), tan(H) or tan(H/2), then the rational integral
+static void test_reg_param_subst(void) {
+    const char* exact[][2] = {
+        { "1/cos(c+d*x)^2", "1 / d * tan(d*x + c)\nprovided d != 0" },
+        { "1/(a+b*exp(c+d*x))", "-ln(abs(b * exp(d*x + c) + a)) / (a*d) + (d*x + c) / (a*d)\nprovided a != 0, d != 0\n"
+                                "if a = 0 and b != 0 and d != 0: -1 / (b*d) * exp(-d*x - c)\nif a = 0 and d = 0 and b != 0: x / b * exp(-c)" },
+        { "(a+b*tan(c+d*x))^2", "b^2 / d * tan(d*x + c) + a*b * ln(abs(tan(d*x + c)^2 + 1)) / d + (a^2 - b^2) * (d*x + c) / d\nprovided d != 0" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
+    char* cases = param_integral_str("1/(a+b*cos(c+d*x))", NULL);          // cases by a^2 - b^2, and a = b
+    assert(cases && strstr(cases, "if a^2 - b^2 > 0: ") && strstr(cases, "if a = b and b != 0 and d != 0: "));
+    free(cases);
+    const char* refused[] = { "x/(a+b*cos(x))", "1/(a+b*cos(x)+sin(2*x+c))", "1/(exp(a*x)+sin(a*x))" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    printf("  test_reg_param_subst PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// a random quotient (c·f(k·H) + ...)/(c + c·f(H)), f sin and cos or exp, H = (a + b*x) or (2*x + a)
+static char* random_subst_integrand(bool trig) {
+    static const char* ARGS[][2] = { { "(a+b*x)", "(2*(a+b*x))" }, { "(2*x+a)", "(4*x+2*a)" } };
+    int family = (int)rnd(0, 1);
+    StrBuf sb = sb_new();
+    static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "(a-1)", "-3" };
+    static const char* TRIG[] = { "sin", "cos" };
+    sb_append(&sb, "(");
+    for (int k = (int)rnd(1, 2), first = 1; k > 0; k--, first = 0)
+        sb_appendf(&sb, "%s%s*%s(%s)", first ? "" : "+", COEFFS[rnd(0, 6)], trig ? TRIG[rnd(0, 1)] : "exp", ARGS[family][rnd(0, 1)]);
+    sb_appendf(&sb, ")/(%s+%s*%s(%s))", COEFFS[rnd(0, 6)], COEFFS[rnd(0, 6)], trig ? TRIG[rnd(0, 1)] : "exp", ARGS[family][0]);
+    return sb_finish(&sb);
+}
+
+static int param_subst_trial(bool trig) {
+    char* text = random_subst_integrand(trig);
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    int compared = 0;
+    if (e && integrate_params(e, NULL, &r)) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        mpq_set_si(v[0].val, rnd(-4, 4), 1); mpq_set_si(v[1].val, rnd(-4, 4), 1);
+        compared = specialized_agrees(e, &r, v) > 0;
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+        free_param_integral(&r);
+    }
+    if (e) free_expr(e);
+    free(text);
+    return compared;
+}
+
+static void test_prop_param_subst(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x3c6ef372a54ff53aULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_subst_trial(i % 2 == 0);
+    rng_state = outer;
+    assert(checked >= TRIALS / 4);
+    printf("  test_prop_param_subst PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
 }
 
 static void test_reg_parser_rejects_partial(void) {
@@ -4215,6 +4274,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_log);
     RUN(test_reg_param_trig);
     RUN(test_prop_param_trig);
+    RUN(test_reg_param_subst);
+    RUN(test_prop_param_subst);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

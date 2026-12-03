@@ -1,25 +1,38 @@
-// Rational functions in x and the parameters (see pfrac.h): arithmetic with the reduction by the gcd after each
-// step, and printing grouped by powers of x.
+// Rational functions in x and the parameters (see pfrac.h): arithmetic on reduced fractions with Henrici's smaller
+// gcds (products: gcd(p, s) and gcd(r, q); sums: only gcd(b, d) and the numerator's gcd with it; powers: none), and
+// printing grouped by powers of x.
 #include "pfrac.h"
 #include "strbuf.h"
 #include <stdlib.h>
 
 PFrac pq_from_mp(MPoly num) { return (PFrac){ num, mv_const_si(1) }; }
 
+// num/den for coprime num and den ≠ 0, normalized: den primitive with a positive leading coefficient (both taken)
+static PFrac normalized(MPoly num, MPoly den) {
+    if (mv_is_zero(&num)) { mv_free(&den); return pq_from_mp(num); }
+    Rational unit;
+    rat_init(&unit);
+    MPoly dp = mv_primitive(&den, &unit);              // den = unit·dp: num/unit over dp
+    mpq_inv(unit.val, unit.val);
+    MPoly np = mv_scale(&num, &unit);
+    rat_clear(&unit);
+    mv_free(&num); mv_free(&den);
+    return (PFrac){ np, dp };
+}
+
+// a/g for a factor g of a
+static MPoly divided(const MPoly* a, const MPoly* g) {
+    MPoly q = mv_zero();
+    mv_divexact(a, g, &q);
+    return q;
+}
+
 bool pq_make(MPoly num, MPoly den, PFrac* out) {
     if (mv_is_zero(&den)) { mv_free(&num); mv_free(&den); return false; }
     if (mv_is_zero(&num)) { mv_free(&den); *out = pq_from_mp(num); return true; }
-    MPoly g = mv_gcd(&num, &den), n = mv_zero(), d = mv_zero();
-    mv_divexact(&num, &g, &n);
-    mv_divexact(&den, &g, &d);
-    Rational unit;
-    rat_init(&unit);
-    MPoly dp = mv_primitive(&d, &unit);                // den = unit·dp: num/unit over dp
-    mpq_inv(unit.val, unit.val);
-    MPoly np = mv_scale(&n, &unit);
-    rat_clear(&unit);
-    mv_free(&g); mv_free(&n); mv_free(&d); mv_free(&num); mv_free(&den);
-    *out = (PFrac){ np, dp };
+    MPoly g = mv_gcd(&num, &den), n = divided(&num, &g), d = divided(&den, &g);
+    mv_free(&g); mv_free(&num); mv_free(&den);
+    *out = normalized(n, d);
     return true;
 }
 
@@ -39,28 +52,41 @@ static PFrac made(MPoly num, MPoly den) {
     return out;
 }
 
+// Henrici's sum: with g = gcd(b, d), a/b ± c/d = (a·(d/g) ± c·(b/g)) / (b·(d/g)), whose only common factors lie in g
 PFrac pq_add(const PFrac* a, const PFrac* b, int sign) {
-    MPoly l = mv_mul(&a->num, &b->den), r = mv_mul(&b->num, &a->den);
-    MPoly num = mv_add(&l, &r, sign);
-    mv_free(&l); mv_free(&r);
-    return made(num, mv_mul(&a->den, &b->den));
+    MPoly g = mv_gcd(&a->den, &b->den), bd = divided(&b->den, &g), ad = divided(&a->den, &g);
+    MPoly l = mv_mul(&a->num, &bd), r = mv_mul(&b->num, &ad), num = mv_add(&l, &r, sign), den = mv_mul(&a->den, &bd);
+    MPoly h = mv_gcd(&num, &g), n = divided(&num, &h), d = divided(&den, &h);
+    mv_free(&g); mv_free(&bd); mv_free(&ad); mv_free(&l); mv_free(&r); mv_free(&num); mv_free(&den); mv_free(&h);
+    return normalized(n, d);
+}
+
+// (p/q)·(r/s) for reduced factors: only p with s and r with q can share factors (the smaller gcds of Henrici)
+static PFrac product(const MPoly* parts[4]) {
+    const MPoly *p = parts[0], *q = parts[1], *r = parts[2], *s = parts[3];
+    MPoly g1 = mv_gcd(p, s), g2 = mv_gcd(r, q);
+    MPoly p1 = divided(p, &g1), s1 = divided(s, &g1), r1 = divided(r, &g2), q1 = divided(q, &g2);
+    MPoly num = mv_mul(&p1, &r1), den = mv_mul(&q1, &s1);
+    mv_free(&g1); mv_free(&g2); mv_free(&p1); mv_free(&s1); mv_free(&r1); mv_free(&q1);
+    return normalized(num, den);
 }
 
 PFrac pq_mul(const PFrac* a, const PFrac* b) {
-    return made(mv_mul(&a->num, &b->num), mv_mul(&a->den, &b->den));
+    return product((const MPoly*[4]){ &a->num, &a->den, &b->num, &b->den });
 }
 
 bool pq_div(const PFrac* a, const PFrac* b, PFrac* out) {
     if (pq_is_zero(b)) return false;
-    *out = made(mv_mul(&a->num, &b->den), mv_mul(&a->den, &b->num));
+    *out = product((const MPoly*[4]){ &a->num, &a->den, &b->den, &b->num });
     return true;
 }
 
+// a power of a reduced fraction is reduced: no gcd
 bool pq_pow(const PFrac* a, long k, PFrac* out) {
     if (k < 0 && pq_is_zero(a)) return false;
     unsigned long m = (unsigned long)(k < 0 ? -k : k);
     MPoly n = mv_pow(&a->num, (unsigned)m), d = mv_pow(&a->den, (unsigned)m);
-    *out = k < 0 ? made(d, n) : made(n, d);
+    *out = k < 0 ? normalized(d, n) : normalized(n, d);
     return true;
 }
 

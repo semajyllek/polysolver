@@ -1,0 +1,413 @@
+// ∫ f dx with parameters when every exp, sin and cos argument is an integer multiple of one H = g·(p + q·x), x nowhere
+// else, and the integrand is not a sum of exponentials (exp, sin or cos in a denominator: 1/(a + b·cos(c + d·x)),
+// tan, sec, 1/(a + b·exp(c + d·x))). A substitution makes it a rational function of t over K, integrated by paramint.c
+// with its cases, and t is put back:
+//   exp only:   t = exp(H), exp(n·H) = t^n, dx = dt/(t·g·q)
+//   sin, cos:   t = tan(H) when f is unchanged by H → H + π (cos H carried as a spare letter z = 1/sqrt(1 + t²), f even
+//               in z, z² = 1/(1 + t²); sin(nH) + i·cos... from (1 + i·t)^n·z^n), dx = dt/((1 + t²)·g·q);
+//               otherwise t = tan(H/2): cos(nH) + i·sin(nH) = (1 + i·t)^(2n)/(1 + t²)^n, dx = 2·dt/((1 + t²)·g·q).
+// The answer holds between the poles of tan, like the univariate tan(H) and tan(H/2) answers (tanfield.c).
+#include "paramint.h"
+#include "paramexpr.h"
+#include "pfrac.h"
+#include <stdlib.h>
+#include <string.h>
+
+enum { MAX_MULTIPLE = 12, MAX_POWER = 20 };             // the largest n in sin(n·H), and power of a subexpression
+
+typedef enum { SUB_EXP, SUB_TAN, SUB_HALF } SubKind;
+
+// the arguments: every one is k·line with k rational; H = step·line
+typedef struct {
+    PFrac line;
+    Rational step;
+    bool has_line, has_exp, has_trig;
+    const char* why;
+} Arguments;
+
+// --- the arguments ---
+
+static bool is_function(const Expr* e) { return e->type == EXPR_EXP || e->type == EXPR_SIN || e->type == EXPR_COS; }
+
+// a rational number in K (no letters), into *k
+static bool rational_constant(const PFrac* p, Rational* k) {
+    if (!mv_is_const(&p->num) || !mv_is_const(&p->den)) return false;
+    if (p->num.n == 0) rat_set_si(k, 0, 1);
+    else rat_div(k, &p->num.t[0].c, &p->den.t[0].c);
+    return true;
+}
+
+// step ← gcd(step, k) over Q: gcd of numerators over lcm of denominators
+static void rational_gcd(Rational* step, const Rational* k) {
+    mpz_t n, d;
+    mpz_inits(n, d, NULL);
+    mpz_gcd(n, mpq_numref(step->val), mpq_numref(k->val));
+    mpz_lcm(d, mpq_denref(step->val), mpq_denref(k->val));
+    mpq_set_num(step->val, n);
+    mpq_set_den(step->val, d);
+    mpq_canonicalize(step->val);
+    mpz_clears(n, d, NULL);
+}
+
+// one function's argument: linear in x, a rational multiple of the first one
+static void add_argument(Arguments* A, const Expr* arg) {
+    PFrac a, ratio;
+    const char* why = NULL;
+    if (!param_to_pfrac(arg, &a, &why)) { A->why = why; return; }
+    bool linear = mv_degree(&a.num, 'x') == 1 && mv_degree(&a.den, 'x') <= 0;
+    if (!linear) { pq_free(&a); A->why = "an argument that is not linear in x"; return; }
+    if (!A->has_line) { A->line = a; A->has_line = true; rat_set_si(&A->step, 1, 1); return; }
+    Rational k;
+    rat_init(&k);
+    bool multiple = pq_div(&a, &A->line, &ratio) && rational_constant(&ratio, &k) && !rat_is_zero(&k);
+    if (multiple) { rat_abs(&k, &k); rational_gcd(&A->step, &k); pq_free(&ratio); }
+    else { if (!pq_is_zero(&ratio)) pq_free(&ratio); A->why = "arguments that are not rational multiples of one another"; }
+    rat_clear(&k);
+    pq_free(&a);
+}
+
+// every function argument collected; x outside them, or another function, ends it
+static void collect(Arguments* A, const Expr* e) {
+    if (A->why) return;
+    if (is_function(e)) {
+        if (e->type == EXPR_EXP) A->has_exp = true;
+        else A->has_trig = true;
+        add_argument(A, e->fn_arg);
+        return;
+    }
+    switch (e->type) {
+        case EXPR_VAR: A->why = "x outside exp, sin and cos"; return;
+        case EXPR_POLY: case EXPR_RATIONAL_FN: A->why = "x outside exp, sin and cos"; return;
+        case EXPR_PFRAC: if (pq_has_x(e->pfrac)) A->why = "x outside exp, sin and cos"; return;
+        case EXPR_BINOP: collect(A, e->binop.left); collect(A, e->binop.right); return;
+        case EXPR_NEG: collect(A, e->operand); return;
+        case EXPR_CONST: case EXPR_PARAM: return;
+        default: A->why = "a function other than exp, sin and cos"; return;
+    }
+}
+
+// --- the rational function of t ---
+
+typedef struct {
+    const Arguments* A;
+    SubKind kind;
+    char z;                         // the spare letter for cos H (SUB_TAN)
+} Substitution;
+
+// (1 + i·t)^m as its real and imaginary parts, polynomials in t (the x slot)
+static void powers_of_1_plus_it(int m, MPoly* re, MPoly* im) {
+    *re = mv_zero(); *im = mv_zero();
+    mpz_t binomial;
+    mpz_init(binomial);
+    for (int j = 0; j <= m; j++) {
+        mpz_bin_uiui(binomial, (unsigned long)m, (unsigned long)j);
+        Rational c;
+        rat_init(&c);
+        mpq_set_z(c.val, binomial);
+        if ((j / 2) % 2) rat_neg(&c, &c);                // i^j: 1, i, −1, −i
+        MPoly one = mv_const(&c), t = mv_times_power(&one, 'x', j), sum = mv_add(j % 2 ? im : re, &t, 1);
+        mv_free(j % 2 ? im : re); *(j % 2 ? im : re) = sum;
+        mv_free(&one); mv_free(&t); rat_clear(&c);
+    }
+    mpz_clear(binomial);
+}
+
+// 1 + t², to the power k
+static MPoly one_plus_t2(int k) {
+    MPoly one = mv_const_si(1), t2 = mv_times_power(&one, 'x', 2), base = mv_add(&one, &t2, 1), p = mv_pow(&base, (unsigned)k);
+    mv_free(&one); mv_free(&t2); mv_free(&base);
+    return p;
+}
+
+// cos(nH) (cosine) or sin(nH) in t, n >= 0
+static PFrac trig_multiple(const Substitution* S, int n, bool cosine) {
+    MPoly re, im;
+    powers_of_1_plus_it(S->kind == SUB_HALF ? 2 * n : n, &re, &im);
+    MPoly part = cosine ? re : im;
+    if (cosine) mv_free(&im); else mv_free(&re);
+    PFrac out;
+    if (S->kind == SUB_HALF) pq_make(part, one_plus_t2(n), &out);
+    else {                                                // times z^n, z = cos H
+        MPoly zl = mv_var(S->z), zn = mv_pow(&zl, (unsigned)n);
+        out = pq_from_mp(mv_mul(&part, &zn));
+        mv_free(&zl); mv_free(&zn); mv_free(&part);
+    }
+    return out;
+}
+
+// the integer n with argument = n·H
+static bool multiple_of(const Substitution* S, const Expr* arg, long* n) {
+    PFrac a, ratio;
+    const char* why = NULL;
+    Rational k;
+    rat_init(&k);
+    bool ok = param_to_pfrac(arg, &a, &why) && pq_div(&a, &S->A->line, &ratio);
+    if (ok) {
+        ok = rational_constant(&ratio, &k);
+        rat_div(&k, &k, &S->A->step);
+        ok = ok && mpz_cmp_ui(mpq_denref(k.val), 1) == 0 && mpz_cmpabs_ui(mpq_numref(k.val), MAX_MULTIPLE) <= 0;
+        if (ok) *n = mpz_get_si(mpq_numref(k.val));
+        pq_free(&ratio); pq_free(&a);
+    }
+    rat_clear(&k);
+    return ok;
+}
+
+// a function node in t: exp(nH) = t^n; sin and cos of nH (sin(−nH) = −sin(nH))
+static bool function_in_t(const Substitution* S, const Expr* e, PFrac* out) {
+    long n = 0;
+    if (!multiple_of(S, e->fn_arg, &n)) return false;
+    if (e->type == EXPR_EXP) {
+        MPoly one = mv_const_si(1);
+        PFrac tn = pq_from_mp(mv_times_power(&one, 'x', (int)labs(n)));
+        mv_free(&one);
+        if (n >= 0) { *out = tn; return true; }
+        PFrac unit = pq_const_si(1);
+        bool ok = pq_div(&unit, &tn, out);
+        pq_free(&unit); pq_free(&tn);
+        return ok;
+    }
+    *out = trig_multiple(S, (int)labs(n), e->type == EXPR_COS);
+    if (n < 0 && e->type == EXPR_SIN) { PFrac zero = pq_const_si(0), neg = pq_add(&zero, out, -1); pq_free(&zero); pq_free(out); *out = neg; }
+    return true;
+}
+
+static bool in_t(const Substitution* S, const Expr* e, PFrac* out);
+
+// l op r in K(t)
+static bool binop_in_t(const Substitution* S, const Expr* e, PFrac* out) {
+    PFrac l, r;
+    const char* why = NULL;
+    if (!in_t(S, e->binop.left, &l)) return false;
+    if (e->binop.op == OP_POW) {                          // an integer exponent free of x
+        PFrac k;
+        bool ok = param_to_pfrac(e->binop.right, &k, &why);
+        bool integer = ok && mv_is_const(&k.num) && mv_is_const(&k.den) && (k.num.n == 0 || mpz_cmp_ui(mpq_denref(k.num.t[0].c.val), 1) == 0);
+        long n = integer && k.num.n ? mpz_get_si(mpq_numref(k.num.t[0].c.val)) : 0;
+        if (ok) pq_free(&k);
+        ok = integer && labs(n) <= MAX_POWER && pq_pow(&l, n, out);
+        pq_free(&l);
+        return ok;
+    }
+    if (!in_t(S, e->binop.right, &r)) { pq_free(&l); return false; }
+    bool ok = true;
+    switch (e->binop.op) {
+        case OP_ADD: *out = pq_add(&l, &r, 1); break;
+        case OP_SUB: *out = pq_add(&l, &r, -1); break;
+        case OP_MUL: *out = pq_mul(&l, &r); break;
+        case OP_DIV: ok = pq_div(&l, &r, out); break;
+        case OP_POW: break;
+    }
+    pq_free(&l); pq_free(&r);
+    return ok;
+}
+
+static bool in_t(const Substitution* S, const Expr* e, PFrac* out) {
+    const char* why = NULL;
+    if (is_function(e)) return function_in_t(S, e, out);
+    if (e->type == EXPR_BINOP) return binop_in_t(S, e, out);
+    if (e->type == EXPR_NEG) {
+        PFrac inner, zero = pq_const_si(0);
+        bool ok = in_t(S, e->operand, &inner);
+        if (ok) { *out = pq_add(&zero, &inner, -1); pq_free(&inner); }
+        pq_free(&zero);
+        return ok;
+    }
+    return param_to_pfrac(e, out, &why);                  // free of x and of functions
+}
+
+// f(t, z) with z² = 1/(1 + t²): false unless every power of z is even in both numerator and denominator
+static bool without_z(const PFrac* f, char z, PFrac* out) {
+    const MPoly* parts[2] = { &f->num, &f->den };
+    MPoly made[2];
+    int half[2];
+    for (int p = 0; p < 2; p++) {
+        int d = mv_degree(parts[p], z);
+        half[p] = d / 2;
+        made[p] = mv_zero();
+        for (int k = 0; k <= d; k++) {
+            MPoly c = mv_coeff(parts[p], z, k);
+            if (k % 2 && !mv_is_zero(&c)) { mv_free(&c); for (int q = 0; q <= p; q++) mv_free(&made[q]); return false; }
+            if (k % 2 == 0 && !mv_is_zero(&c)) {          // z^k → (1 + t²)^(half − k/2) over (1 + t²)^half
+                MPoly w = one_plus_t2(half[p] - k / 2), t = mv_mul(&c, &w), s = mv_add(&made[p], &t, 1);
+                mv_free(&made[p]); made[p] = s;
+                mv_free(&w); mv_free(&t);
+            }
+            mv_free(&c);
+        }
+    }
+    MPoly up = one_plus_t2(half[1] - half[0] > 0 ? half[1] - half[0] : 0), down = one_plus_t2(half[0] - half[1] > 0 ? half[0] - half[1] : 0);
+    MPoly num = mv_mul(&made[0], &up), den = mv_mul(&made[1], &down);
+    mv_free(&made[0]); mv_free(&made[1]); mv_free(&up); mv_free(&down);
+    return pq_make(num, den, out);
+}
+
+// dH/dx = g·q, an element of K
+static PFrac slope(const Arguments* A) {
+    PFrac q = pq_derivative(&A->line, 'x'), g = pq_from_mp(mv_const(&A->step)), out = pq_mul(&q, &g);
+    pq_free(&q); pq_free(&g);
+    return out;
+}
+
+// dx/dt: 1/(t·g·q) for t = exp(H), 1/((1 + t²)·g·q) for tan(H), 2/((1 + t²)·g·q) for tan(H/2)
+static PFrac dx_dt(const Substitution* S) {
+    PFrac dh = slope(S->A), w, denom, out, num = pq_const_si(S->kind == SUB_HALF ? 2 : 1);
+    MPoly one = mv_const_si(1);
+    w = S->kind == SUB_EXP ? pq_from_mp(mv_times_power(&one, 'x', 1)) : pq_from_mp(one_plus_t2(1));
+    denom = pq_mul(&dh, &w);
+    pq_div(&num, &denom, &out);
+    pq_free(&dh); pq_free(&w); pq_free(&denom); pq_free(&num); mv_free(&one);
+    return out;
+}
+
+// --- putting t back ---
+
+// H = g·line as an expression in x
+static Expr* h_expr(const Arguments* A, int halves) {
+    PFrac g = pq_from_mp(mv_const(&A->step)), h = pq_mul(&A->line, &g), two = pq_const_si(halves), out;
+    pq_div(&h, &two, &out);
+    pq_free(&g); pq_free(&h); pq_free(&two);
+    return param_expr(out);
+}
+
+// t as an expression in x: exp(H), tan(H) or tan(H/2) (written sin/cos, printed as tan)
+static Expr* t_expr(const Substitution* S) {
+    if (S->kind == SUB_EXP) return create_exp(h_expr(S->A, 1));
+    int halves = S->kind == SUB_HALF ? 2 : 1;
+    return create_div(create_sin(h_expr(S->A, halves)), create_cos(h_expr(S->A, halves)));
+}
+
+// whether e is sin(u)/cos(u) (tan u), its u in *u
+static bool tan_of(const Expr* e, const Expr** u) {
+    if (e->type != EXPR_BINOP || e->binop.op != OP_DIV) return false;
+    const Expr *l = e->binop.left, *r = e->binop.right;
+    if (l->type != EXPR_SIN || r->type != EXPR_COS) return false;
+    char *a = expr_to_string(l->fn_arg), *b = expr_to_string(r->fn_arg);
+    bool same = strcmp(a, b) == 0;
+    free(a); free(b);
+    *u = l->fn_arg;
+    return same;
+}
+
+// e with ln(exp(u)) and atan(tan(u)) written u (each an antiderivative's term: d/dx atan(tan u) = u' wherever defined)
+static Expr* tidied(const Expr* e) {
+    const Expr* u = NULL;
+    if (e->type == EXPR_LN && e->ln_arg->type == EXPR_EXP) return expr_copy(e->ln_arg->fn_arg);
+    if (e->type == EXPR_ATAN && tan_of(e->fn_arg, &u)) return expr_copy(u);
+    if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, tidied(e->binop.left), tidied(e->binop.right));
+    if (e->type == EXPR_NEG) return create_neg(tidied(e->operand));
+    return expr_copy(e);
+}
+
+// every answer of r with t put back
+static void put_back(ParamIntegral* r, const Expr* t) {
+    for (int i = 0; i < r->n_cases; i++) {
+        Expr* back = param_subst_x(r->cases[i].answer, t), *tidy = tidied(back);
+        free_expr(r->cases[i].answer); free_expr(back);
+        r->cases[i].answer = tidy;
+    }
+}
+
+// --- the substitution ---
+
+// the letters of p marked in used
+static void letters_of_poly(const MPoly* p, bool* used) {
+    for (int i = 0; i < p->n; i++)
+        for (int k = 0; k < MP_VARS; k++) if (p->t[i].e[k]) used[k] = true;
+}
+
+// the parameters of e marked in used
+static void letters_in(const Expr* e, bool* used) {
+    switch (e->type) {
+        case EXPR_PARAM: used[e->var_name[0] - 'a'] = true; return;
+        case EXPR_PFRAC: letters_of_poly(&e->pfrac->num, used); letters_of_poly(&e->pfrac->den, used); return;
+        case EXPR_BINOP: letters_in(e->binop.left, used); letters_in(e->binop.right, used); return;
+        case EXPR_NEG: letters_in(e->operand, used); return;
+        case EXPR_EXP: case EXPR_SIN: case EXPR_COS: letters_in(e->fn_arg, used); return;
+        default: return;
+    }
+}
+
+// a letter that occurs nowhere in e (for cos H in the tan route); 0 when all are taken
+static char spare_letter(const Expr* e) {
+    bool used[MP_VARS] = { false };
+    letters_in(e, used);
+    for (const char* l = "zywvutsrqponmlkjhgfdcba"; *l; l++) if (!used[*l - 'a']) return *l;
+    return 0;
+}
+
+// f·dx/dt in t for the substitution, false when some part does not convert (or f is not even for tan(H))
+static bool integrand_in_t(const Substitution* S, const Expr* e, PFrac* out) {
+    PFrac f, g, d;
+    if (!in_t(S, e, &f)) return false;
+    if (S->kind == SUB_TAN) {
+        bool even = without_z(&f, S->z, &g);
+        pq_free(&f);
+        if (!even) return false;
+        f = g;
+    }
+    d = dx_dt(S);
+    *out = pq_mul(&f, &d);
+    pq_free(&f); pq_free(&d);
+    return true;
+}
+
+// e·(h/h): h a factor the rational integrator splits denominators along (param_hints reads quotients' operands)
+static Expr* with_hint(Expr* e, PFrac h) {
+    if (!pq_has_x(&h)) { pq_free(&h); return e; }
+    PFrac* top = malloc(sizeof(PFrac)), *bottom = malloc(sizeof(PFrac));
+    *top = pq_copy(&h); *bottom = h;
+    return create_mul(e, create_div(create_pfrac(top), create_pfrac(bottom)));
+}
+
+// the images in t of the quotients' divisors and the powers' bases of e, as hints on f
+static Expr* hinted(const Substitution* S, const Expr* e, Expr* f) {
+    if (e->type == EXPR_NEG) return hinted(S, e->operand, f);
+    if (e->type != EXPR_BINOP) return f;
+    PFrac p;
+    const Expr* divisor = e->binop.op == OP_DIV ? e->binop.right : e->binop.op == OP_POW ? e->binop.left : NULL;
+    if (divisor && in_t(S, divisor, &p)) {
+        f = with_hint(f, pq_from_mp(mv_copy(&p.num)));
+        f = with_hint(f, pq_from_mp(mv_copy(&p.den)));
+        pq_free(&p);
+    }
+    f = hinted(S, e->binop.left, f);
+    return e->binop.op == OP_POW ? f : hinted(S, e->binop.right, f);
+}
+
+// the integrand and the assumptions
+typedef struct {
+    const Expr* e;
+    const ParamAssumptions* assume;
+} Problem;
+
+// the rational integral in t, put back; false with out->reason
+static bool substituted(const Substitution* S, const Problem* pr, ParamIntegral* out) {
+    const Expr* e = pr->e;
+    const ParamAssumptions* assume = pr->assume;
+    PFrac* f = malloc(sizeof(PFrac));
+    if (!integrand_in_t(S, e, f)) { free(f); out->reason = "the substitution does not apply"; return false; }
+    Expr* rational = hinted(S, e, create_pfrac(f));
+    if (S->kind != SUB_EXP) rational = with_hint(rational, pq_from_mp(one_plus_t2(1)));
+    bool ok = integrate_params_generic(rational, assume, out);
+    free_expr(rational);
+    if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+    return ok;
+}
+
+bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    Arguments A = { .has_line = false, .why = NULL };
+    rat_init(&A.step);
+    collect(&A, e);
+    bool ok = false;
+    if (!A.why && A.has_line && !(A.has_exp && A.has_trig)) {
+        Substitution S = { &A, A.has_exp ? SUB_EXP : SUB_TAN, spare_letter(e) };
+        Problem pr = { e, assume };
+        if (S.kind == SUB_TAN && S.z) ok = substituted(&S, &pr, out);
+        if (!ok && S.kind == SUB_TAN) { *out = (ParamIntegral){ 0 }; S.kind = SUB_HALF; }
+        if (!ok) ok = substituted(&S, &pr, out);
+    } else out->reason = A.why ? A.why : "exp mixed with sin or cos";
+    if (A.has_line) pq_free(&A.line);
+    rat_clear(&A.step);
+    return ok;
+}

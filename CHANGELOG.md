@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **exp, sin and cos in denominators with parameters:** `1/(a+b*cos(c+d*x))`, `tan`, `sec`, `(a+b*tan(c+d*x))^2`,
+  `1/(a+b*exp(c+d*x))`, with cases and special values (`a = b`).
+  - **When it applies:** every argument is a multiple of one linear `c + d*x` and x appears nowhere else.
+  - **How:** t = exp, tan or tan of half the argument makes the integrand rational in t (t = tan when the integrand
+    is unchanged by adding π, which keeps sec² and 1/(a + b·cos²) simple). The input's divisors are passed as
+    factor hints, and `ln(exp(u))` and `atan(tan(u))` are written as u.
+  - **Faster fraction arithmetic:** Henrici's smaller gcds for products and sums, and no gcd for powers. Building
+    such integrands went from 12–20 s to 0.01 s, which removed 177 of 203 timeouts.
+  - **Benchmark:** with parameters kept, Rubi goes from 6,005 to 12,258 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
 - **Parameters, stage 3:** exp, ln, sin and cos with parameters integrate.
   - **exp, sin and cos:** `x^2*exp(a*x)`, `x*sin(a*x)`, `exp(a*x)*sin(b*x)`, `sin(a*x)*cos(b*x)`, each with its
     conditions and special values. They are read as complex exponentials over K(i)(x), one Risch differential

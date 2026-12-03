@@ -13,6 +13,7 @@
 #include "pfrac.h"
 #include "risch.h"
 #include <stdlib.h>
+#include <string.h>
 
 enum { MAX_UNKNOWNS = 60 };                              // the largest linear system attempted
 
@@ -857,7 +858,14 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
     bool functions = expr_has_exp(e) || expr_has_ln(e) || expr_has_trig(e);
     if (functions && !expr_has_param(e)) return plain_exp_integral(e, out);
     if (expr_has_ln(e)) return integrate_log_params(e, level->assume, out);
-    if (functions) return integrate_exp_params(e, level->assume, out);
+    if (functions) {
+        if (integrate_exp_params(e, level->assume, out)) return true;
+        const char* why = out->reason;                  // a function in a denominator: try a substitution
+        *out = (ParamIntegral){ 0 };
+        if (integrate_substituted(e, level->assume, out)) return true;
+        if (!strstr(why, "division by a sum")) out->reason = why;
+        return false;
+    }
     PFrac f;
     if (!param_to_pfrac(e, &f, &out->reason)) return false;
     bool ok = pq_has_params(&f) ? cases_of(&(Integrand){ &f, e }, level->assume, out) : plain_integral(&f, out);
@@ -870,6 +878,10 @@ static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) 
     bool ok = integrate_any(e, level, out);
     if (ok && level->depth < MAX_DEPTH) special_values(out, e, level);
     return ok;
+}
+
+bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    return integrate_at(e, &(Level){ assume, MAX_DEPTH }, out);
 }
 
 bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {

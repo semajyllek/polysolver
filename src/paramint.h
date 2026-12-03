@@ -103,6 +103,11 @@ typedef struct {
 } LimitedProblem;
 // R and d into *rational and *d; NULL, or why not (then nothing is returned)
 const char* limited_integral(const LimitedProblem* in, struct PFrac* rational, struct PFrac* d);
+// ∫ f dx with no special values computed (the caller does that on its own integrand)
+bool  integrate_params_generic(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// ∫ f dx by t = exp(H), tan(H) or tan(H/2) when every exp, sin and cos argument is a multiple of one linear H and x is
+// nowhere else (paramsubst.c); false with out->reason
+bool  integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition
