@@ -283,6 +283,19 @@ provided a^2 - b^2 != 0, a - b != 0, d != 0
 if a = b and b != 0 and d != 0: 1 / (b*d) * tan(1/2*d*x + 1/2*c)
 ```
 
+Roots of one linear expression, `sqrt(a+b*x)` or `(a+b*x)^(k/n)`, also work, and so do roots inside sin or exp. The substitution u = (a+b*x)^(1/n) removes the root.
+
+```console
+$ ./polysolver integrate "x*sqrt(a+b*x)"
+(2/5*b^2*x^2 + 2/15*a*b*x - 4/15*a^2) / b^2 * sqrt(b*x + a)
+provided b != 0
+
+$ ./polysolver integrate "sin(a+b*sqrt(x))"
+-2 * sqrt(x) / b * cos(a + b * sqrt(x)) + 2 / b^2 * sin(a + b * sqrt(x))
+provided b != 0
+if b = 0: x * sin(a)
+```
+
 When no elementary antiderivative exists for general values of the parameters, the answer says so. It does not claim a proof, since special values can still be elementary.
 
 ```console
@@ -1415,7 +1428,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
-- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are not supported. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Parameters are not supported in roots and other fractional exponents (`x^a`, `sqrt(a+x)`), `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
+- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are not supported. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Roots with parameters must all be powers of one linear expression (`sqrt(a+b*x)`, `(a+b*x)^(2/3)`); roots of quadratics and higher (`sqrt(a+b*x^2)`) and symbolic exponents (`x^a`) are not supported yet, nor are `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
@@ -1475,7 +1488,7 @@ python3 tools/bench_rubi.py --symbolic                                          
 Every answer must differentiate back to the integrand at 30 digits. A "no elementary
 antiderivative" verdict counts as wrong when Rubi's own answer is elementary. With parameters kept
 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), the case whose signs hold is checked at two
-specializations, one with all parameters positive and one with mixed signs: 12,258 of 49,287 distinct integrands are
+specializations, one with all parameters positive and one with mixed signs: 13,985 of 49,287 distinct integrands are
 solved, 0 wrong. Most of the rest have roots or fractional powers (over 13,000), inverse functions, or x outside a
 function in a denominator, all with parameters.
 

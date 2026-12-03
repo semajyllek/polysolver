@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Roots with parameters, stage 4a:** roots of one linear expression, such as `x*sqrt(a+b*x)`,
+  `1/(x*sqrt(a+b*x))` (cases by the sign of a, and `a = 0`), `(a+b*x)^(1/3)*x` and `sin(a+b*sqrt(x))`.
+  - **How:** u = L^(1/N) makes the integrand free of roots, the whole parameter integrator runs in u, and u is put
+    back with square-root answers written as A + B·sqrt(L).
+  - **Benchmark:** with parameters kept, Rubi goes from 12,258 to 13,985 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
 - **exp, sin and cos in denominators with parameters:** `1/(a+b*cos(c+d*x))`, `tan`, `sec`, `(a+b*tan(c+d*x))^2`,
   `1/(a+b*exp(c+d*x))`, with cases and special values (`a = b`).
   - **When it applies:** every argument is a multiple of one linear `c + d*x` and x appears nowhere else.

@@ -108,6 +108,10 @@ bool  integrate_params_generic(const Expr* e, const ParamAssumptions* assume, Pa
 // ∫ f dx by t = exp(H), tan(H) or tan(H/2) when every exp, sin and cos argument is a multiple of one linear H and x is
 // nowhere else (paramsubst.c); false with out->reason
 bool  integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// whether e has a square root or a power with a fractional exponent
+bool  param_has_root(const Expr* e);
+// ∫ f dx by u = L^(1/N) when every root in f is a power of one linear L (paramroot.c); false with out->reason
+bool  integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition

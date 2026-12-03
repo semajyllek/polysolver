@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -588,6 +588,13 @@ Then:
 - **Integration:** the rational integral in t (no special values: the caller computes them on the original integrand) has t put back as exp(H), tan(H) or tan(H/2) (`param_subst_x`).
 - **Tidying:** ln(exp(u)) and atan(tan(u)) are written as u. Both are antiderivatives, differing by a piecewise constant, and u is continuous.
 - **Validity:** like the univariate tan answers, an answer holds between the poles of tan.
+
+**Roots of a linear expression (`paramroot.c`).** When every root (`sqrt`, or a power with a fractional exponent) is a power of one linear L = p + q·x, the substitution is u = L^(1/N), with N the lcm of the exponents' denominators (at most 12).
+- **The change of variable:** x = (u^N − p)/q and dx = (N/q)·u^(N−1) du. In the tree, roots become u^(k·N), and x elsewhere, inside exp/sin/cos/ln arguments too, becomes X(u). So the whole parameter integrator applies in u, and `sin(a + b*sqrt(x))` is sin(a + b·u).
+- **Putting u back:** u becomes L^(1/N), with u^k written as L^⌊k/N⌋·(L^(1/N))^(k mod N).
+- **Square roots:** each fraction n(u)/d(u) is written A + B·sqrt(L), with A and B rational in x, by multiplying with d(−u) and setting u² = L in the even parts.
+- **When it holds:** wherever L ≥ 0, or for every L when N is odd, since there the substitution is a bijection.
+- **Test fix:** the property test skips points where the integrand is not finite. `pow` returns NaN for a negative base without an error, while `sqrt` in the answer reports one.
 
 **Bug found by the benchmark:** a zero rational integrand used to build a 0 × 0 system whose back-substitution read the pivot at index −1. The cancelled e⁰ terms of cosh·sinh reached it, and so did ln(a·x)/x. The benchmark counted those crashes as timeouts. Zero integrands now return at once.
 

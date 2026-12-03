@@ -783,7 +783,7 @@ static int derivative_agrees(const Expr* F, const Expr* f) {
     for (size_t i = 0; i < sizeof POINTS / sizeof POINTS[0]; i++) {
         bool ok = true, ok1 = true, ok2 = true;
         double x0 = POINTS[i], h = 1e-5, y = expr_eval(f, x0, &ok);
-        if (!ok || fabs(y) > 1e4) continue;
+        if (!ok || !isfinite(y) || fabs(y) > 1e4) continue;                // a pole, or outside the real domain (pow gives NaN)
         double d = (expr_eval(F, x0 + h, &ok1) - expr_eval(F, x0 - h, &ok2)) / (2 * h);
         if (!ok1 || !ok2 || fabs(d - y) > 1e-4 * (1 + fabs(y))) return -1;
         compared++;
@@ -1086,6 +1086,59 @@ static void test_prop_param_subst(void) {
     rng_state = outer;
     assert(checked >= TRIALS / 4);
     printf("  test_prop_param_subst PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
+}
+
+// roots of a linear expression with parameters: u = L^(1/N)
+static void test_reg_param_roots(void) {
+    const char* exact[][2] = {
+        { "x*sqrt(a+b*x)", "(2/5*b^2*x^2 + 2/15*a*b*x - 4/15*a^2) / b^2 * sqrt(b*x + a)\nprovided b != 0" },
+        { "1/(x*sqrt(a+b*x))", "if a > 0: ln(abs((sqrt(b*x + a) - sqrt(a)) / (sqrt(b*x + a) + sqrt(a)))) / sqrt(a)\n"
+                               "if a < 0: 2 * atan(sqrt(b*x + a) / sqrt(-a)) / sqrt(-a)\nprovided a != 0\nif a = 0: -2 / sqrt(b*x)" },
+        { "sin(a+b*sqrt(x))", "-2 * sqrt(x) / b * cos(a + b * sqrt(x)) + 2 / b^2 * sin(a + b * sqrt(x))\nprovided b != 0\nif b = 0: x * sin(a)" },
+    };
+    for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
+    const char* refused[] = { "sqrt(a+b*x)*sqrt(c+d*x)", "sqrt(a+b*x^3)", "sqrt(a+b*x)*sin(c+d*x)" };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
+    printf("  test_reg_param_roots PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
+}
+
+// a random algebraic integrand in one linear root: P·L^(k/N), sometimes over another linear factor
+static char* random_root_integrand(void) {
+    static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "(a-1)", "-3" };
+    static const char* LINES[] = { "(a+b*x)", "(b*x-a)", "(2+a*x)", "(a*x)" };
+    static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)", "(1/3)", "(2/3)" };
+    StrBuf sb = sb_new();
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 3), COEFFS[rnd(0, 6)], LINES[rnd(0, 3)], POWERS[rnd(0, 5)]);
+    if (rnd(0, 2) == 0) sb_appendf(&sb, "/(x+%s)", COEFFS[rnd(0, 6)]);
+    return sb_finish(&sb);
+}
+
+static int param_root_trial(void) {
+    char* text = random_root_integrand();
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    int compared = 0;
+    if (e && integrate_params(e, NULL, &r)) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        mpq_set_si(v[0].val, rnd(-4, 4), 1); mpq_set_si(v[1].val, rnd(-4, 4), 1);
+        compared = specialized_agrees(e, &r, v) > 0;
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+        free_param_integral(&r);
+    }
+    if (e) free_expr(e);
+    free(text);
+    return compared;
+}
+
+static void test_prop_param_roots(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0xa54ff53a5f1d36f1ULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS; i++) checked += param_root_trial();
+    rng_state = outer;
+    assert(checked >= TRIALS / 4);
+    printf("  test_prop_param_roots PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS);
 }
 
 static void test_reg_parser_rejects_partial(void) {
@@ -4276,6 +4329,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_trig);
     RUN(test_reg_param_subst);
     RUN(test_prop_param_subst);
+    RUN(test_reg_param_roots);
+    RUN(test_prop_param_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

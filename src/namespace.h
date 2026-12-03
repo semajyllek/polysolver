@@ -168,6 +168,7 @@
 #define integrate_params psi_integrate_params
 #define integrate_params_generic psi_integrate_params_generic
 #define integrate_poly psi_integrate_poly
+#define integrate_roots psi_integrate_roots
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt
 #define integrate_sqrt_parts psi_integrate_sqrt_parts
@@ -301,6 +302,7 @@
 #define numeric_power psi_numeric_power
 #define param_expr psi_param_expr
 #define param_fraction_expr psi_param_fraction_expr
+#define param_has_root psi_param_has_root
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
 #define param_lines psi_param_lines
