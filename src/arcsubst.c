@@ -918,6 +918,15 @@ static RischResult through_arc(const Expr* f, const Arc* A) {
     return r;
 }
 
+// B·arc(g) by parts (sqrtparts.c) when the substitution does not apply or refuses: its answer or proof replaces the
+// refusal; otherwise the refusal stands (or, for atan alone, the other paths still get it)
+static void by_parts(const Expr* f, RischResult* out, bool* applies) {
+    RischResult parts = integrate_arc_parts(f);
+    if (parts.status == RISCH_UNSUPPORTED) return;
+    *out = parts;
+    *applies = true;
+}
+
 bool integrate_inverse_substituted(const Expr* f, RischResult* out) {
     bool atan_only = !expr_has_inverse(f);
     Arc A = { .found = false, .unsupported = NULL, .line = NULL };
@@ -925,6 +934,7 @@ bool integrate_inverse_substituted(const Expr* f, RischResult* out) {
     find_arcs(f, &A);
     bool applies = A.found && (!A.unsupported || !atan_only);
     if (applies) *out = A.unsupported ? (RischResult){ RISCH_UNSUPPORTED, NULL, A.unsupported } : through_arc(f, &A);
+    if (A.found && (!applies || out->status == RISCH_UNSUPPORTED)) by_parts(f, out, &applies);   // atan(x^2)·x: by parts
     if (applies && atan_only && out->status == RISCH_UNSUPPORTED) applies = false;   // atan: the other paths may still take it
     free_expr(A.line);
     rat_clear(&A.alpha); rat_clear(&A.beta); rat_clear(&A.gamma); rat_clear(&A.delta);

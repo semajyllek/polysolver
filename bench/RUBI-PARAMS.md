@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters specialized
 
-polysolver 0.1.0 (28137ff) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --params`.
+polysolver 0.1.0 (f550261) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --params`.
 
 This run takes the problems with symbolic parameters, each specialized once: a = 2, b = 3, c = 5, d = 7, e = 11, f = 13, g = 17, h = 19, A = 4, B = 6, C = 10, F = E, m = 2, n = 3, p = (1/2), q = 2, r = 3, k = 2, j = 3 (other names: left out). *ours* counts the specialized integrands in our input language, less repeats of each other and of the plain run's. One specialization exercises one sign case and one exponent per family. Rubi's answer is generic: one in special functions can be elementary at these values, so every proof is *nonelementary-unconfirmed*, and *wrong-nonelementary* means Rubi's elementary answer, specialized, differentiates back.
 
@@ -17,16 +17,16 @@ This run takes the problems with symbolic parameters, each specialized once: a =
 | 0 Independent test suites / Jeffrey Problems | 9 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
 | 0 Independent test suites / Moses Problems | 113 | 4 | 3 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
 | 0 Independent test suites / Stewart Problems | 376 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 0 Independent test suites / Timofeev Problems | 705 | 116 | 97 | 0 | 2 | 17 | 0 | 0 | 0 | 0 | 0 | 0 | 85 | 0.4 |
+| 0 Independent test suites / Timofeev Problems | 705 | 116 | 99 | 0 | 2 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 87 | 0.4 |
 | 0 Independent test suites / Welz Problems | 99 | 37 | 31 | 0 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 84 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 19674 | 16348 | 0 | 2066 | 1260 | 0 | 0 | 0 | 0 | 0 | 0 | 94 | 89.0 |
-| 2 Exponentials | 965 | 722 | 167 | 0 | 388 | 167 | 0 | 0 | 0 | 0 | 0 | 0 | 77 | 2.6 |
-| 3 Logarithms | 3088 | 2567 | 792 | 0 | 1035 | 739 | 0 | 0 | 0 | 0 | 1 | 0 | 71 | 10.3 |
-| 4 Trig functions | 22634 | 19499 | 11927 | 0 | 5700 | 1869 | 0 | 3 | 0 | 0 | 0 | 0 | 90 | 152.0 |
-| 5 Inverse trig functions | 4630 | 3843 | 964 | 0 | 2025 | 854 | 0 | 0 | 0 | 0 | 0 | 0 | 78 | 24.3 |
-| 6 Hyperbolic functions | 5079 | 4117 | 2246 | 0 | 1276 | 586 | 0 | 9 | 0 | 0 | 0 | 0 | 86 | 67.6 |
-| 7 Inverse hyperbolic functions | 6581 | 5884 | 2090 | 0 | 1584 | 2204 | 0 | 0 | 0 | 0 | 6 | 0 | 62 | 31.4 |
+| 1 Algebraic functions | 25876 | 19674 | 16348 | 0 | 2066 | 1260 | 0 | 0 | 0 | 0 | 0 | 0 | 94 | 78.0 |
+| 2 Exponentials | 965 | 722 | 167 | 0 | 388 | 167 | 0 | 0 | 0 | 0 | 0 | 0 | 77 | 2.1 |
+| 3 Logarithms | 3088 | 2567 | 792 | 0 | 1035 | 739 | 0 | 0 | 0 | 0 | 1 | 0 | 71 | 8.1 |
+| 4 Trig functions | 22634 | 19499 | 11927 | 0 | 5700 | 1869 | 0 | 3 | 0 | 0 | 0 | 0 | 90 | 126.0 |
+| 5 Inverse trig functions | 4630 | 3843 | 1051 | 0 | 2154 | 638 | 0 | 0 | 0 | 0 | 0 | 0 | 83 | 23.8 |
+| 6 Hyperbolic functions | 5079 | 4117 | 2246 | 0 | 1276 | 586 | 0 | 9 | 0 | 0 | 0 | 0 | 86 | 65.4 |
+| 7 Inverse hyperbolic functions | 6581 | 5884 | 2223 | 0 | 1741 | 1914 | 0 | 0 | 0 | 0 | 6 | 0 | 67 | 30.9 |
 | 8 Special functions | 1949 | 11 | 0 | 0 | 0 | 0 | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 56594 | 34768 | 0 | 14081 | 7715 | 11 | 12 | 0 | 0 | 7 | 0 | 86 | 378.3 |
+| **all** | 72678 | 56594 | 34990 | 0 | 14367 | 7207 | 11 | 12 | 0 | 0 | 7 | 0 | 87 | 335.2 |
 

@@ -5,6 +5,9 @@
 // atan or RootSum of its own, ∫ B_i·ln(H_i) = G_i·ln(H_i) - ∫ G_i·H_i'/H_i (`ln(x + sqrt(1 + x^2))`,
 // `cos(x)*ln(sin(x))`). The rest A - Σ G_i·H_i'/H_i is free of ln. Since the ln terms are elementary, a proof for
 // the rest is one for ∫ f. The answer is checked numerically. Then powers of x by parts (below).
+// Inverse functions arc(g) (atan, asin .. atanh of any argument g free of ln and inverse functions) are taken the same
+// way, with arc(g)' = g'/(1 + g²), ±g'/sqrt(1 - g²), g'/sqrt(1 + g²), g'/sqrt(g² - 1) or g'/(1 - g²) in place of H'/H
+// (`x*atan(x^2)`, `asin(sqrt(x))`): arcsubst.c calls it when u = arc(L) does not apply or refuses.
 // Letters in the comments: f the integrand, F its antiderivative, A the log-free part, B_i a ln's cofactor, H_i a ln's
 // argument, k_i the power of that ln, G_i = ∫ B_i (the cofactor's integral), c the constant in B = c·H'/H; for powers
 // of x, g_k is the cofactor of x^k and G_k = ∫ g_k.
@@ -14,11 +17,12 @@
 
 enum { MAX_LOGS = 4, MAX_LOG_POWER = 6 };                       // ln terms in one integrand; the power of one ln
 
-// A + Σ B[i]·ln(H[i])^k[i] (log_free_part NULL for 0; log_arguments borrowed from the integrand)
+// A + Σ B[i]·φ_i^k[i], φ_i = ln(H_i) or an inverse function arc(g_i) (log_free_part NULL for 0; the φ_i, in
+// functions, borrowed from the integrand)
 typedef struct {
     Expr* log_free_part;
     Expr* cofactors[MAX_LOGS];
-    const Expr* log_arguments[MAX_LOGS];
+    const Expr* functions[MAX_LOGS];
     int log_powers[MAX_LOGS];
     int count;
 } LinearInLogs;
@@ -29,8 +33,11 @@ static void linear_free(LinearInLogs* linear) {
     *linear = (LinearInLogs){ 0 };
 }
 
-// no ln anywhere in expr
-static bool ln_free(const Expr* expr) { return !expr_has_ln(expr); }
+// an inverse function: atan, asin .. atanh
+static bool is_arc(ExprType type) { return type == EXPR_ATAN || is_inverse_function(type); }
+
+// no ln and no inverse function anywhere in expr
+static bool ln_free(const Expr* expr) { return !expr_has_ln(expr) && !expr_has_atan(expr) && !expr_has_inverse(expr); }
 
 // addend appended to sum (negated when subtract): the log-free parts added, the ln terms appended; false when too many
 static bool linear_join(LinearInLogs* sum, LinearInLogs* addend, bool subtract) {
@@ -39,7 +46,7 @@ static bool linear_join(LinearInLogs* sum, LinearInLogs* addend, bool subtract) 
     if (add) sum->log_free_part = !old ? (subtract ? create_neg(add) : add) : subtract ? create_sub(old, add) : create_add(old, add);
     for (int i = 0; i < addend->count; i++) {
         sum->cofactors[sum->count] = subtract ? create_neg(addend->cofactors[i]) : addend->cofactors[i];
-        sum->log_arguments[sum->count] = addend->log_arguments[i]; sum->log_powers[sum->count++] = addend->log_powers[i];
+        sum->functions[sum->count] = addend->functions[i]; sum->log_powers[sum->count++] = addend->log_powers[i];
     }
     *addend = (LinearInLogs){ 0 };                              // its parts now belong to sum
     return true;
@@ -63,7 +70,8 @@ static bool rat_integral_small(const Rational* value, int* small) {
     return ok;
 }
 
-// expr = ln(H)^k with H free of ln and 1 <= k <= MAX_LOG_POWER: H returned, k in *log_power; NULL otherwise
+// expr = φ^k, φ = ln(H) (H free of ln) or arc(g) (g free of ln and inverse functions), 1 <= k <= MAX_LOG_POWER:
+// φ returned, k in *log_power; NULL otherwise
 static const Expr* ln_power(const Expr* expr, int* log_power) {
     Rational exponent;
     rat_init(&exponent);
@@ -72,8 +80,9 @@ static const Expr* ln_power(const Expr* expr, int* log_power) {
     if (expr->type == EXPR_BINOP && expr->binop.op == OP_POW && sqf_constant_of(expr->binop.right, &exponent) &&
         rat_integral_small(&exponent, log_power)) log_expr = expr->binop.left;
     rat_clear(&exponent);
-    bool ok = log_expr->type == EXPR_LN && ln_free(log_expr->ln_arg) && *log_power >= 1 && *log_power <= MAX_LOG_POWER;
-    return ok ? log_expr->ln_arg : NULL;
+    bool function = (log_expr->type == EXPR_LN && !expr_has_ln(log_expr->ln_arg)) ||
+                    (is_arc(log_expr->type) && ln_free(log_expr->fn_arg));
+    return function && *log_power >= 1 && *log_power <= MAX_LOG_POWER ? log_expr : NULL;
 }
 
 static bool linear_of(const Expr* expr, LinearInLogs* linear);
@@ -89,9 +98,9 @@ static bool linear_binop(const Expr* expr, LinearInLogs* linear) {
         return ok;
     }
     int log_power;
-    const Expr* log_argument = op == OP_DIV && ln_free(left) ? ln_power(right, &log_power) : NULL;
-    if (log_argument) {                                         // B/ln(H): derivative divides only
-        linear->cofactors[0] = expr_copy(left); linear->log_arguments[0] = log_argument;
+    const Expr* function = op == OP_DIV && ln_free(left) ? ln_power(right, &log_power) : NULL;
+    if (function) {                                         // B/ln(H): derivative divides only
+        linear->cofactors[0] = expr_copy(left); linear->functions[0] = function;
         linear->log_powers[0] = -log_power; linear->count = 1;
         return log_power == 1;
     }
@@ -107,9 +116,9 @@ static bool linear_binop(const Expr* expr, LinearInLogs* linear) {
 static bool linear_of(const Expr* expr, LinearInLogs* linear) {
     if (ln_free(expr)) { linear->log_free_part = expr_copy(expr); return true; }
     int log_power;
-    const Expr* log_argument = ln_power(expr, &log_power);
-    if (log_argument) {
-        linear->cofactors[0] = create_const(1); linear->log_arguments[0] = log_argument;
+    const Expr* function = ln_power(expr, &log_power);
+    if (function) {
+        linear->cofactors[0] = create_const(1); linear->functions[0] = function;
         linear->log_powers[0] = log_power; linear->count = 1;
         return true;
     }
@@ -177,18 +186,53 @@ static bool log_free_answer(const Expr* antiderivative) {
     }
 }
 
-// H'/H
-static Expr* log_derivative(const Expr* log_argument) {
-    Expr* derivative = derivative_of(log_argument);
-    return derivative ? create_div(derivative, expr_copy(log_argument)) : NULL;
+// expr in canonical form where that is possible (a copy otherwise)
+static Expr* tidied(const Expr* expr) {
+    const char* why = NULL;
+    Expr* simplified = expr_has_sqrt(expr) ? simplify_sqrt(expr, &why)
+                       : expr_has_trig(expr) || expr_has_exp(expr) ? NULL : simplify((Expr*)expr);
+    return simplified ? simplified : expr_copy(expr);
 }
 
-// ln(H) with H in canonical form where that is possible
-static Expr* printed_ln(const Expr* log_argument) {
-    const char* why = NULL;
-    Expr* simplified = expr_has_sqrt(log_argument) ? simplify_sqrt(log_argument, &why)
-                       : expr_has_trig(log_argument) || expr_has_exp(log_argument) ? NULL : simplify((Expr*)log_argument);
-    return create_ln(simplified ? simplified : expr_copy(log_argument));
+// 1 + sign·g² tidied (sqrt(x)² = x, so no root of a root appears below)
+static Expr* one_plus_square(const Expr* argument, int sign) {
+    Expr* square = create_pow(expr_copy(argument), create_const(2));
+    Expr* sum = sign > 0 ? create_add(create_const(1), square) : create_sub(create_const(1), square);
+    Expr* out = tidied(sum);
+    free_expr(sum);
+    return out;
+}
+
+// the derivative of arc(g) over g': 1/(1 + g²) (atan), 1/(1 - g²) (atanh), ±1/sqrt(1 - g²) (asin, acos), 1/sqrt(1 + g²)
+// (asinh), 1/sqrt(g² - 1) (acosh: real for g > 1 only, where it is the principal 1/(sqrt(g - 1)·sqrt(g + 1)))
+static Expr* arc_factor(ExprType kind, const Expr* argument) {
+    switch (kind) {
+        case EXPR_ATAN: return create_div(create_const(1), one_plus_square(argument, 1));
+        case EXPR_ATANH: return create_div(create_const(1), one_plus_square(argument, -1));
+        case EXPR_ASINH: return create_div(create_const(1), create_sqrt(one_plus_square(argument, 1)));
+        case EXPR_ACOSH: return create_div(create_const(1), create_sqrt(create_neg(one_plus_square(argument, -1))));
+        case EXPR_ACOS: return create_div(create_const(-1), create_sqrt(one_plus_square(argument, -1)));
+        default: return create_div(create_const(1), create_sqrt(one_plus_square(argument, -1)));
+    }
+}
+
+// φ' over φ's own derivative divisor: H'/H for φ = ln(H), g'·arc'(g) for φ = arc(g); NULL when g' or H' is not found
+static Expr* log_derivative(const Expr* function) {
+    bool ln = function->type == EXPR_LN;
+    const Expr* argument = ln ? function->ln_arg : function->fn_arg;
+    Expr* derivative = derivative_of(argument);
+    if (!derivative) return NULL;
+    Expr* product = ln ? create_div(derivative, expr_copy(argument)) : create_mul(derivative, arc_factor(function->type, argument));
+    Expr* out = tidied(product);
+    free_expr(product);
+    return out;
+}
+
+// φ with its argument in canonical form where that is possible
+static Expr* printed_ln(const Expr* function) {
+    bool ln = function->type == EXPR_LN;
+    Expr* argument = tidied(ln ? function->ln_arg : function->fn_arg);
+    return ln ? create_ln(argument) : create_function(function->type, argument);
 }
 
 // the parts so far: the integrated terms (the ln terms, or x^k·G_k) and the rest A - Σ G_i·H_i'/H_i still to integrate
@@ -198,10 +242,10 @@ typedef struct {
     const char* why;
 } Parts;
 
-// one ln term B·ln(H)^k
+// one term B·φ^k, φ = ln(H) or arc(g)
 typedef struct {
     const Expr* cofactor;
-    const Expr* log_argument;
+    const Expr* function;
     int log_power;
 } LogTerm;
 
@@ -214,11 +258,11 @@ static bool derivative_divides(Parts* parts, const LogTerm* term, const Expr* lo
     free_expr(quotient);
     if (ok) {
         Expr* integrated_term;
-        if (term->log_power == -1) integrated_term = create_mul(create_const_rat(&constant), create_ln(printed_ln(term->log_argument)));
+        if (term->log_power == -1) integrated_term = create_mul(create_const_rat(&constant), create_ln(printed_ln(term->function)));
         else {
             Rational new_power = rat_from_si(term->log_power + 1, 1);
             rat_div(&constant, &constant, &new_power);
-            Expr* log_expr = printed_ln(term->log_argument);
+            Expr* log_expr = printed_ln(term->function);
             integrated_term = create_mul(create_const_rat(&constant), create_pow(log_expr, create_const(term->log_power + 1)));
             rat_clear(&new_power);
         }
@@ -238,7 +282,7 @@ static bool by_parts(Parts* parts, const LogTerm* term, Expr* log_deriv) {
         parts->why = "integration by parts needs an antiderivative without logarithms of each ln's cofactor";
         return false;
     }
-    Expr* integrated_term = create_mul(expr_copy(cofactor_integral.result), printed_ln(term->log_argument));
+    Expr* integrated_term = create_mul(expr_copy(cofactor_integral.result), printed_ln(term->function));
     parts->integrated = parts->integrated ? create_add(parts->integrated, integrated_term) : integrated_term;
     parts->rest = create_sub(parts->rest, create_mul(cofactor_integral.result, log_deriv));
     return true;
@@ -246,7 +290,7 @@ static bool by_parts(Parts* parts, const LogTerm* term, Expr* log_deriv) {
 
 // one ln term: the derivative divides, else by parts
 static bool one_part(Parts* parts, const LogTerm* term) {
-    Expr* log_deriv = log_derivative(term->log_argument);
+    Expr* log_deriv = log_derivative(term->function);
     if (!log_deriv) { parts->why = "the derivative of a logarithm's argument was not found"; return false; }
     if (derivative_divides(parts, term, log_deriv)) { free_expr(log_deriv); return true; }
     return by_parts(parts, term, log_deriv);
@@ -264,6 +308,20 @@ static void canonical_rest(Parts* parts) {
     parts->rest = simplified;
 }
 
+// points for inverse functions, dense near 0 where a domain such as |5x²| <= 1 is narrow
+static const double ARC_POINTS[] = { -6.3, -3.9, -2.6, -1.81, -1.27, -0.93, -0.66, -0.41, -0.29, -0.17, -0.083, -0.037,
+                                     0.021, 0.058, 0.11, 0.23, 0.35, 0.47, 0.71, 0.97, 1.21, 1.73, 2.43, 3.7, 5.9 };
+#define ARC_POINT_COUNT (int)(sizeof ARC_POINTS / sizeof ARC_POINTS[0])
+
+// F' = f: at three points (the fixed ones for ln); with an inverse function at three of ARC_POINTS on both sides of its
+// branch cuts (C's +0·i and mpmath's -0·i), gross errors only (relative 1e-4, as for the substitution u = arc(L))
+static bool holds(const Expr* antiderivative, const Expr* integrand) {
+    if (!expr_has_inverse(integrand) && !expr_has_atan(integrand)) return sqrt_agree_points(antiderivative, integrand, NULL, 0) >= 3;
+    PointSet above = { ARC_POINTS, ARC_POINT_COUNT, false, 1e15, 1e-4, 0 }, below = above;
+    below.below = true;
+    return sqrt_agree_only(antiderivative, integrand, &above) >= 3 && sqrt_agree_only(antiderivative, integrand, &below) >= 3;
+}
+
 // the answer from the parts and the integral of the rest, checked against the integrand
 static RischResult finish(Parts* parts, const Expr* integrand) {
     canonical_rest(parts);
@@ -277,7 +335,7 @@ static RischResult finish(Parts* parts, const Expr* integrand) {
     rat_clear(&rest_constant);
     Expr* antiderivative = zero ? parts->integrated : create_add(parts->integrated, rest_result.result);
     if (zero) free_expr(rest_result.result);
-    if (sqrt_agree_points(antiderivative, integrand, NULL, 0) < 3) {
+    if (!holds(antiderivative, integrand)) {
         free_expr(antiderivative);
         return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the integral by parts does not differentiate back" };
     }
@@ -291,7 +349,7 @@ static RischResult log_parts(const Expr* integrand) {
         Parts parts = { NULL, linear.log_free_part ? expr_copy(linear.log_free_part) : create_const(0), NULL };
         bool ok = true;
         for (int i = 0; ok && i < linear.count; i++) {
-            ok = one_part(&parts, &(LogTerm){ linear.cofactors[i], linear.log_arguments[i], linear.log_powers[i] });
+            ok = one_part(&parts, &(LogTerm){ linear.cofactors[i], linear.functions[i], linear.log_powers[i] });
         }
         if (ok) result = finish(&parts, integrand);
         else { if (parts.integrated) free_expr(parts.integrated); result.reason = parts.why; }
@@ -302,6 +360,8 @@ static RischResult log_parts(const Expr* integrand) {
 }
 
 RischResult integrate_ln_parts(const Expr* integrand) { return log_parts(integrand); }
+
+RischResult integrate_arc_parts(const Expr* integrand) { return log_parts(integrand); }
 
 // --- polynomial parts: f = Σ x^k·g_k with x only inside exp, sin or cos in each g_k ---
 

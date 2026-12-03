@@ -311,12 +311,23 @@ def verdict(prob, code, out, err):
     if out.startswith("no elementary antiderivative"):
         if prob.get("params"):
             return params_proof_verdict(prob)
-        kind = rubi_kind(prob["answer"])               # Rubi elementary refutes the proof
-        return {"elementary": "wrong-nonelementary", "special": "nonelementary"}.get(kind, "nonelementary-unconfirmed")
+        kind = rubi_kind(prob["answer"])               # Rubi elementary refutes the proof, if it differentiates back
+        if kind == "elementary":                       # (Rubi records 0 for problems it has no answer to)
+            return elementary_rubi_verdict(prob)
+        return "nonelementary" if kind == "special" else "nonelementary-unconfirmed"
     try:
         return JUDGED[derivative_ok(prob["cli"], out)]
     except Exception:                                      # an answer the checker cannot read
         return "unchecked"
+
+
+def elementary_rubi_verdict(prob):
+    """A proof against an elementary Rubi answer: wrong when that answer differentiates to the integrand."""
+    try:
+        refuted = cs.cpu_limited(20, rubi_answer_holds, prob)
+    except Exception:                                  # unreadable, or past the limit
+        refuted = None
+    return "wrong-nonelementary" if refuted else "nonelementary-unconfirmed"
 
 
 def params_proof_verdict(prob):
@@ -324,11 +335,7 @@ def params_proof_verdict(prob):
     so it confirms nothing; an elementary one refutes the proof only if, specialized, it differentiates back."""
     if rubi_kind(prob["answer"]) != "elementary":
         return "nonelementary-unconfirmed"
-    try:
-        refuted = cs.cpu_limited(20, rubi_answer_holds, prob)
-    except Exception:                                  # unreadable, or past the limit
-        refuted = None
-    return "wrong-nonelementary" if refuted else "nonelementary-unconfirmed"
+    return elementary_rubi_verdict(prob)
 
 
 def rubi_answer_holds(prob):

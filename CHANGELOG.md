@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Inverse functions by parts:** an inverse function of any other argument (`x*atan(x^2)`, `asin(sqrt(x))`,
+  `x*acosh(x^2)`), or one the substitution u = arc(L) refuses, goes by parts like ln(H): G·arc(g) − ∫ G·g'·arc'(g)
+  with G = ∫ B free of logs, or c·arc(g)^(k+1)/(k+1) when the derivative divides. The rest is algebraic, and a proof
+  for it proves the integral (`x*asinh(1/(5*x^3))` leaves Chebyshev's |x|/sqrt(25x^6 + 1)). Checked at 25 points on
+  both sides of the branch cuts. Rubi: 6,635 solved (was 6,521), 1,279 proved (was 1,257); with parameters 34,990
+  solved (was 34,768), 14,367 proved (was 14,081); 0 wrong, no earlier answer changed. Inverse trig answered 83%
+  (was 78%), inverse hyperbolic 67% (was 62%). The benchmark now counts a proof as wrong only when Rubi's elementary
+  answer differentiates back: Rubi records 0 for problems it has no answer to (`x*ArcTanh[Sinh[x]]`).
 - **Inverse functions, checked better:** the answer through u = asin(L) .. atanh(L) is checked at 7 to 16 points over the
   function's real domain to a relative 1e-4 of the integrand's own size (values near a pole up to 1e15 count; a finer
   tolerance tripped on expanded (x + 5/7)^4 cancelling in doubles), and only where the integrand is real through a

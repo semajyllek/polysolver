@@ -2866,6 +2866,10 @@ static void test_reg_integrate_inverse(void) {
         { "asin(x)/sqrt(7-7*x^2)", "1/14 * sqrt(7) * asin(x)^2" },                     // sqrt(7) taken out
         { "asin(x)/(sqrt(1-x)*sqrt(1+x))", "1/2 * asin(x)^2" },                       // two linear roots paired
         // a second atan in the answer is not u = atan(5x) (it used to be collected as one: wrong by 5-10%)
+        // by parts for a nonlinear argument (sqrtparts.c): G·arc(g) - ∫ G·g'·arc'(g)
+        { "x*atan(x^2)", "1/2x^2 * atan(x^2) - 1/4 * ln(abs(x^4 + 1))" },
+        { "x*acosh(x^2)", "1/2x^2 * acosh(x^2) - 1/2 * sqrt(x^4 - 1)" },
+        { "atan(sqrt(x))", "x * atan(sqrt(x)) - sqrt(x) + atan(sqrt(x))" },
         { "x^3*(2+3*atan(5*x))/(7+11*x^2)^3", "(11475/13017664x^4 - 3/591712x^2 - 21/13017664) / (x^4 + 14/11x^2 + 49/121) * atan(5x) + (15/158752x^3 - 1/1331x^2 + 105/1746272x - 7/29282) / (x^4 + 14/11x^2 + 49/121) - 1065/91123648 * sqrt(77) * atan(1/7x * sqrt(77))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
@@ -2874,7 +2878,8 @@ static void test_reg_integrate_inverse(void) {
         expect_str(expr_to_string(r.result), ok[i][1]);
         free_expr(r.result);
     }
-    const char* none[] = { "asin(x)/x", "x*atan(x)/(1+x^2)", "sqrt(5+20*x^2)*atan(2*x)" };
+    // the last by parts: the rest |x|/sqrt(25x^6 + 1) is Chebyshev's non-elementary binomial
+    const char* none[] = { "asin(x)/x", "x*atan(x)/(1+x^2)", "sqrt(5+20*x^2)*atan(2*x)", "x*asinh(1/(5*x^3))" };
     const char* near_pole[] = { "asin(5+7*x)/(5+7*x)^5", "(7+35*x)^2*(2+3*atanh(5*x))/x^5" };   // checked despite large values
     for (size_t i = 0; i < sizeof near_pole / sizeof near_pole[0]; i++) {
         RischResult r = risch_str(near_pole[i]);
@@ -2886,8 +2891,8 @@ static void test_reg_integrate_inverse(void) {
         assert(r.status == RISCH_NONELEMENTARY && r.result);
         free_expr(r.result);
     }
-    // a nonlinear argument, two functions, and an integrand also real through atanh's cut (|1/(2x)| > 1)
-    const char* outside[] = { "x*atanh(5*x^3)", "asin(x)*acos(x)", "exp(3*atanh(1/(2*x)))*sqrt(5-5/(2*x))*x^3" };
+    // ln with an inverse function, two functions, and an integrand also real through atanh's cut (|1/(2x)| > 1)
+    const char* outside[] = { "ln(x)*atan(x^2)", "asin(x)*acos(x)", "exp(3*atanh(1/(2*x)))*sqrt(5-5/(2*x))*x^3" };
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         RischResult r = risch_str(outside[i]);
         assert(r.status == RISCH_UNSUPPORTED && !r.result && r.reason);
