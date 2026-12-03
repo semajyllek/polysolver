@@ -51,12 +51,15 @@ bool sqrt_agrees(const Expr* F, const Expr* f);                        // F' ≈
 // F' ≈ f to about 1e-6 at fixed points and pts[0 .. n-1] where f is real: how many agree, -1 at a disagreement
 int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n);
 bool sqrt_real_at(const Expr* f, double x0);                            // f finite and real at x0 (evaluated over C)
-// F' ≈ f at pts[0 .. n-1] only (no fixed points), a real argument above 1 on the cut of asin, acos, atanh taken from
-// below (-0·i, mpmath's side) or above (+0·i, C's): how many agree, -1 at a disagreement
+// F' ≈ f at pts[0 .. n-1] only (no fixed points), to the given tolerance, a real argument above 1 on the cut of asin,
+// acos, atanh taken from below (-0·i, mpmath's side) or above (+0·i, C's): how many agree, -1 at a disagreement
 typedef struct {
     const double* pts;
     int n;
     bool below;
+    double cap;                                                 // skip points where |f| is above it
+    double rel;                                                 // the relative tolerance (1e-4: gross errors only)
+    double scale;                                               // the size of f it is relative to; 0: 1e-3 of the largest |f|
 } PointSet;
 int sqrt_agree_only(const Expr* F, const Expr* f, const PointSet* points);
 extern const char CHEBYSHEV_PROOF[];

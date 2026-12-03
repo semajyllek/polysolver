@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Inverse functions, checked better:** the answer through u = asin(L) .. atanh(L) is checked at 7 to 16 points over the
+  function's real domain to a relative 1e-4 of the integrand's own size (values near a pole up to 1e15 count; a finer
+  tolerance tripped on expanded (x + 5/7)^4 cancelling in doubles), and only where the integrand is real through a
+  branch cut on both sides of the cut, with its own reason when that alone fails. Two linear roots whose product is
+  k·(1 - L^2) are joined first (`asin(x)/(sqrt(1-x)*sqrt(1+x))`), and u is recognised by its argument: an answer for
+  atan(5x) that contains atan(sqrt(77)·x/7) used to collect that as u (refused by the old check, never answered wrong).
+  Self-check failures with these functions 465 -> 6. Rubi with parameters: 34,768 solved (was 34,625), 14,081 proved
+  (was 14,050); plain 6,521 solved (was 6,519); 0 wrong, and 212 answers shorter.
 - **Inverse trig and hyperbolic functions:** `asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` are parsed, and
   integrate when every one is the same function of one argument L = (a·x + b)/(c·x + d): u = asin(L) (and so on)
   makes x rational in sin u and cos u (or e^u) and sqrt(k·(1 - L^2)) a multiple of cos u, the trig or exp

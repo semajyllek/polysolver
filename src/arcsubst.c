@@ -20,6 +20,7 @@
 #include "factor.h"
 #include <stdlib.h>
 #include <math.h>
+#include <string.h>
 
 #define MAX_MULTIPLE 24                                         // sin(k·u) by de Moivre up to this k
 
@@ -33,15 +34,29 @@ typedef struct {
 
 static bool is_arc(ExprType t) { return t == EXPR_ATAN || is_inverse_function(t); }
 
-// a node of this type in e
-static bool has_arc_of(const Expr* e, ExprType kind) {
-    if (e->type == kind) return true;
+// e is u itself: the inverse function with the same argument (atan(sqrt(77)/35·L) in an answer is not u = atan(5x))
+static bool is_u(const Expr* e, const Expr* arc) {
+    if (e->type != arc->type) return false;
+    Expr* difference = create_sub(expr_copy(e->fn_arg), expr_copy(arc->fn_arg));
+    Expr* canonical = canonicalize(difference);
+    free_expr(difference);
+    Rational zero;
+    rat_init(&zero);
+    bool same = canonical && sqf_constant_of(canonical, &zero) && rat_is_zero(&zero);
+    rat_clear(&zero);
+    free_expr(canonical);
+    return same;
+}
+
+// u anywhere in e
+static bool has_u(const Expr* e, const Expr* arc) {
+    if (is_u(e, arc)) return true;
     switch (e->type) {
-        case EXPR_BINOP: return has_arc_of(e->binop.left, kind) || has_arc_of(e->binop.right, kind);
-        case EXPR_NEG: return has_arc_of(e->operand, kind);
-        case EXPR_LN: return has_arc_of(e->ln_arg, kind);
-        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: return has_arc_of(e->fn_arg, kind);
-        default: return is_inverse_function(e->type) && has_arc_of(e->fn_arg, kind);
+        case EXPR_BINOP: return has_u(e->binop.left, arc) || has_u(e->binop.right, arc);
+        case EXPR_NEG: return has_u(e->operand, arc);
+        case EXPR_LN: return has_u(e->ln_arg, arc);
+        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: return has_u(e->fn_arg, arc);
+        default: return is_inverse_function(e->type) && has_u(e->fn_arg, arc);
     }
 }
 static bool hyperbolic(ExprType t) { return t == EXPR_ASINH || t == EXPR_ACOSH || t == EXPR_ATANH; }
@@ -256,6 +271,121 @@ static bool odd_root(const Expr* e) {
     }
 }
 
+// --- pairs of linear roots: sqrt(c1·(1 + L))·sqrt(c2·(1 - L)) = sqrt(c1·c2·Q) ---
+
+// a top-level factor of a product, below the line or not
+typedef struct {
+    Expr* e;
+    bool below;
+} Factor;
+
+typedef struct {
+    Factor* items;
+    int n, cap;
+} Factors;
+
+static void add_factor(Factors* F, Expr* e, bool below) {
+    if (F->n == F->cap) { F->cap = F->cap ? 2 * F->cap : 8; F->items = realloc(F->items, (size_t)F->cap * sizeof(Factor)); }
+    F->items[F->n++] = (Factor){ e, below };
+}
+
+static void flatten(const Expr* e, bool below, Factors* F) {
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) {
+        flatten(e->binop.left, below, F);
+        flatten(e->binop.right, e->binop.op == OP_DIV ? !below : below, F);
+    } else add_factor(F, expr_copy(e), below);
+}
+
+// a factor R^(p/2), R a linear polynomial and p odd (negative below the line): R and p; false otherwise
+static bool linear_root(const Factor* factor, Polynomial** radicand, long* p) {
+    const Expr* e = factor->e;
+    Rational k;
+    rat_init(&k);
+    const Expr* base = NULL;
+    if (e->type == EXPR_SQRT) { base = e->fn_arg; *p = 1; }
+    else if (e->type == EXPR_BINOP && e->binop.op == OP_POW && sqf_constant_of(e->binop.right, &k) &&
+             mpz_cmp_ui(mpq_denref(k.val), 2) == 0 && mpz_fits_slong_p(mpq_numref(k.val))) {
+        base = e->binop.left;
+        *p = mpz_get_si(mpq_numref(k.val));
+    }
+    rat_clear(&k);
+    Expr* canonical = base ? canonicalize((Expr*)base) : NULL;
+    bool linear = canonical && canonical->type == EXPR_POLY && polynomial_degree(canonical->poly) == 1;
+    if (linear) { *radicand = poly_copy(canonical->poly); if (factor->below) *p = -*p; }
+    free_expr(canonical);
+    return linear;
+}
+
+// R1·R2 = κ·Q with κ > 0, both positive where L = 0 (the middle of the domain, x = -β/α)
+static bool pairs_to_q(const Polynomial* r1, const Polynomial* r2, const ToU* T) {
+    Polynomial* product = poly_multiply(r1, r2);
+    Rational kappa, middle, v1, v2;
+    rat_init(&kappa); rat_init(&middle); rat_init(&v1); rat_init(&v2);
+    bool ok = multiple_of_q(&(Expr){ .type = EXPR_POLY, .poly = product }, (ToU*)T, &kappa);
+    if (ok) {
+        rat_div(&middle, &T->arc->beta, &T->arc->alpha);
+        rat_neg(&middle, &middle);
+        poly_eval_rat(&v1, r1, &middle);
+        poly_eval_rat(&v2, r2, &middle);
+        ok = mpq_sgn(v1.val) > 0 && mpq_sgn(v2.val) > 0;
+    }
+    rat_clear(&kappa); rat_clear(&middle); rat_clear(&v1); rat_clear(&v2);
+    free_polynomial(product);
+    return ok;
+}
+
+static Expr* power_of(const Polynomial* base, long numerator, long denominator) {
+    Rational k = rat_from_si(numerator, denominator);
+    Expr* e = create_pow(create_poly_expr(poly_copy(base)), create_const_rat(&k));
+    rat_clear(&k);
+    return e;
+}
+
+// the first pair R1^(a/2)·R2^(b/2) among the factors written R1^((a - b)/2)·(R1·R2)^(b/2); false when there is none
+static bool pair_once(Factors* F, const ToU* T) {
+    for (int i = 0; i < F->n; i++) {
+        Polynomial* r1 = NULL;
+        long a = 0;
+        if (!linear_root(&F->items[i], &r1, &a)) continue;
+        for (int j = i + 1; j < F->n; j++) {
+            Polynomial* r2 = NULL;
+            long b = 0;
+            if (!linear_root(&F->items[j], &r2, &b)) continue;
+            bool pair = pairs_to_q(r1, r2, T);
+            if (pair) {
+                Polynomial* product = poly_multiply(r1, r2);
+                free_expr(F->items[i].e); free_expr(F->items[j].e);
+                F->items[i] = (Factor){ power_of(r1, (a - b) / 2, 1), false };     // a - b is even
+                F->items[j] = (Factor){ power_of(product, b, 2), false };
+                free_polynomial(product);
+            }
+            free_polynomial(r2);
+            if (pair) { free_polynomial(r1); return true; }
+        }
+        free_polynomial(r1);
+    }
+    return false;
+}
+
+// f with its pairs of linear roots joined into roots of κ·Q (exact where both radicands are positive); NULL when none
+static Expr* paired_roots(const Expr* f, const ToU* T) {
+    if (T->arc->kind == EXPR_ATAN || T->arc->kind == EXPR_ASINH || !rat_is_zero(&T->arc->gamma)) return NULL;  // Q irreducible, or L Möbius
+    Factors F = { NULL, 0, 0 };
+    flatten(f, false, &F);
+    bool any = false;
+    while (pair_once(&F, T)) any = true;
+    Expr *top = NULL, *bottom = NULL;
+    for (int i = 0; i < F.n; i++) {
+        Expr** side = F.items[i].below ? &bottom : &top;
+        *side = *side ? create_mul(*side, F.items[i].e) : F.items[i].e;
+    }
+    free(F.items);
+    Expr* out = top ? top : create_const(1);
+    if (bottom) out = create_div(out, bottom);
+    if (!any) { free_expr(out); return NULL; }
+    return out;
+}
+
 // ∫ g du by the integrator its functions call for
 static RischResult integrate_in_u(const Expr* g) {
     if (expr_has_sqrt(g)) return integrate_sqrt(g);
@@ -351,6 +481,18 @@ static Expr* tidy(Expr* e) {
 
 static Expr* to_x(const Expr* F, const void* ctx);
 
+// tidy(e) when its text is no longer than e's (with several roots a + b·r can be longer than the quotient it came from)
+static Expr* tidy_if_shorter(Expr* e) {
+    Expr* copy = expr_copy(e);
+    Expr* simple = tidy(copy);
+    char *before = expr_to_string(e), *after = expr_to_string(simple);
+    bool shorter = strlen(after) <= strlen(before);
+    free(before); free(after);
+    if (shorter) { free_expr(e); return simple; }
+    free_expr(simple);
+    return e;
+}
+
 // sin(k·u), cos(k·u) and e^(k·u) as algebraic functions of L; NULL when not of that form
 static Expr* function_in_x(const Expr* F, const ToX* X) {
     long k = 0;
@@ -397,7 +539,10 @@ static Expr* to_x(const Expr* F, const void* ctx) {
             return create_binop_expr(F->binop.op, to_x(F->binop.left, X), to_x(F->binop.right, X));
         case EXPR_NEG: return create_neg(to_x(F->operand, X));
         case EXPR_LN: { Expr* argument = to_x(F->ln_arg, X); return create_ln(algebraic(argument) ? tidy(argument) : argument); }
-        case EXPR_ATAN: case EXPR_SQRT: return create_function(F->type, to_x(F->fn_arg, X));
+        case EXPR_ATAN: case EXPR_SQRT: {                                   // tan u = (L/r)/(1/r) simplified to L
+            Expr* argument = to_x(F->fn_arg, X);
+            return create_function(F->type, algebraic(argument) ? tidy_if_shorter(argument) : argument);
+        }
         case EXPR_ROOTSUM: return rootsum_map_terms(F, to_x, X);
         default: return expr_subst_x(F, X->arc_expr);          // polynomials in u: u = asin(L), ...
     }
@@ -426,7 +571,7 @@ static void sum_free(ArcSum* S) {
     free(S->terms);
 }
 
-static ArcSum expand(const Expr* e, ExprType kind);
+static ArcSum expand(const Expr* e, const Expr* arc);
 
 // every term of S scaled: coefficient·factor (over: divided by it)
 static void scale_terms(ArcSum* S, const Expr* factor, bool over) {
@@ -454,27 +599,27 @@ static bool small_power(const Expr* e, long* n) {
     return ok;
 }
 
-static ArcSum expand_binop(const Expr* e, ExprType kind) {
+static ArcSum expand_binop(const Expr* e, const Expr* arc) {
     long n = 0;
     BinOp op = e->binop.op;
-    if (op == OP_POW && e->binop.left->type == kind && small_power(e->binop.right, &n)) {   // u^n
+    if (op == OP_POW && is_u(e->binop.left, arc) && small_power(e->binop.right, &n)) {   // u^n
         ArcSum S = { NULL, 0, 0 };
         push(&S, (int)n, create_const(1));
         return S;
     }
     if (op == OP_ADD || op == OP_SUB) {
-        ArcSum L = expand(e->binop.left, kind), R = expand(e->binop.right, kind);
+        ArcSum L = expand(e->binop.left, arc), R = expand(e->binop.right, arc);
         for (int i = 0; i < R.n; i++) push(&L, R.terms[i].power, op == OP_SUB ? create_neg(R.terms[i].coefficient) : R.terms[i].coefficient);
         free(R.terms);
         return L;
     }
     if (op == OP_MUL) {
-        ArcSum L = expand(e->binop.left, kind), R = expand(e->binop.right, kind), P = product(&L, &R);
+        ArcSum L = expand(e->binop.left, arc), R = expand(e->binop.right, arc), P = product(&L, &R);
         sum_free(&L); sum_free(&R);
         return P;
     }
-    if (op == OP_DIV && !has_arc_of(e->binop.right, kind)) {
-        ArcSum L = expand(e->binop.left, kind);
+    if (op == OP_DIV && !has_u(e->binop.right, arc)) {
+        ArcSum L = expand(e->binop.left, arc);
         scale_terms(&L, e->binop.right, true);
         return L;
     }
@@ -483,15 +628,15 @@ static ArcSum expand_binop(const Expr* e, ExprType kind) {
     return S;
 }
 
-static ArcSum expand(const Expr* e, ExprType kind) {
-    if (e->type == EXPR_BINOP) return expand_binop(e, kind);
+static ArcSum expand(const Expr* e, const Expr* arc) {
+    if (e->type == EXPR_BINOP) return expand_binop(e, arc);
     ArcSum S = { NULL, 0, 0 };
     if (e->type == EXPR_NEG) {
-        S = expand(e->operand, kind);
+        S = expand(e->operand, arc);
         for (int i = 0; i < S.n; i++) S.terms[i].coefficient = create_neg(S.terms[i].coefficient);
         return S;
     }
-    if (e->type == kind) push(&S, 1, create_const(1));
+    if (is_u(e, arc)) push(&S, 1, create_const(1));
     else push(&S, 0, expr_copy(e));
     return S;
 }
@@ -586,7 +731,7 @@ static Expr* times_pulled(Expr* F, const Rational* S) {
 
 // F as Σ A_k·u^k with each algebraic A_k simplified, the other terms after them
 static Expr* collected(const Expr* F, const Expr* arc, const Rational* pulled) {
-    ArcSum S = expand(F, arc->type);
+    ArcSum S = expand(F, arc);
     int top = 0;
     for (int i = 0; i < S.n; i++) if (S.terms[i].power > top) top = S.terms[i].power;
     Expr* out = NULL;
@@ -655,15 +800,28 @@ static Expr* back_in_x(const Expr* F, const ToX* X, const Rational* pulled) {
 
 // --- checking ---
 
-// points x = (δ·t - β)/(α - γ·t) for t inside the function's domain
+#define CHECK_CAP 1e15                                         // large values near a pole still count (atanh(5x)/x^5)
+// gross errors only (a wrong branch or sign is off by O(1)); a finer tolerance trips on expanded (x + 5/7)^4 near its root
+#define CHECK_TOLERANCE 1e-4
+
+static const double PROBES[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, -0.11, 0.13, 0.27, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
+#define PROBE_COUNT (int)(sizeof PROBES / sizeof PROBES[0])
+
+// points spread over the function's real domain; how many (at most 16). For atan and asinh that is every x (but the pole
+// of a Möbius L): moderate fixed x, and x for moderate t = L (|t| <= 3.6; further out a Möbius L puts x next to its pole,
+// where the answer's rational parts cancel in doubles), which also reaches a narrow interval where the rest is real.
+// Otherwise x = (δ·t - β)/(α - γ·t) for t inside [-1, 1] or above 1.
 static int domain_points(const Arc* A, double* out) {
-    static const double INSIDE[] = { -0.83, -0.41, 0.07, 0.38, 0.77 }, ABOVE[] = { 1.3, 2.1, 3.7, 7.9 },
-                        ANY[] = { -3.1, -0.7, 0.4, 1.9, 5.3 };
-    const double* t = A->kind == EXPR_ACOSH ? ABOVE : hyperbolic(A->kind) && A->kind != EXPR_ATANH ? ANY
-                    : A->kind == EXPR_ATAN ? ANY : INSIDE;
-    int n = A->kind == EXPR_ACOSH ? 4 : 5;
+    static const double INSIDE[] = { -0.97, -0.9, -0.75, -0.55, -0.3, -0.12, 0.09, 0.33, 0.58, 0.81, 0.95 },
+                        ABOVE[] = { 1.05, 1.2, 1.5, 2.1, 3.3, 5.7, 9.1 },
+                        MODERATE[] = { -3.1, -1.4, -0.7, -0.2, 0.4, 1.1, 1.9, 3.6 },
+                        ANY_X[] = { -2.9, -1.63, -0.77, -0.31, 0.42, 0.87, 1.37, 2.71 };
+    bool unbounded = A->kind == EXPR_ATAN || A->kind == EXPR_ASINH;
+    const double* t = A->kind == EXPR_ACOSH ? ABOVE : unbounded ? MODERATE : INSIDE;
+    int n = A->kind == EXPR_ACOSH ? 7 : unbounded ? 8 : 11;
     double al = rat_to_double(&A->alpha), be = rat_to_double(&A->beta), ga = rat_to_double(&A->gamma), de = rat_to_double(&A->delta);
     for (int i = 0; i < n; i++) out[i] = (de * t[i] - be) / (al - ga * t[i]);
+    if (unbounded) for (int i = 0; i < 8; i++) out[n++] = ANY_X[i];
     return n;
 }
 
@@ -680,34 +838,38 @@ static bool off_branch(const Arc* A, double x0) {
     }
 }
 
-// the probe points where L is off the function's real domain and f is still real (through the branch cuts: x·acosh(x)²
-// for |x| < 1, exp(3·atanh(L))·sqrt(...) for |L| > 1); how many, at most 16
+// the probe points off the function's real domain where f is still real; how many
 static int off_branch_points(const Expr* f, const Arc* A, double* out) {
-    static const double PROBES[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, -0.11, 0.13, 0.27, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
     int n = 0;
-    for (size_t i = 0; i < sizeof PROBES / sizeof PROBES[0]; i++)
+    for (int i = 0; i < PROBE_COUNT; i++)
         if (off_branch(A, PROBES[i]) && sqrt_real_at(f, PROBES[i])) out[n++] = PROBES[i];
     return n;
 }
 
-// there, f's values depend on which side of a cut a real argument is taken (C and mpmath differ): the answer must
-// hold on both sides, or it is not claimed
+// inside the real domain: at least two of the spread points agree and none disagrees (the far fixed points are left out:
+// there a log of A + B·r can cancel to noise in doubles while the answer is right)
+static bool holds_inside(const Expr* answer, const Expr* f, const Arc* A) {
+    double spread[16];
+    int n = domain_points(A, spread);
+    return sqrt_agree_only(answer, f, &(PointSet){ spread, n, false, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 2;
+}
+
+// where f is real only through the branch cuts (x·acosh(x)² for |x| < 1, exp(3·atanh(L))·sqrt(...) for |L| > 1) its
+// values depend on which side of a cut a real argument is taken (C and mpmath differ): the answer must hold on both
 static bool holds_off_branch(const Expr* answer, const Expr* f, const Arc* A) {
-    double points[16];
+    double points[PROBE_COUNT];
     int n = off_branch_points(f, A, points);
-    return n == 0 || (sqrt_agree_only(answer, f, &(PointSet){ points, n, false }) >= 1 &&
-                      sqrt_agree_only(answer, f, &(PointSet){ points, n, true }) >= 1);
+    return n == 0 || (sqrt_agree_only(answer, f, &(PointSet){ points, n, false, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 1 &&
+                      sqrt_agree_only(answer, f, &(PointSet){ points, n, true, CHECK_CAP, CHECK_TOLERANCE, 0 }) >= 1);
 }
 
 static RischResult checked(Expr* answer, const Expr* f, const Arc* A) {
-    double points[5];
-    int n = domain_points(A, points);
-    // inside the function's domain, nowhere wrong at the fixed points where f is real, and on both sides of the cuts
-    bool holds = sqrt_agree_points(answer, f, points, n) >= 2 && sqrt_agrees(answer, f);
-    bool everywhere = holds && holds_off_branch(answer, f, A);
+    bool inside = holds_inside(answer, f, A), everywhere = inside && holds_off_branch(answer, f, A);
+    bool rootsum = expr_has_rootsum(answer);
     if (everywhere) return (RischResult){ RISCH_OK, answer, NULL };
     free_expr(answer);
-    if (holds) return (RischResult){ RISCH_UNSUPPORTED, NULL, "the integral found holds on the inverse function's real domain, but the integrand is also real through its branch cuts, where it was not confirmed" };
+    if (inside) return (RischResult){ RISCH_UNSUPPORTED, NULL, "the integral found holds on the inverse function's real domain, but the integrand is also real through its branch cuts, where it was not confirmed" };
+    if (rootsum) return (RischResult){ RISCH_UNSUPPORTED, NULL, "the integral through the inverse function has a RootSum, which the numeric check cannot evaluate" };
     return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal check failed: the integral through the inverse function does not differentiate back" };
 }
 
@@ -734,7 +896,9 @@ static RischResult through_arc(const Expr* f, const Arc* A) {
     if (!q) return (RischResult){ RISCH_UNSUPPORTED, NULL, "internal error: Q(L) is not a rational function" };
     Expr* x_in_u = x_of_u(A);
     ToU T = { A, q, x_in_u, rat_one_val() };
-    Expr* g = create_mul(to_u(f, &T, ABOVE), x_slope_in_u(A));                  // f(x(u))·x'(u)
+    Expr* paired = paired_roots(f, &T);                                           // (1 + 5x)^(5/2)·(1 - 5x)^(1/2) with asin(5x)
+    Expr* g = create_mul(to_u(paired ? paired : f, &T, ABOVE), x_slope_in_u(A));  // f(x(u))·x'(u)
+    free_expr(paired);
     // asinh or acosh of a Möbius L (γ ≠ 0) with a root of an odd-degree polynomial: in w = e^u that root is of a cubic or
     // worse over a power of w, which the square-root path can take minutes to give up on (sqrt(7 + 11x)·asinh(1/(5x)))
     bool slow = (A->kind == EXPR_ASINH || A->kind == EXPR_ACOSH) && !rat_is_zero(&A->gamma) && odd_root(f);

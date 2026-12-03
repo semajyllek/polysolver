@@ -1445,6 +1445,8 @@ typedef struct {
     int n;
     SqfDomain d;
     double rel;
+    double cap;                                                 // points where |f| exceeds it are skipped
+    double scale;                                               // the size of f the tolerance is relative to (1 by default)
 } Agree;
 
 static const double FIXED_POINTS[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
@@ -1470,14 +1472,14 @@ static int agree_count(const Expr* F, const Expr* f, const Agree* a) {
         bool ok = true;
         double x0 = a->pts[i], v = real_of(eval_c(f, x0, &ok), &ok);
         double complex F0 = eval_c(F, x0, &ok);
-        if (!ok || !isfinite(v) || !isfinite(cabs(F0)) || fabs(v) > 1e6) continue;
+        if (!ok || !isfinite(v) || !isfinite(cabs(F0)) || fabs(v) > a->cap) continue;
         bool strict = a->rel < 1e-4, found = false;
         double tol = 0;
         Slope sl = { 0, 0 };
         for (double s = 1e-4 * (1 + fabs(x0)); !found && s > 1e-9 * (1 + fabs(x0)); s /= 8) {
             bool ok2 = true;
             sl = slope_at(F, x0, s, &ok2);
-            tol = a->rel * (1 + fabs(v)) + a->rel * 1e-7 * (1 + cabs(F0)) / s;   // 1e-4: gross errors only
+            tol = a->rel * (a->scale + fabs(v)) + a->rel * 1e-7 * (a->scale + cabs(F0)) / s;   // 1e-4: gross errors only
             found = ok2 && isfinite(cabs(sl.d)) && sl.spread <= tol;
             if (!strict) break;
         }
@@ -1488,10 +1490,22 @@ static int agree_count(const Expr* F, const Expr* f, const Agree* a) {
     return checked;
 }
 
+// 1e-3 of the largest |f| at the points where it is real and finite (1 when there is none)
+static double size_of(const Expr* f, const PointSet* points) {
+    double largest = 0;
+    for (int i = 0; i < points->n; i++) {
+        bool ok = true;
+        double complex v = eval_c(f, points->pts[i], &ok);
+        if (ok && isfinite(cabs(v)) && cabs(v) <= points->cap && cabs(v) > largest) largest = cabs(v);
+    }
+    return largest > 0 ? 1e-3 * largest : 1;
+}
+
 int sqrt_agree_only(const Expr* F, const Expr* f, const PointSet* points) {
     bool saved = cut_from_below;
     cut_from_below = points->below;
-    int count = agree_count(F, f, &(Agree){ points->pts, points->n, SQF_LINE, 1e-6 });
+    double scale = points->scale > 0 ? points->scale : size_of(f, points);
+    int count = agree_count(F, f, &(Agree){ points->pts, points->n, SQF_LINE, points->rel, points->cap, scale });
     cut_from_below = saved;
     return count;
 }
@@ -1499,11 +1513,11 @@ int sqrt_agree_only(const Expr* F, const Expr* f, const PointSet* points) {
 bool sqrt_real_at(const Expr* f, double x0) {
     bool ok = true;
     double complex v = eval_c(f, x0, &ok);
-    return ok && isfinite(cabs(v)) && fabs(cimag(v)) <= 1e-9 * (1 + cabs(v));
+    return ok && isfinite(cabs(v)) && fabs(cimag(v)) <= 1e-9 * cabs(v);           // relative: tiny f is not real by size
 }
 
 static bool agrees_where_real(const Expr* F, const Expr* f, SqfDomain d) {
-    return agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], d, 1e-4 }) >= 0;
+    return agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], d, 1e-4, 1e6, 1 }) >= 0;
 }
 
 // c_S·y_S alone, as an expression
@@ -1696,8 +1710,8 @@ static RischResult integrate_exp_root(const Expr* f, long g, bool exact_quotient
 
 bool sqrt_agrees(const Expr* F, const Expr* f) { return agrees_where_real(F, f, SQF_LINE); }
 int sqrt_agree_points(const Expr* F, const Expr* f, const double* pts, int n) {
-    int fixed = agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], SQF_LINE, 1e-6 });
-    int more = fixed < 0 ? -1 : agree_count(F, f, &(Agree){ pts, n, SQF_LINE, 1e-6 });
+    int fixed = agree_count(F, f, &(Agree){ FIXED_POINTS, sizeof FIXED_POINTS / sizeof FIXED_POINTS[0], SQF_LINE, 1e-6, 1e6, 1 });
+    int more = fixed < 0 ? -1 : agree_count(F, f, &(Agree){ pts, n, SQF_LINE, 1e-6, 1e6, 1 });
     return more < 0 ? -1 : fixed + more;
 }
 

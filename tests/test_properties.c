@@ -2864,6 +2864,9 @@ static void test_reg_integrate_inverse(void) {
         { "x*acosh(x)^2", "(1/2x^2 - 1/4) * acosh(x)^2 - 1/2x * sqrt(x^2 - 1) * acosh(x) + 1/4x^2 - 1/8" },
         { "atanh(1/(2*x))", "(x + 1/2) * atanh(1 / (2x)) + 1/2 * ln(abs(2x - 1))" },   // a Möbius argument
         { "asin(x)/sqrt(7-7*x^2)", "1/14 * sqrt(7) * asin(x)^2" },                     // sqrt(7) taken out
+        { "asin(x)/(sqrt(1-x)*sqrt(1+x))", "1/2 * asin(x)^2" },                       // two linear roots paired
+        // a second atan in the answer is not u = atan(5x) (it used to be collected as one: wrong by 5-10%)
+        { "x^3*(2+3*atan(5*x))/(7+11*x^2)^3", "(11475/13017664x^4 - 3/591712x^2 - 21/13017664) / (x^4 + 14/11x^2 + 49/121) * atan(5x) + (15/158752x^3 - 1/1331x^2 + 105/1746272x - 7/29282) / (x^4 + 14/11x^2 + 49/121) - 1065/91123648 * sqrt(77) * atan(1/7x * sqrt(77))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         RischResult r = risch_str(ok[i][0]);
@@ -2872,6 +2875,12 @@ static void test_reg_integrate_inverse(void) {
         free_expr(r.result);
     }
     const char* none[] = { "asin(x)/x", "x*atan(x)/(1+x^2)", "sqrt(5+20*x^2)*atan(2*x)" };
+    const char* near_pole[] = { "asin(5+7*x)/(5+7*x)^5", "(7+35*x)^2*(2+3*atanh(5*x))/x^5" };   // checked despite large values
+    for (size_t i = 0; i < sizeof near_pole / sizeof near_pole[0]; i++) {
+        RischResult r = risch_str(near_pole[i]);
+        assert(r.status == RISCH_OK && r.result);
+        free_expr(r.result);
+    }
     for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
         RischResult r = risch_str(none[i]);
         assert(r.status == RISCH_NONELEMENTARY && r.result);
