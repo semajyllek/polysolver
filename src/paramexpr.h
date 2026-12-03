@@ -7,7 +7,7 @@
 #include "pfrac.h"
 
 // the reason every other action gives for an expression with parameters
-#define PARAMS_NOT_YET "parameters (letters other than x) are supported by simplify, differentiate and indefinite integration of rational functions (the CLI's integrate), for now"
+#define PARAMS_NOT_YET "parameters (letters other than x) are supported by simplify, differentiate and indefinite integration of rational functions (ps_integrate_cases, the CLI's integrate), for now"
 
 // e as a reduced fraction (an EXPR_PFRAC, or the usual polynomial or rational function when no parameter is left);
 // NULL with *why (when why is not NULL) otherwise
@@ -25,5 +25,8 @@ int   param_hints(const Expr* e, MPoly** out);
 // e with each parameter replaced by values[letter - 'a'] (answers: sums, products, ln, atan, sqrt of fractions);
 // NULL where a denominator becomes 0
 Expr* param_specialize(const Expr* e, const Rational* values);
+
+// e with the parameter letter replaced by the polynomial value (no x); NULL where a denominator becomes 0
+Expr* param_substitute(const Expr* e, char letter, const MPoly* value);
 
 #endif

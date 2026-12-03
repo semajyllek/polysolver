@@ -276,8 +276,9 @@ def symbolic_judgement(prob, out, values):
     """True, False, None (real nowhere) or "unevaluable" at one value set; "skip" when a condition or sign is 0."""
     ours = {letter: values.get(name, "3") for name, letter in prob["rename"].items()}
     lines = out.splitlines()
-    provided = lines[-1][len("provided "):].split(", ") if lines[-1].startswith("provided ") else []
-    lines = lines[:-1] if provided else lines
+    provided = next((l[len("provided "):].split(", ") for l in lines if l.startswith("provided ")), [])
+    special = lambda l: l.startswith("if ") and " = " in l.split(": ", 1)[0]       # an answer at a special value
+    lines = [l for l in lines if not l.startswith("provided ") and not special(l)]
     if any(cs.to_sympy(substituted(c.replace(" != 0", ""), ours)) == 0 for c in provided):
         return "skip"
     answer = chosen_case(lines, ours)

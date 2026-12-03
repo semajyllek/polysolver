@@ -29,6 +29,7 @@ bool  pq_pow(const PFrac* a, long k, PFrac* out);         // false for 0^k, k < 
 PFrac pq_derivative(const PFrac* a, char letter);
 
 bool  pq_is_atomic(const PFrac* a);                     // one letter or number: no parentheses as a divisor
+bool  pq_is_power(const PFrac* a);                      // one letter to a power: none either (x / b^2)
 char* pq_to_string(const PFrac* a);                     // re-parseable: "(a + 2*b)*x^2 - c", "x / (a*x + b)"
 
 #endif

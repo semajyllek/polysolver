@@ -35,6 +35,7 @@ typedef struct {                   // an exact rational number (an mpq_t; init b
 
 typedef struct ps_poly ps_poly;    // a polynomial in x with rational coefficients (opaque)
 typedef struct ps_expr ps_expr;    // an expression tree in x (opaque)
+typedef struct ps_cases ps_cases;  // the answers of an integral with parameters, each with its condition (opaque)
 
 typedef struct {                   // ps_poly_divmod: dividend = quotient·divisor + remainder
     ps_poly* quotient;
@@ -242,6 +243,18 @@ PS_API ps_expr* ps_integrate_rootsum(ps_expr* expr, const char* variable);      
 PS_API const char* ps_integrate_error(void);                                         // reason for the last NULL from integrate
 PS_API ps_expr* ps_parse(const char* input);                                         // the parse tree, unsimplified (NULL with a message on error)
 PS_API ps_expr* ps_parse_simplify(const char* input);
+
+// --- parameters (letters other than x) ---
+
+// ∫ f dx for a rational function in x and parameters: NULL with *reason when it cannot. assumptions like "a > 0, b < 0"
+// (NULL or "" for none) pick sign cases. Each answer holds under its condition: "a > 0 and a != 0", "a = 0 and b != 0",
+// "" for always
+PS_API ps_cases* ps_integrate_cases(const ps_expr* f, const char* assumptions, const char** reason);
+PS_API int ps_cases_count(const ps_cases* c);
+PS_API const char* ps_cases_condition(const ps_cases* c, int i);                     // borrowed, valid while c lives
+PS_API const ps_expr* ps_cases_answer(const ps_cases* c, int i);                     // borrowed, valid while c lives
+PS_API char* ps_cases_to_string(const ps_cases* c);                                  // as the CLI prints it; caller frees
+PS_API void ps_cases_free(ps_cases* c);
 
 // --- exp/ln/sin/cos, square roots, definite integrals ---
 

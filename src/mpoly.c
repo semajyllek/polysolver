@@ -710,6 +710,21 @@ bool mv_sqrt(const MPoly* a, MPoly* root) {
     return step == ROOT_DONE;
 }
 
+// --- substitution ---
+
+MPoly mv_substitute(const MPoly* a, char letter, const MPoly* value) {
+    MPoly out = mv_zero();
+    for (int i = 0; i < a->n; i++) {                   // c·(the other letters)·value^k for each term
+        MTerm t = term_like(&a->t[i], &a->t[i].c);
+        int k = t.e[slot(letter)];
+        t.e[slot(letter)] = 0;
+        MPoly rest = single(t), power = mv_pow(value, (unsigned)k), product = mv_mul(&rest, &power), sum = mv_add(&out, &product, 1);
+        mv_free(&rest); mv_free(&power); mv_free(&product); mv_free(&out);
+        out = sum;
+    }
+    return out;
+}
+
 // --- conversions ---
 
 // the value of the parameters of t at values (x's power kept): the coefficient, into *c

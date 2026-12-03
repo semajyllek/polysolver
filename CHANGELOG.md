@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Integrals with parameters, polished:**
+  - **Special values.** A condition such as `a != 0` or `a - b != 0` that can be solved for one letter is now
+    integrated there too, two levels deep: `1/(a*x+b)` adds `if a = 0 and b != 0: x / b`, and `1/((x+a)*(x+b))` adds
+    `if a = b: -1 / (x + b)`.
+  - **Factored denominators.** `-1 / (2*b * (b*x + a)^2)` replaces `-1/2 / (b^3*x^2 + 2*a*b^2*x + a^2*b)`, and
+    coefficients read `/ (c*g - d*f)^3`.
+  - **C API.** The opaque `ps_cases` is returned by `ps_integrate_cases`, which gives every answer with its full
+    condition (`"a > 0"`, `"a = 0 and b != 0"`). See `examples/parameters.c`.
+  - **Tests.** The property test checks answers at special values too (36 to 43 per seed).
 - **Parameters, stage 2: rational integration over Q(a, b, ...).** `integrate` takes rational functions in x and
   parameters. The answer is printed in cases when it depends on a sign (`if a > 0: atan(x / sqrt(a)) / sqrt(a)`,
   `if a < 0: ...`), followed by the conditions every case needs (`provided a != 0`). `--assume "a > 0, b < 0"`

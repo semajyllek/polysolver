@@ -174,7 +174,8 @@ void free_param_integral(ParamIntegral* r) {
         free_expr(r->cases[i].answer);
     }
     for (int i = 0; i < r->n_nonzero; i++) mv_free(&r->nonzero[i]);
-    free(r->cases); free(r->nonzero);
+    for (int i = 0; i < r->n_specials; i++) { mv_free(&r->specials[i].value); free_param_integral(&r->specials[i].integral); }
+    free(r->cases); free(r->nonzero); free(r->specials);
     *r = (ParamIntegral){ 0 };
 }
 
@@ -186,29 +187,120 @@ static void append_poly(StrBuf* sb, const MPoly* p) {
     pq_free(&f);
 }
 
-// "if a > 0 and b < 0: "
+// " and " between parts after the first
+static void and_between(StrBuf* sb) { if (sb->len) sb_append(sb, " and "); }
+
+// the signs of case i: "a > 0 and b < 0"
 static void append_signs(StrBuf* sb, const ParamCase* c) {
-    sb_append(sb, "if ");
     for (int k = 0; k < c->n_signs; k++) {
-        if (k) sb_append(sb, " and ");
+        and_between(sb);
         append_poly(sb, &c->signs[k].poly);
         sb_append(sb, c->signs[k].sign > 0 ? " > 0" : " < 0");
     }
-    sb_append(sb, ": ");
+}
+
+// "letter = value"
+static void append_equation(StrBuf* sb, const ParamSpecial* sp) {
+    and_between(sb);
+    sb_appendf(sb, "%c = ", sp->letter);
+    append_poly(sb, &sp->value);
+}
+
+// the lines being collected
+typedef struct {
+    ParamLine* lines;
+    int n;
+} Lines;
+
+static void push_line(Lines* acc, char* condition, const Expr* answer) {
+    acc->lines = realloc(acc->lines, (size_t)(acc->n + 1) * sizeof(ParamLine));
+    acc->lines[acc->n++] = (ParamLine){ condition, answer };
+}
+
+static void collect(const ParamIntegral* r, const char* prefix, Lines* acc);
+
+// whether case c has a strict sign on p (which then is nonzero)
+static bool signed_already(const ParamCase* c, const MPoly* p) {
+    for (int k = 0; k < c->n_signs; k++) if (mv_eq(&c->signs[k].poly, p)) return true;
+    return false;
+}
+
+// the cases of r with prefix, then the signs, then the conditions
+static void collect_cases(const ParamIntegral* r, const char* prefix, Lines* acc) {
+    for (int i = 0; i < r->n_cases; i++) {
+        StrBuf sb = sb_new();
+        sb_append(&sb, prefix);
+        append_signs(&sb, &r->cases[i]);
+        for (int k = 0; k < r->n_nonzero; k++) {
+            if (signed_already(&r->cases[i], &r->nonzero[k])) continue;
+            and_between(&sb);
+            append_poly(&sb, &r->nonzero[k]);
+            sb_append(&sb, " != 0");
+        }
+        push_line(acc, sb_finish(&sb), r->cases[i].answer);
+    }
+}
+
+static void collect(const ParamIntegral* r, const char* prefix, Lines* acc) {
+    collect_cases(r, prefix, acc);
+    for (int i = 0; i < r->n_specials; i++) {
+        StrBuf sb = sb_new();
+        sb_append(&sb, prefix);
+        append_equation(&sb, &r->specials[i]);
+        char* sub = sb_finish(&sb);
+        collect(&r->specials[i].integral, sub, acc);
+        free(sub);
+    }
+}
+
+int param_lines(const ParamIntegral* r, ParamLine** out) {
+    Lines acc = { NULL, 0 };
+    collect(r, "", &acc);
+    *out = acc.lines;
+    return acc.n;
+}
+
+void free_param_lines(ParamLine* lines, int n) {
+    for (int i = 0; i < n; i++) free(lines[i].condition);
+    free(lines);
+}
+
+// "if <condition>: <answer>", or the answer alone for no condition
+static void append_line(StrBuf* sb, const char* condition, const Expr* answer) {
+    if (sb->len) sb_append(sb, "\n");
+    if (*condition) sb_appendf(sb, "if %s: ", condition);
+    sb_append_owned(sb, expr_to_string(answer));
+}
+
+// the special values' lines, each with its full condition
+static void append_specials(StrBuf* sb, const ParamIntegral* r) {
+    for (int i = 0; i < r->n_specials; i++) {
+        StrBuf pre = sb_new();
+        append_equation(&pre, &r->specials[i]);
+        char* prefix = sb_finish(&pre);
+        Lines acc = { NULL, 0 };
+        collect(&r->specials[i].integral, prefix, &acc);
+        for (int k = 0; k < acc.n; k++) append_line(sb, acc.lines[k].condition, acc.lines[k].answer);
+        free_param_lines(acc.lines, acc.n);
+        free(prefix);
+    }
 }
 
 char* param_integral_to_string(const ParamIntegral* r) {
     StrBuf sb = sb_new();
     for (int i = 0; i < r->n_cases; i++) {
-        if (i) sb_append(&sb, "\n");
-        if (r->cases[i].n_signs) append_signs(&sb, &r->cases[i]);
-        sb_append_owned(&sb, expr_to_string(r->cases[i].answer));
+        StrBuf signs = sb_new();
+        append_signs(&signs, &r->cases[i]);
+        char* condition = sb_finish(&signs);
+        append_line(&sb, condition, r->cases[i].answer);
+        free(condition);
     }
     for (int i = 0; i < r->n_nonzero; i++) {
         sb_append(&sb, i ? ", " : "\nprovided ");
         append_poly(&sb, &r->nonzero[i]);
         sb_append(&sb, " != 0");
     }
+    append_specials(&sb, r);
     return sb_finish(&sb);
 }
 

@@ -302,27 +302,28 @@ static bool identity_holds(const Numerators* u, const Shape* sh, const MPoly* nu
 // --- the decomposition ---
 
 typedef struct {
-    PFrac rational;                 // Q + B/D⁻
+    PFrac polynomial;               // Q
+    PFrac fraction;                 // B/D⁻
     PFrac* numerators;              // s_j over the parts
     Basis basis;
 } Decomposition;
 
 static void decomposition_free(Decomposition* d) {
-    pq_free(&d->rational);
+    pq_free(&d->polynomial); pq_free(&d->fraction);
     for (int j = 0; j < d->basis.n; j++) pq_free(&d->numerators[j]);
     free(d->numerators);
     basis_free(&d->basis);
 }
 
-// Q + B/D⁻ = (Q̃·D⁻ + B̃)/(det·c·D⁻) and s_j = S̃_j/(det·c), each reduced once (the basis moved from the shape)
+// Q = Q̃/(det·c), B/D⁻ = B̃/(det·c·D⁻) and s_j = S̃_j/(det·c), each reduced once (the basis moved from the shape)
 static Decomposition read_solution(const Numerators* u, Shape* sh, const MPoly* content) {
-    MPoly scale = mv_mul(&u->det, content), num = mv_mul(&u->q, &sh->repeated);
-    MPoly sum = mv_add(&num, &u->b, 1);
-    Decomposition d = { { 0 }, malloc((size_t)(u->n > 0 ? u->n : 1) * sizeof(PFrac)), sh->basis };
-    pq_make(sum, mv_mul(&scale, &sh->repeated), &d.rational);
+    MPoly scale = mv_mul(&u->det, content);
+    Decomposition d = { { 0 }, { 0 }, malloc((size_t)(u->n > 0 ? u->n : 1) * sizeof(PFrac)), sh->basis };
+    pq_make(mv_copy(&u->q), mv_copy(&scale), &d.polynomial);
+    pq_make(mv_copy(&u->b), mv_mul(&scale, &sh->repeated), &d.fraction);
     for (int j = 0; j < u->n; j++) pq_make(mv_copy(&u->s[j]), mv_copy(&scale), &d.numerators[j]);
     sh->basis = (Basis){ NULL, 0 };
-    mv_free(&scale); mv_free(&num);
+    mv_free(&scale);
     return d;
 }
 
@@ -366,6 +367,60 @@ static PFrac k_div(const PFrac* a, const PFrac* b) {
     return q;
 }
 
+// --- denominators factored ---
+
+// a denominator being split: what is left of it, the monomial in front (number and letters) and the other factors
+typedef struct {
+    MPoly rest, front;
+    Expr* product;
+} Split;
+
+// each candidate's factors taken out of the rest (rest ← rest/f^k): a monomial f into the front, others as f^k
+static void take_factors(Split* sp, const MPoly* candidates, int n) {
+    for (int i = 0; i < n; i++) {
+        if (mv_is_const(&candidates[i])) continue;
+        int k = 0;
+        MPoly q = mv_zero();
+        while (mv_divexact(&sp->rest, &candidates[i], &q)) { mv_free(&sp->rest); sp->rest = q; q = mv_zero(); k++; }
+        mv_free(&q);
+        if (!k) continue;
+        MPoly power = mv_pow(&candidates[i], (unsigned)k);
+        if (candidates[i].n == 1) { MPoly f = mv_mul(&sp->front, &power); mv_free(&sp->front); sp->front = f; mv_free(&power); continue; }
+        mv_free(&power);
+        Expr* f = param_expr(pq_from_mp(mv_copy(&candidates[i])));
+        if (k > 1) f = create_pow(f, create_const(k));
+        sp->product = sp->product ? create_mul(sp->product, f) : f;
+    }
+}
+
+// r = top/over with over split into the known factors (the conditions so far, no x, and the parts of D*, with x),
+// what is left and top's rational denominator in front, top with integer coefficients: -1/(2*b*(b*x + a)^2), not
+// -1/2 / (b^3*x^2 + 2*a*b^2*x + a^2*b); over NULL for 1
+typedef struct {
+    MPoly top;
+    Expr* over;
+} Factored;
+
+static Factored factored(const ParamAnswer* a, const PFrac* r, const Basis* parts) {
+    Rational unit, q;
+    rat_init(&unit); rat_init(&q);
+    MPoly n = mv_primitive(&r->num, &unit);
+    mpq_set_z(q.val, mpq_denref(unit.val));
+    mpz_set_ui(mpq_denref(unit.val), 1);               // n·(p/q): p onto the numerator, q in front of the denominator
+    Split sp = { mv_copy(&r->den), mv_const(&q), NULL };
+    take_factors(&sp, a->nonzero, a->n_nonzero);
+    take_factors(&sp, parts->parts, parts->n);
+    MPoly front = mv_mul(&sp.front, &sp.rest);
+    if (!(mv_is_const(&front) && rat_is_one(&front.t[0].c))) {
+        Expr* f = param_expr(pq_from_mp(mv_copy(&front)));
+        sp.product = sp.product ? create_mul(f, sp.product) : f;
+    }
+    Factored out = { mv_scale(&n, &unit), sp.product };
+    rat_clear(&unit); rat_clear(&q);
+    mv_free(&n); mv_free(&sp.rest); mv_free(&sp.front); mv_free(&front);
+    return out;
+}
+
 // k·e for an expression k in the parameters (k taken, e taken): e alone for 1, -e for -1
 static Expr* times(MPoly k, Expr* e) {
     bool unit = k.n == 1 && mv_is_const(&k) && mpz_cmp_ui(mpq_denref(k.t[0].c.val), 1) == 0 && mpz_cmpabs_ui(mpq_numref(k.t[0].c.val), 1) == 0;
@@ -390,19 +445,12 @@ static Expr* scaled_over(ParamAnswer* a, Scaled t) {
     if (pq_is_zero(&c)) { pq_free(&c); free_expr(e); if (divisor) free_expr(divisor); return NULL; }
     if (mv_is_const(&c.den) && !divisor) { mv_free(&c.den); return times(c.num, e); }   // c.den = 1: c is its numerator
     answer_nonzero(a, &c.den);
-    Rational unit, q;
-    rat_init(&unit); rat_init(&q);
-    MPoly n = mv_primitive(&c.num, &unit), num_part = mv_zero();
-    mpq_set_z(q.val, mpq_denref(unit.val));
-    mpz_set_ui(mpq_denref(unit.val), 1);                // n·(p/q): p into the numerator, q into the divisor
-    num_part = mv_scale(&n, &unit);
-    MPoly d = mv_scale(&c.den, &q);
-    Expr* over = mv_is_const(&d) && rat_is_one(&d.t[0].c) ? NULL : param_expr(pq_from_mp(mv_copy(&d)));
+    Factored f = factored(a, &c, &(Basis){ NULL, 0 });
+    Expr* over = f.over;
     if (divisor) over = over ? create_mul(over, divisor) : divisor;
-    Expr* top = times(num_part, e);
-    rat_clear(&unit); rat_clear(&q);
-    mv_free(&n); mv_free(&d); pq_free(&c);
-    return over ? create_div(top, over) : top;
+    Expr* numerator = times(f.top, e);
+    pq_free(&c);
+    return over ? create_div(numerator, over) : numerator;
 }
 
 static Expr* scaled(ParamAnswer* a, PFrac c, Expr* e) { return scaled_over(a, (Scaled){ c, e, NULL }); }
@@ -638,13 +686,19 @@ static const char* part_integral(ParamAnswer* a, const MPoly* part, const PFrac*
     return "the denominator has a factor of degree 3 or more in x that the input does not split (factoring over the parameters is not supported yet)";
 }
 
-// the rational part, the content of its denominator recorded
-static void rational_part(ParamAnswer* a, const PFrac* r) {
-    if (pq_is_zero(r)) return;
-    MPoly content = mv_content(&r->den, 'x');
-    if (!mv_is_const(&content)) answer_nonzero(a, &content);
-    mv_free(&content);
-    answer_add(a, param_expr(pq_copy(r)));
+// the rational part Q + B/D⁻, the contents of the denominators recorded, B/D⁻ with its denominator factored
+static void rational_part(ParamAnswer* a, const Decomposition* d) {
+    const PFrac* pieces[2] = { &d->polynomial, &d->fraction };
+    for (int i = 0; i < 2; i++) {
+        if (pq_is_zero(pieces[i])) continue;
+        MPoly content = mv_content(&pieces[i]->den, 'x');
+        if (!mv_is_const(&content)) answer_nonzero(a, &content);
+        mv_free(&content);
+        if (i == 0) { answer_add(a, param_expr(pq_copy(pieces[0]))); continue; }
+        Factored f = factored(a, pieces[1], &d->basis);
+        Expr* top = param_expr(pq_from_mp(f.top));
+        answer_add(a, f.over ? create_div(top, f.over) : top);
+    }
 }
 
 // f without parameters left (they cancelled): the usual integral as the only case
@@ -669,7 +723,7 @@ static bool cases_of(const Integrand* in, const ParamAssumptions* assume, ParamI
     Decomposition d;
     if ((out->reason = decompose(in->f, in->e, &d))) return false;
     ParamAnswer a = { .assume = assume };
-    rational_part(&a, &d.rational);
+    rational_part(&a, &d);
     for (int j = 0; j < d.basis.n && !out->reason; j++) out->reason = part_integral(&a, &d.basis.parts[j], &d.numerators[j]);
     bool ok = !out->reason && answer_cases(&a, out);
     answer_free(&a);
@@ -677,11 +731,87 @@ static bool cases_of(const Integrand* in, const ParamAssumptions* assume, ParamI
     return ok;
 }
 
-bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+// --- special values ---
+
+enum { MAX_DEPTH = 2, MAX_SPECIALS = 4 };              // levels of special values, and how many per level
+
+// the integral under the assumptions, with special values down to depth
+typedef struct {
+    const ParamAssumptions* assume;
+    int depth;
+} Level;
+
+static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out);
+
+// letter = value solving p = 0, p linear in letter with a constant coefficient k: value = −(p − k·letter)/k; false
+// when no letter qualifies
+static bool solved_for(const MPoly* p, char* letter, MPoly* value) {
+    for (const char* l = "abcdfghjklmnopqrstuvwyz"; *l; l++) {
+        if (mv_degree(p, *l) != 1) continue;
+        MPoly k = mv_coeff(p, *l, 1);
+        bool constant = mv_is_const(&k);
+        if (constant) {
+            MPoly rest = mv_coeff(p, *l, 0);
+            Rational minus;
+            rat_init(&minus);
+            rat_neg(&minus, &k.t[0].c);
+            mpq_inv(minus.val, minus.val);
+            *value = mv_scale(&rest, &minus);
+            *letter = *l;
+            rat_clear(&minus); mv_free(&rest);
+        }
+        mv_free(&k);
+        if (constant) return true;
+    }
+    return false;
+}
+
+// whether letter = value can hold under the assumptions (a constant value must have the letter's assumed sign)
+static bool allowed(const ParamAssumptions* assume, char letter, const MPoly* value) {
+    int s = assume ? assume->sign[letter - 'a'] : 0;
+    if (!s || !mv_is_const(value)) return true;
+    return !mv_is_zero(value) && (rat_is_negative(&value->t[0].c) ? -1 : 1) == s;
+}
+
+// the integrand, and the level it is integrated at
+typedef struct {
+    const Expr* e;
+    const Level* level;
+} Problem;
+
+// the integral at letter = value, appended to out's specials when it exists
+static void add_special(ParamIntegral* out, const Problem* pr, const ParamSpecial* at) {
+    const Level* level = pr->level;
+    Expr* f = param_substitute(pr->e, at->letter, &at->value);
+    ParamIntegral sub;
+    Level next = { level->assume, level->depth + 1 };
+    bool ok = f && integrate_at(f, &next, &sub);
+    if (f) free_expr(f);
+    if (!ok) { if (f) free_param_integral(&sub); return; }
+    out->specials = realloc(out->specials, (size_t)(out->n_specials + 1) * sizeof(ParamSpecial));
+    out->specials[out->n_specials++] = (ParamSpecial){ at->letter, mv_copy(&at->value), sub };
+}
+
+// the special values of out's conditions that can be solved for one letter
+static void special_values(ParamIntegral* out, const Expr* e, const Level* level) {
+    for (int i = 0; i < out->n_nonzero && out->n_specials < MAX_SPECIALS; i++) {
+        ParamSpecial at = { 0, mv_zero(), { 0 } };
+        if (solved_for(&out->nonzero[i], &at.letter, &at.value) && allowed(level->assume, at.letter, &at.value))
+            add_special(out, &(Problem){ e, level }, &at);
+        mv_free(&at.value);
+    }
+}
+
+static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
     PFrac f;
     *out = (ParamIntegral){ 0 };
     if (!param_to_pfrac(e, &f, &out->reason)) return false;
-    bool ok = pq_has_params(&f) ? cases_of(&(Integrand){ &f, e }, assume, out) : plain_integral(&f, out);
+    bool ok = pq_has_params(&f) ? cases_of(&(Integrand){ &f, e }, level->assume, out) : plain_integral(&f, out);
     pq_free(&f);
+    if (ok && level->depth < MAX_DEPTH) special_values(out, e, level);
     return ok;
+}
+
+bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    return integrate_at(e, &(Level){ assume, 0 }, out);
 }

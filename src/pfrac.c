@@ -172,9 +172,19 @@ static bool atomic(const MPoly* a) {
 
 bool pq_is_atomic(const PFrac* a) { return mv_is_const(&a->den) && rat_is_one(&a->den.t[0].c) && atomic(&a->num); }
 
+// one letter to a power, coefficient 1
+static bool one_power(const MPoly* m) {
+    if (m->n != 1 || !rat_is_one(&m->t[0].c)) return false;
+    int letters = 0;
+    for (int k = 0; k < MP_VARS; k++) letters += m->t[0].e[k] > 0;
+    return letters == 1;
+}
+
+bool pq_is_power(const PFrac* a) { return mv_is_const(&a->den) && rat_is_one(&a->den.t[0].c) && one_power(&a->num); }
+
 char* pq_to_string(const PFrac* a) {
     StrBuf sb = sb_new();
-    bool over = !mv_is_const(&a->den), wrap_num = over && a->num.n > 1, wrap_den = !atomic(&a->den);
+    bool over = !mv_is_const(&a->den), wrap_num = over && a->num.n > 1, wrap_den = !atomic(&a->den) && !one_power(&a->den);
     if (wrap_num) sb_append(&sb, "(");
     emit_mpoly(&sb, &a->num);
     if (wrap_num) sb_append(&sb, ")");

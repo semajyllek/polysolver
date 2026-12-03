@@ -680,16 +680,18 @@ static void many_letters_regression(void) {
 // rational integrals over Q(a, b, ...): exact answers, cases by the sign of a discriminant, conditions, refusals
 static void test_reg_param_integrals(void) {
     const char* exact[][3] = {
-        { "1/(a*x+b)", NULL, "ln(abs(a*x + b)) / a\nprovided a != 0" },
-        { "1/(x^2+a^2)", NULL, "atan(x / a) / a\nprovided a != 0" },
-        { "1/(x^2-a^2)", NULL, "ln(abs(x - a)) / (2*a) - ln(abs(x + a)) / (2*a)\nprovided a != 0" },
-        { "1/(x^2+a)", NULL, "if a > 0: atan(x / sqrt(a)) / sqrt(a)\nif a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))\nprovided a != 0" },
+        { "1/(a*x+b)", NULL, "ln(abs(a*x + b)) / a\nprovided a != 0\nif a = 0 and b != 0: x / b" },   // a special value
+        { "1/(x^2+a^2)", NULL, "atan(x / a) / a\nprovided a != 0\nif a = 0: -1 / x" },
+        { "1/(x^2-a^2)", NULL, "ln(abs(x - a)) / (2*a) - ln(abs(x + a)) / (2*a)\nprovided a != 0\nif a = 0: -1 / x" },
+        { "1/(x^2+a)", NULL, "if a > 0: atan(x / sqrt(a)) / sqrt(a)\nif a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))\nprovided a != 0\nif a = 0: -1 / x" },
         { "1/(x^2+a)", "a > 0", "atan(x / sqrt(a)) / sqrt(a)" },               // the assumption decides the case and a ≠ 0
         { "1/(x^2+a)", "a<0", "ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))" },
         { "1/(x^2+b^2+1)", NULL, "atan(x / sqrt(b^2 + 1)) / sqrt(b^2 + 1)" },   // the sign of every term: no cases
-        { "1/((x+a)*(x+b))", NULL, "-ln(abs(x + a)) / (a - b) + ln(abs(x + b)) / (a - b)\nprovided a - b != 0" },
+        { "1/((x+a)*(x+b))", NULL, "-ln(abs(x + a)) / (a - b) + ln(abs(x + b)) / (a - b)\nprovided a - b != 0\nif a = b: -1 / (x + b)" },
+        { "1/(a+b*x)^3", NULL, "-1 / (2*b * (b*x + a)^2)\nprovided b != 0\nif b = 0 and a != 0: x / a^3" },   // factored
+        { "x/(a*x^2+b*x)", "a > 0", "ln(abs(a*x + b)) / a" },                   // x cancels; a > 0 settles a != 0
         { "x^2/(x^3+a)", NULL, "1/3 * ln(abs(x^3 + a))" },                     // s = κ·P': any degree
-        { "x/(a^2+x^2)^2", NULL, "-1/2 / (x^2 + a^2)" },                       // Hermite alone, no condition
+        { "x/(a^2+x^2)^2", NULL, "-1 / (2 * (x^2 + a^2))" },                   // Hermite alone, no condition
         { "a*x/a", NULL, "1/2x^2" },                                            // no parameter left: the usual integral
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], exact[i][1]), exact[i][2]);
@@ -703,6 +705,16 @@ static void test_reg_param_integrals(void) {
     char* split = param_integral_str("(a*x+2)/((x+b)^2*(x^2+a*x+3))", NULL);             // factors the input wrote
     assert(split && strstr(split, "if a^2 - 12 > 0: ") && strstr(split, "if a^2 - 12 < 0: "));
     free(split);
+    Expr* f = parse_input("1/(x^2+a)");                          // the public API: every answer with its condition
+    ps_cases* c = ps_integrate_cases(f, NULL, NULL);
+    assert(c && ps_cases_count(c) == 3);
+    expect_str(strdup(ps_cases_condition(c, 0)), "a > 0");
+    expect_str(strdup(ps_cases_condition(c, 2)), "a = 0");
+    expect_str(expr_to_string(ps_cases_answer(c, 2)), "-1 / x");
+    ps_cases_free(c);
+    const char* reason = NULL;
+    assert(!ps_integrate_cases(f, "a >= 0", &reason) && reason);
+    free_expr(f);
     const char* refused[] = { "1/(x^3+a)", "sin(a*x)/x", "x^a" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     ParamAssumptions assume;
@@ -795,16 +807,32 @@ static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Ratio
     return compared;
 }
 
+// what the trials did: refusals, and answers at special values compared
+typedef struct {
+    int refused, specials;
+} TrialCounts;
+
 // one random integrand: its answer specialized at random a, b against the specialized integrand; 1 when compared
-static int param_integral_trial(int* refused) {
+static int param_integral_trial(TrialCounts* counts) {
     char* text = random_param_integrand();
     Expr* e = parse_input(text);
     ParamIntegral r;
-    if (!integrate_params(e, NULL, &r)) { (*refused)++; free_expr(e); free(text); return 0; }
+    if (!integrate_params(e, NULL, &r)) { counts->refused++; free_expr(e); free(text); return 0; }
     Rational v[MP_VARS];
     for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
     mpq_set_si(v[0].val, rnd(-5, 5), 1); mpq_set_si(v[1].val, rnd(-5, 5), 1);
     int compared = specialized_agrees(e, &r, v);
+    for (int i = 0; i < r.n_specials; i++) {             // each special value that is a number, checked there
+        const ParamSpecial* sp = &r.specials[i];
+        if (!mv_is_const(&sp->value)) continue;
+        Rational saved;
+        rat_init_set(&saved, &v[sp->letter - 'a']);
+        if (sp->value.n) rat_set(&v[sp->letter - 'a'], &sp->value.t[0].c);
+        else rat_set_si(&v[sp->letter - 'a'], 0, 1);
+        counts->specials += specialized_agrees(e, &sp->integral, v) > 0;
+        rat_set(&v[sp->letter - 'a'], &saved);
+        rat_clear(&saved);
+    }
     for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
     free_param_integral(&r); free_expr(e); free(text);
     return compared > 0;
@@ -813,11 +841,13 @@ static int param_integral_trial(int* refused) {
 static void test_prop_param_integrals(void) {
     unsigned long long outer = rng_state;                       // the later tests keep their own random inputs
     rng_state ^= 0x7f4a7c159e3779b9ULL;
-    int checked = 0, refused = 0;
-    for (int i = 0; i < TRIALS; i++) checked += param_integral_trial(&refused);
+    int checked = 0;
+    TrialCounts counts = { 0, 0 };
+    for (int i = 0; i < TRIALS; i++) checked += param_integral_trial(&counts);
     rng_state = outer;
-    assert(checked >= TRIALS / 2 && refused == 0);
-    printf("  test_prop_param_integrals PASSED (%d of %d specialized answers checked by their derivative)\n", checked, TRIALS);
+    assert(checked >= TRIALS / 2 && counts.refused == 0 && counts.specials > 0);
+    printf("  test_prop_param_integrals PASSED (%d of %d specialized answers and %d at special values checked by their derivative)\n",
+           checked, TRIALS, counts.specials);
 }
 
 static void test_reg_parser_rejects_partial(void) {

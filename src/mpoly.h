@@ -52,6 +52,8 @@ bool  mv_sqrt(const MPoly* a, MPoly* root);
 // a = unit·p, p with integer coefficients of gcd 1 and a positive leading coefficient; p returned, unit in *unit
 MPoly mv_primitive(const MPoly* a, Rational* unit);
 
+// a with letter replaced by the polynomial value
+MPoly mv_substitute(const MPoly* a, char letter, const MPoly* value);
 // a with each parameter replaced by values[letter - 'a'] (x kept): a polynomial in x
 Polynomial* mv_specialize(const MPoly* a, const Rational* values);
 MPoly mv_from_poly(const Polynomial* p);                // a polynomial in x

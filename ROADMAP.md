@@ -31,11 +31,9 @@ depend on, the languages most users work in, and integrals they can actually sta
       over K (multivariate factoring, which `factor` with parameters needs too), or Lazard–Rioboo–Trager with
       RootSums over K.
 
-    Also left:
-    the special values the conditions exclude (`1/(a*x+b)` at `a = 0`: substitute and recurse when a condition is
-    one letter), denominators printed factored instead of expanded (`-1/2 / (b^3*x^2 + 2*a*b^2*x + a^2*b)` is
-    `-1/(2*b*(a + b*x)^2)`), definite integrals, and `ps_integrate` in the public API (one `Expr*` cannot carry
-    cases). For users, this is
+    Special values solvable for one letter (`a = 0`, `a = b`), factored denominators and the
+    C API (`ps_integrate_cases`) are done. Also left: special values of other conditions (`4*a*c - b^2 = 0`),
+    numerators printed factored (`(a*g - b*f)^2`), and definite integrals. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization
     each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 35,411 solved, 14,367

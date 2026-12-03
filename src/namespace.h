@@ -131,6 +131,7 @@
 #define free_expr ps_expr_free
 #define free_factorization ps_factorization_free
 #define free_param_integral psi_free_param_integral
+#define free_param_lines psi_free_param_lines
 #define free_pf_decomp psi_free_pf_decomp
 #define free_polynomial ps_poly_free
 #define free_solutions ps_solutions_free
@@ -283,6 +284,7 @@
 #define mv_scale psi_mv_scale
 #define mv_specialize psi_mv_specialize
 #define mv_sqrt psi_mv_sqrt
+#define mv_substitute psi_mv_substitute
 #define mv_times_power psi_mv_times_power
 #define mv_to_poly psi_mv_to_poly
 #define mv_var psi_mv_var
@@ -292,8 +294,10 @@
 #define param_expr psi_param_expr
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
+#define param_lines psi_param_lines
 #define param_sign psi_param_sign
 #define param_specialize psi_param_specialize
+#define param_substitute psi_param_substitute
 #define param_to_pfrac psi_param_to_pfrac
 #define parse_and_simplify ps_parse_simplify
 #define parse_assumptions psi_parse_assumptions
@@ -346,6 +350,7 @@
 #define pq_has_params psi_pq_has_params
 #define pq_has_x psi_pq_has_x
 #define pq_is_atomic psi_pq_is_atomic
+#define pq_is_power psi_pq_is_power
 #define pq_is_zero psi_pq_is_zero
 #define pq_make psi_pq_make
 #define pq_mul psi_pq_mul

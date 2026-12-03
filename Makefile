@@ -95,7 +95,7 @@ clash: $(LIB_TARGET) $(SHARED_TARGET)
 	./build/clash_static && ./build/clash_shared
 
 # the README's library examples, built against the library and run
-EXAMPLES = rationals polynomials factor_solve expressions integrate definite linear big_numbers
+EXAMPLES = rationals polynomials factor_solve expressions integrate definite parameters linear big_numbers
 EXAMPLE_BINS = $(addprefix examples/,$(EXAMPLES))
 
 examples/%: examples/%.c $(LIB_TARGET) include/polysolver.h

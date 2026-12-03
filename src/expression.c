@@ -538,8 +538,10 @@ static bool is_tan(const Expr* e) {
 static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     bool lp = is_sum(left);
     bool monic_power = right->type == EXPR_POLY && right->poly->head && !right->poly->head->next && rat_is_one(&right->poly->head->coeff);
-    bool rp = (right->type == EXPR_BINOP && !is_tan(right)) || is_sum(right) || (right->type == EXPR_POLY && !monic_power)   // / (3x), not / 3x
-           || (right->type == EXPR_PFRAC && !pq_is_atomic(right->pfrac));                                               // / (2*a)
+    bool power = right->type == EXPR_BINOP && right->binop.op == OP_POW && right->binop.left->type == EXPR_PFRAC   // / (c*g - d*f)^3
+              && !is_neg_const(right->binop.right);
+    bool rp = (right->type == EXPR_BINOP && !is_tan(right) && !power) || is_sum(right) || (right->type == EXPR_POLY && !monic_power)   // / (3x), not / 3x
+           || (right->type == EXPR_PFRAC && !pq_is_atomic(right->pfrac) && !pq_is_power(right->pfrac));                                               // / (2*a)
     if (lp) sb_append(sb, "(");
     expr_to_string_impl(left, sb);
     if (lp) sb_append(sb, ")");
@@ -588,7 +590,8 @@ static void emit_pow(const Expr* base, const Expr* exp, StrBuf* sb) {
         rat_clear(&pos_exp);
         return;
     }
-    bool needs_parens = (base->type == EXPR_BINOP && !is_tan(base)) || (base->type == EXPR_POLY && !is_plain_x(base)) || base->type == EXPR_RATIONAL_FN;
+    bool needs_parens = (base->type == EXPR_BINOP && !is_tan(base)) || (base->type == EXPR_POLY && !is_plain_x(base)) || base->type == EXPR_RATIONAL_FN
+                     || (base->type == EXPR_PFRAC && !pq_is_atomic(base->pfrac));
     if (needs_parens) sb_append(sb, "(");
     expr_to_string_impl(base, sb);
     if (needs_parens) sb_append(sb, ")");

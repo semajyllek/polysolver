@@ -148,34 +148,61 @@ int param_hints(const Expr* e, MPoly** out) {
     return h.n;
 }
 
-// --- specialization ---
+// --- specialization and substitution ---
 
-// a fraction of e at the values: num/den in Q[x], NULL when den becomes 0
-static Expr* specialized_pfrac(const PFrac* p, const Rational* values) {
-    Polynomial* num = mv_specialize(&p->num, values), *den = mv_specialize(&p->den, values);
-    if (poly_is_zero(den)) { free_polynomial(num); free_polynomial(den); return NULL; }
-    return create_rational_fn(num, den);
+// what replaces the leaves: the values of all parameters, or one letter's polynomial
+typedef struct {
+    const Rational* values;         // NULL for a substitution
+    char letter;
+    const MPoly* value;
+} Replacement;
+
+static Expr* replaced(const Expr* e, const Replacement* r);
+
+// a fraction with the replacement made, NULL when its denominator becomes 0
+static Expr* replaced_pfrac(const PFrac* p, const Replacement* r) {
+    if (r->values) {
+        Polynomial* num = mv_specialize(&p->num, r->values), *den = mv_specialize(&p->den, r->values);
+        if (poly_is_zero(den)) { free_polynomial(num); free_polynomial(den); return NULL; }
+        return create_rational_fn(num, den);
+    }
+    PFrac q;
+    if (!pq_make(mv_substitute(&p->num, r->letter, r->value), mv_substitute(&p->den, r->letter, r->value), &q)) return NULL;
+    return param_expr(q);
 }
 
-// a node with its children specialized; NULL when one of them is
-static Expr* specialized_node(const Expr* e, const Rational* values) {
+// a parameter's replacement (itself when another letter is substituted)
+static Expr* replaced_param(const Expr* e, const Replacement* r) {
+    char l = e->var_name[0];
+    if (r->values) return create_const_rat(&r->values[l - 'a']);
+    return l == r->letter ? param_expr(pq_from_mp(mv_copy(r->value))) : expr_copy(e);
+}
+
+// a node with its children replaced; NULL when one of them is
+static Expr* replaced_node(const Expr* e, const Replacement* r) {
     if (e->type == EXPR_BINOP) {
-        Expr* l = param_specialize(e->binop.left, values), *r = l ? param_specialize(e->binop.right, values) : NULL;
-        if (!r) { if (l) free_expr(l); return NULL; }
-        return create_binop_expr(e->binop.op, l, r);
+        Expr* l = replaced(e->binop.left, r), *rt = l ? replaced(e->binop.right, r) : NULL;
+        if (!rt) { if (l) free_expr(l); return NULL; }
+        return create_binop_expr(e->binop.op, l, rt);
     }
     const Expr* child = e->type == EXPR_NEG ? e->operand : e->type == EXPR_LN ? e->ln_arg : e->fn_arg;
-    Expr* c = param_specialize(child, values);
+    Expr* c = replaced(child, r);
     if (!c) return NULL;
     if (e->type == EXPR_NEG) return create_neg(c);
     return e->type == EXPR_LN ? create_ln(c) : create_function(e->type, c);
 }
 
-Expr* param_specialize(const Expr* e, const Rational* values) {
+static Expr* replaced(const Expr* e, const Replacement* r) {
     switch (e->type) {
-        case EXPR_PARAM: return create_const_rat(&values[e->var_name[0] - 'a']);
-        case EXPR_PFRAC: return specialized_pfrac(e->pfrac, values);
-        case EXPR_BINOP: case EXPR_NEG: case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: return specialized_node(e, values);
+        case EXPR_PARAM: return replaced_param(e, r);
+        case EXPR_PFRAC: return replaced_pfrac(e->pfrac, r);
+        case EXPR_BINOP: case EXPR_NEG: case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN:
+        case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+            return replaced_node(e, r);
         default: return expr_copy(e);
     }
 }
+
+Expr* param_specialize(const Expr* e, const Rational* values) { return replaced(e, &(Replacement){ values, 0, NULL }); }
+
+Expr* param_substitute(const Expr* e, char letter, const MPoly* value) { return replaced(e, &(Replacement){ NULL, letter, value }); }

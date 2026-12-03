@@ -227,17 +227,19 @@ RootSum(253381t^5 - 160t^3 - 80t^2 - 15t - 1, t -> t * ln(x + (-16216384/16875t^
 
 ### Integrate with parameters
 
-Rational functions in `x` and parameters integrate over Q(a, b, ...). When the answer depends on a sign, such as atan for `a > 0` and a log ratio for `a < 0`, each case is printed on its own `if` line. The last line lists the conditions every case needs, such as `a != 0`. `--assume` gives the signs of single letters, which picks the case and drops the conditions it settles. Factors the input writes, such as `(x+a)*(x+b)`, are kept. A factor of degree 3 or more with parameters in it that the input does not split is refused, since factoring over the parameters is not supported yet.
+Rational functions in `x` and parameters integrate over Q(a, b, ...). When the answer depends on a sign, such as atan for `a > 0` and a log ratio for `a < 0`, each case is printed on its own `if` line. The `provided` line lists the conditions those cases need, such as `a != 0`. A condition that can be solved for one letter (`a != 0`, `a - b != 0`) is then integrated there too, and the result is given on its own `if a = 0 ...` line, with its own conditions. Denominators are printed factored. `--assume` gives the signs of single letters, which picks the case and drops the conditions it settles. Factors the input writes, such as `(x+a)*(x+b)`, are kept. A factor of degree 3 or more with parameters in it that the input does not split is refused, since factoring over the parameters is not supported yet.
 
 ```console
 $ ./polysolver integrate "1/(a*x+b)"
 ln(abs(a*x + b)) / a
 provided a != 0
+if a = 0 and b != 0: x / b
 
 $ ./polysolver integrate "1/(x^2+a)"
 if a > 0: atan(x / sqrt(a)) / sqrt(a)
 if a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))
 provided a != 0
+if a = 0: -1 / x
 
 $ ./polysolver integrate "(c+d*x)/(a+b*x^2)" --assume "a > 0, b > 0"
 d * ln(abs(b*x^2 + a)) / (2*b) + c * atan(b*x / sqrt(a*b)) / sqrt(a*b)
@@ -245,6 +247,12 @@ d * ln(abs(b*x^2 + a)) / (2*b) + c * atan(b*x / sqrt(a*b)) / sqrt(a*b)
 $ ./polysolver integrate "1/((x+a)*(x+b))"
 -ln(abs(x + a)) / (a - b) + ln(abs(x + b)) / (a - b)
 provided a - b != 0
+if a = b: -1 / (x + b)
+
+$ ./polysolver integrate "1/(a+b*x)^3"
+-1 / (2*b * (b*x + a)^2)
+provided b != 0
+if b = 0 and a != 0: x / a^3
 ```
 
 ### Integrate with exp
@@ -1169,6 +1177,57 @@ Output:
 ∫ 1/x             on [-1, 1]: error: the integrand has a pole in [a, b], so the integral diverges
 ```
 
+### Integrals with parameters
+
+`ps_integrate_cases` integrates a rational function in `x` and parameters. It returns every answer with the condition it holds under: the sign cases, the conditions such as `a != 0`, and the special values such as `a = 0`. `ps_integrate` returns one expression, so it refuses parameters.
+
+```c
+// examples/parameters.c
+#include "polysolver.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static void cases(const char* text, const char* assumptions) {
+    const char* reason = NULL;
+    ps_expr* f = ps_parse(text);
+    ps_cases* c = ps_integrate_cases(f, assumptions, &reason);
+    printf("∫ %s%s%s:\n", text, assumptions ? " assuming " : "", assumptions ? assumptions : "");
+    if (!c) printf("  not integrated: %s\n", reason);
+    for (int i = 0; c && i < ps_cases_count(c); i++) {
+        char* s = ps_expr_to_string(ps_cases_answer(c, i));
+        const char* when = ps_cases_condition(c, i);
+        printf("  %s%s%s\n", s, *when ? "   when " : "", when);
+        free(s);
+    }
+    ps_cases_free(c);
+    ps_expr_free(f);
+}
+
+int main(void) {
+    cases("1/(a*x+b)", NULL);
+    cases("1/(x^2+a)", NULL);
+    cases("1/(x^2+a)", "a > 0");
+    cases("1/(x^3+a)", NULL);                       // a cubic with a parameter: not split without factoring
+    return 0;
+}
+```
+
+Output:
+
+```text
+∫ 1/(a*x+b):
+  ln(abs(a*x + b)) / a   when a != 0
+  x / b   when a = 0 and b != 0
+∫ 1/(x^2+a):
+  atan(x / sqrt(a)) / sqrt(a)   when a > 0
+  ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))   when a < 0
+  -1 / x   when a = 0
+∫ 1/(x^2+a) assuming a > 0:
+  atan(x / sqrt(a)) / sqrt(a)
+∫ 1/(x^3+a):
+  not integrated: the denominator has a factor of degree 3 or more in x that the input does not split (factoring over the parameters is not supported yet)
+```
+
 ### Linear algebra
 
 `PS_MAT_AT(m, r, c)` is the `ps_rational` at row r, column c. `ps_linsys_solve` reports `PS_LINSYS_UNIQUE`, `PS_LINSYS_INCONSISTENT` or `PS_LINSYS_INFINITE` along with the rank.
@@ -1321,7 +1380,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
-- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. They are not supported in functions (`exp(a*x)`), roots and other fractional exponents (`x^a`, `sqrt(a+x)`), `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, but does not give the answer for those special values (`1/(a*x+b)` at `a = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
+- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. They are not supported in functions (`exp(a*x)`), roots and other fractional exponents (`x^a`, `sqrt(a+x)`), `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
