@@ -21,10 +21,11 @@ bool        sqrt_pair_of(const Expr* e, const PFrac* q, SqrtPair* out);     // e
 bool        quad_half_power(const Expr* e, long* k);   // e = B^(k/2), k odd (sqrt: k = 1); false otherwise
 const Expr* quad_root_base(const Expr* e);             // B of such a node
 
-// ∫ f = algebraic + ∫ rest, with rest = a + V/(D*·y) having only simple poles in x
+// ∫ f = algebraic + ∫ rational + ∫ rest, with rest = V/(D*·y) having only simple poles in x
 typedef struct {
     Expr* algebraic;            // (U/D⁻)·sqrt(Q); NULL when U = 0
-    Expr* rest;                 // NULL when 0
+    Expr* rational;             // a, NULL when 0 (integrated apart: Euler's substitution would swell a polynomial)
+    Expr* rest;                 // V/(D*·sqrt(Q)), NULL when 0
     ParamAnswer conditions;     // the denominators of the solution, as conditions p ≠ 0
 } QuadReduction;
 
@@ -32,6 +33,9 @@ typedef struct {
 // denominator of b·q and no polynomial part) or the linear system has no solution (a pole where q vanishes)
 bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, QuadReduction* out);
 void quad_reduction_free(QuadReduction* r);
+
+// into ← into + from (from freed) when one of them is a single case without signs; false otherwise (paramquadeven.c)
+bool param_join(ParamIntegral* into, ParamIntegral* from);
 
 // ∫ b·sqrt(q) for q = α·x² + γ when b·q's denominator has a factor besides x and q: s = sqrt(q) for b's odd part,
 // w = x/sqrt(q) for its even part, both rational (paramquadeven.c); false when it does not apply

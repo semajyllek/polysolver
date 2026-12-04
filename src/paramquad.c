@@ -1052,11 +1052,19 @@ static void add_condition(ParamIntegral* out, const MPoly* p) {
     out->nonzero[out->n_nonzero++] = mv_copy(p);
 }
 
-// ∫ f = algebraic + ∫ rest: the rest integrated (Euler's substitution, or rationally), the algebraic part added to
-// every case and its conditions to out's
+// ∫ f = algebraic + ∫ rational + ∫ rest: each integrated (rationally, by Euler's substitution) and joined, the
+// algebraic part added to every case and its conditions to out's
 static bool reduced_integral(const QuadReduction* red, const ParamAssumptions* assume, ParamIntegral* out) {
-    if (red->rest && !integrate_params_generic(red->rest, assume, out)) return false;
-    if (!red->rest) {                                   // purely algebraic: one case
+    const Expr* pieces[2] = { red->rational, red->rest };   // integrated apart and joined (one of them a single case)
+    bool have = false;
+    for (int i = 0; i < 2; i++) {
+        if (!pieces[i]) continue;
+        ParamIntegral part = { 0 };
+        if (!integrate_params_generic(pieces[i], assume, have ? &part : out)) { if (have) free_param_integral(out); return false; }
+        if (have && !param_join(out, &part)) { free_param_integral(&part); free_param_integral(out); return false; }
+        have = true;
+    }
+    if (!have) {                                        // purely algebraic: one case
         out->cases = malloc(sizeof(ParamCase));
         out->cases[0] = (ParamCase){ NULL, 0, red->algebraic ? expr_copy(red->algebraic) : create_const(0) };
         out->n_cases = 1;

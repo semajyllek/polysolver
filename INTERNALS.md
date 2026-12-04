@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`, `paramhalf.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -616,6 +616,15 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 - **The integral in u:** it goes to the router, which takes it down the exp/sin/cos path (`paramexp.c`).
 - **Back:** sin(k·u) and cos(k·u) come from (cos u + i·sin u)^k, and exp(k·u) from (L + sqrt(R))^k, where exp(−u) = 1/(L + sqrt(R)). All are pairs over sqrt(R).
 - **The answer collected:** the answer is mapped to a pair over K(x, w), with w standing for u, and printed as Σ_j (A_j + B_j·sqrt(R))·F^j from the highest power down. Answers with ln or atan go back term by term instead.
+
+**exp of inverse functions and proportional radicands (`paraminv.c`, `paramratio.c`).** exp(k·F(L)) with k an integer is written algebraically before anything else, then routed like any root integrand:
+- **atanh:** ((1 + L)/(1 − L))^(k/2). For odd k and L a polynomial, the odd half is sqrt(1 − L²)/(1 − L), since 1 − L > 0 on the domain.
+- **asinh:** (L + sqrt(L² + 1))^k.
+- **acosh is not rewritten.** With principal branches, exp(acosh L) = L + sqrt(L − 1)·sqrt(L + 1), which equals L − sqrt(L² − 1) for L ≤ −1, where it is still real. The judge caught L + sqrt(L² − 1) wrong there.
+
+A root of κ·Q, with κ in K, beside Q is merged when it is a factor of a product. The rewritten integrand has sqrt(Q) in its place, and the answer is multiplied by (sqrt(κQ)/sqrt(Q))^e, which is locally constant, with e the effective exponent as for half-angle squares. The router merges onto the radicand with the fewest letters. The u = F(L) substitution merges onto F's R first, so (d − c²d·x²)^(k/2) cofactors fit.
+
+**The reduction's rational part.** After the reduction to simple poles (`paramquadred.c`), the rational part a is integrated apart from V/(D*·sqrt(Q)) and the two are joined, when one is a single case. Through Euler's substitution, a polynomial a had become powers of 11 in t, and double-precision checks then lost to cancellation.
 
 **asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
 

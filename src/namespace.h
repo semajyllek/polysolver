@@ -313,7 +313,12 @@
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
 #define param_inverse_by_substitution psi_param_inverse_by_substitution
+#define param_join psi_param_join
 #define param_lines psi_param_lines
+#define param_merge_apply psi_param_merge_apply
+#define param_merge_free psi_param_merge_free
+#define param_merge_onto psi_param_merge_onto
+#define param_merge_roots psi_param_merge_roots
 #define param_sign psi_param_sign
 #define param_single_inverse psi_param_single_inverse
 #define param_spare_letter psi_param_spare_letter

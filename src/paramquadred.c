@@ -400,14 +400,12 @@ static Expr* algebraic_part(const Shape* s, const Solution* sol, const PFrac* q,
     return out;
 }
 
-// a + V/(D*·sqrt(Q)); NULL for 0
-static Expr* rest_part(const PFrac* a, const Shape* s, const Solution* sol, const PFrac* q) {
-    Expr* out = pq_is_zero(a) ? NULL : param_expr(pq_copy(a));
-    if (pq_is_zero(&sol->v)) return out;
+// V/(D*·sqrt(Q)); NULL for 0
+static Expr* rest_part(const Shape* s, const Solution* sol, const PFrac* q) {
+    if (pq_is_zero(&sol->v)) return NULL;
     PFrac over;
     pq_div(&sol->v, &s->simple, &over);
-    Expr* term = create_div(param_expr(over), root_of(q));
-    return out ? create_add(out, term) : term;
+    return create_div(param_expr(over), root_of(q));
 }
 
 bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, QuadReduction* out) {
@@ -420,9 +418,10 @@ bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions
     if (ok) {
         ok = solve_shape(&s, &sol);
         if (ok) {
-            *out = (QuadReduction){ NULL, NULL, { .assume = assume } };
+            *out = (QuadReduction){ NULL, NULL, NULL, { .assume = assume } };
             out->algebraic = algebraic_part(&s, &sol, q, &out->conditions);
-            out->rest = rest_part(&f.a, &s, &sol, q);
+            out->rational = pq_is_zero(&f.a) ? NULL : param_expr(pq_copy(&f.a));
+            out->rest = rest_part(&s, &sol, q);
             pq_free(&sol.u); pq_free(&sol.v);
         }
         shape_free(&s);
@@ -433,6 +432,7 @@ bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions
 
 void quad_reduction_free(QuadReduction* r) {
     if (r->algebraic) free_expr(r->algebraic);
+    if (r->rational) free_expr(r->rational);
     if (r->rest) free_expr(r->rest);
     answer_free(&r->conditions);
 }

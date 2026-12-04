@@ -1290,10 +1290,24 @@ static void test_reg_param_inverse(void) {
                "1/3 / c * asin(c*x)^3\nprovided c != 0");
     expect_str(param_integral_str("asinh(c*x)^2", NULL),                  // exp(±u) back through c·x + sqrt(R)
                "x * asinh(c*x)^2 - 2 / c * sqrt(c^2*x^2 + 1) * asinh(c*x) + 2x\nprovided c != 0");
+    expect_str(param_integral_str("exp(2*atanh(a*x))*x^2", NULL),          // exp(2·atanh(a·x)) = (1 + a·x)/(1 − a·x)
+               "(-1/3*a^2*x^3 - a*x^2 - 2*x) / a^2 - 2 * ln(abs(a*x - 1)) / a^3\nprovided a != 0");
+    char* odd = param_integral_str("exp(atanh(a*x))/(c-a^2*c*x^2)^5", NULL);   // odd: sqrt(1 − a²x²)/(1 − a·x)
+    assert(odd && strstr(odd, "provided a != 0, c != 0"));
+    free(odd);
+    char* sinh = param_integral_str("x^3*exp(asinh(a+b*x))", NULL);        // (L + sqrt(L² + 1))^k
+    assert(sinh && strstr(sinh, "sqrt(b^2*x^2 + 2*a*b*x + a^2 + 1)"));
+    free(sinh);
+    char* cofactor = param_integral_str("asin(c*x)^2*sqrt(d-c^2*d*x^2)", NULL);   // sqrt(d − c²d·x²) over 1 − c²x²
+    assert(cofactor && strstr(cofactor, "sqrt(-c^2*d*x^2 + d) / sqrt(-c^2*x^2 + 1) * (1/6 / c * asin(c*x)^3"));
+    free(cofactor);
+    expect_str(param_integral_str("x*sqrt(c-a^2*c*x^2)/sqrt(1-a^2*x^2)", NULL),   // proportional radicands merged
+               "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0");
+    assert(!param_integral_str("x*exp(acosh(a+b*x))", NULL));              // L − sqrt(L² − 1) for L <= −1: not rewritten
     assert(!param_integral_str("x/asin(c*x)", NULL));                      // Si/Ci
     assert(!param_integral_str("atan(a*x)^2", NULL));
     assert(!param_integral_str("asin(a*x)*acos(a*x)", NULL));
-    printf("  test_reg_param_inverse PASSED (9 answers, 4 refused)\n");
+    printf("  test_reg_param_inverse PASSED (14 answers, 5 refused)\n");
 }
 
 // a random integrand P·F(L)^k: F an inverse function, P a small polynomial, L linear, k = 1 .. 3, sometimes over x^j
@@ -1302,7 +1316,18 @@ static char* random_inverse_integrand(void) {
     static const char* ARGS[] = { "a*x", "(a*x+b)", "(x+a)", "(2*x+b)" };
     static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "-3" };
     StrBuf sb = sb_new();
-    sb_appendf(&sb, "(%s*x^%ld+%s)*%s(%s)^%ld", COEFFS[rnd(0, 5)], rnd(0, 3), COEFFS[rnd(0, 5)], FUNCS[rnd(0, 5)], ARGS[rnd(0, 3)], rnd(1, 3));
+    long form = rnd(0, 3), f = rnd(0, 5);
+    if (form == 3) {                                                       // exp(k·atanh or asinh): algebraic
+        static const char* EXPF[] = { "atanh", "asinh" };
+        sb_appendf(&sb, "(%s*x^%ld+%s)*exp(%ld*%s(%s))", COEFFS[rnd(0, 5)], rnd(0, 2), COEFFS[rnd(0, 5)], rnd(1, 3), EXPF[rnd(0, 1)], ARGS[rnd(0, 3)]);
+        return sb_finish(&sb);
+    }
+    bool cofactor = form == 2 && f != 2 && f != 5;                         // b·R(a·x)^(k/2), R = 1 − L², 1 + L², L² − 1
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s(%s)^%ld", COEFFS[rnd(0, 5)], rnd(0, 3), COEFFS[rnd(0, 5)], FUNCS[f], cofactor ? "a*x" : ARGS[rnd(0, 3)], rnd(1, 3));
+    if (cofactor) {
+        static const char* R[] = { "(b-b*a^2*x^2)", "(b-b*a^2*x^2)", "", "(b+b*a^2*x^2)", "(b*a^2*x^2-b)" };
+        sb_appendf(&sb, "*%s^(%ld/2)", R[f], 2 * rnd(0, 1) + 1);
+    }
     if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(2, 3));
     return sb_finish(&sb);
 }

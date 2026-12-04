@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **exp of inverse functions, and proportional radicands (parameters):** `exp(2*atanh(a*x))*x^2`,
+  `exp(atanh(a*x))/(c-a^2*c*x^2)^5`, `x^3*exp(asinh(a+b*x))`, and inverse functions with cofactors like
+  `asin(c*x)^2*sqrt(d-c^2*d*x^2)`.
+  - **exp(k·atanh L)** is ((1 + L)/(1 − L))^(k/2). For k odd and L a polynomial, the odd half is
+    sqrt(1 − L²)/(1 − L), since 1 − L > 0 on the domain. **exp(k·asinh L)** is (L + sqrt(L² + 1))^k. The result goes
+    to the root paths.
+  - **exp(acosh L) is not rewritten:** under principal branches it is L + sqrt(L − 1)·sqrt(L + 1), which is
+    L − sqrt(L² − 1) for L ≤ −1, where it is still real. The judge caught the shorter form wrong there (9 rows) before
+    release.
+  - **Proportional radicands** (`paramratio.c`): a root of κ·Q beside one of Q, as a factor of a product, is written
+    over Q and the answer multiplied by (sqrt(κ·Q)/sqrt(Q))^e, which is locally constant. It is used in the router
+    and in the u = F(L) substitution, where cofactors (d − c²d·x²)^(k/2) are rewritten onto 1 − c²x².
+  - **The reduction's rational part** is now integrated apart from its root part, and the two are joined. Euler's
+    substitution had swelled the polynomial in `(b*x^2-3)*exp(3*asinh(a*x+b))` to powers of 11, and the property
+    test's double-precision check lost to the cancellation. 13 earlier answers print shorter.
+  - **Benchmark (targeted):** the benchmark's judge on 8,480 inverse-function rows, 1,327 rows with different
+    radicands and 600 solved rows gives 1,097 newly solved, 0 wrong. The solved rows are all still solved. The full
+    table is refreshed at the next full run.
 - **Half-angle squares with parameters:** `sqrt(a+a*cos(x))`, `(a+a*sin(c+d*x))^(3/2)`, `1/sqrt(a-a*cos(x))`,
   `(a-a*sin(x)^2)^(3/2)` and products like `sqrt(a+a*sin(x))*sqrt(c-c*sin(x))`, with no sign cases.
   - **How:** a base κ·(1 ± cos θ), κ·(1 ± sin θ) or κ·(1 − sin² θ) is a constant times a square w², with

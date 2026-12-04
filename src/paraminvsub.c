@@ -339,9 +339,12 @@ static bool all_back(ParamIntegral* out, const Inverse* inv, char w) {
     return ok;
 }
 
-bool param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+bool param_inverse_by_substitution(const Expr* e0, const ParamAssumptions* assume, ParamIntegral* out) {
     Inverse inv;
-    if (!inverse_of(e, &inv)) { out->reason = "an inverse function of an argument that is not linear in x (with parameters)"; return false; }
+    if (!inverse_of(e0, &inv)) { out->reason = "an inverse function of an argument that is not linear in x (with parameters)"; return false; }
+    ParamMerge m = { NULL, NULL };                      // (d − c²d·x²)^(k/2) written over R = 1 − c²x², a factor apart
+    bool merged = param_merge_onto(e0, &inv.radicand, &m);
+    const Expr* e = merged ? m.rewritten : e0;
     char p = param_spare_letter(e);
     Expr* integrand = integrand_in_u(e, &inv, p);
     bool ok = integrand != NULL;
@@ -351,6 +354,8 @@ bool param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume
         free_expr(integrand);
         if (ok && !all_back(out, &inv, p)) { free_param_integral(out); *out = (ParamIntegral){ 0 }; out->reason = "an answer in u = F(L) that does not go back to x"; ok = false; }
     }
+    if (ok && merged) param_merge_apply(&m, out);
+    if (merged) param_merge_free(&m);
     inverse_free(&inv);
     return ok;
 }

@@ -853,6 +853,20 @@ static bool plain_exp_integral(const Expr* e, ParamIntegral* out) {
     return true;
 }
 
+// ∫ f with proportional radicands merged (one radicand fewer), times the locally constant ratio; false (out's reason
+// kept) when there are none
+static bool merged_integral(const Expr* e, const Level* level, ParamIntegral* out) {
+    ParamMerge m = { NULL, NULL };
+    if (!param_merge_roots(e, &m)) return false;
+    const char* why = out->reason;
+    *out = (ParamIntegral){ 0 };
+    bool ok = integrate_params_generic(m.rewritten, level->assume, out);
+    if (ok) param_merge_apply(&m, out);
+    else { *out = (ParamIntegral){ 0 }; out->reason = why; }
+    param_merge_free(&m);
+    return ok;
+}
+
 // rational functions, or sums of them times exponentials (paramexp.c), roots, logs and inverse functions
 static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out) {
     if (expr_has_param(e) && (expr_has_inverse(e) || expr_has_atan(e))) return integrate_inverse_params(e, level->assume, out);
@@ -862,6 +876,7 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
         *out = (ParamIntegral){ 0 };
         if (integrate_quadratic_root(e, level->assume, out)) return true;
         if (strstr(out->reason, "roots other than") || strstr(out->reason, "no square root")) out->reason = linear;
+        if (merged_integral(e, level, out)) return true;   // sqrt(c − c·a²x²) beside sqrt(1 − a²x²)
         if (expr_has_exp(e) || expr_has_trig(e)) {      // a root of an expression in exp, sin and cos: t = exp(H), tan(H)
             const char* why = out->reason;
             *out = (ParamIntegral){ 0 };

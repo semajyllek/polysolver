@@ -134,6 +134,18 @@ bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assum
 // ∫ f dx when every root is B^(k/2) with B a constant times a square (κ·(1 ± cos θ), κ·(1 ± sin θ), κ·(1 − sin² θ)):
 // the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason
 bool  integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// roots of proportional radicands merged (paramratio.c): f = ratio · rewritten, ratio = Π (sqrt(κ·Q)/sqrt(Q))^e locally
+// constant, rewritten with every such root written as a root of Q
+typedef struct {
+    Expr* rewritten;
+    Expr* ratio;
+} ParamMerge;
+// onto the radicand q; false when no root is proportional to q, or one is not a factor of a product
+bool  param_merge_onto(const Expr* e, const struct PFrac* q, ParamMerge* out);
+// onto a radicand of e that another is proportional to (the one with the fewest letters)
+bool  param_merge_roots(const Expr* e, ParamMerge* out);
+void  param_merge_apply(const ParamMerge* m, ParamIntegral* r);     // every answer times the ratio
+void  param_merge_free(ParamMerge* m);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition

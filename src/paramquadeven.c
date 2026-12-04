@@ -191,8 +191,7 @@ static bool integrated_back(PFrac g, const Expr* back, const PFrac hints[2], con
 // a single case without signs
 static bool single(const ParamIntegral* r) { return r->n_cases == 1 && r->cases[0].n_signs == 0; }
 
-// into ← into + from when one of them is a single case; false otherwise
-static bool joined(ParamIntegral* into, ParamIntegral* from) {
+bool param_join(ParamIntegral* into, ParamIntegral* from) {
     if (!single(into) && !single(from)) return false;
     ParamIntegral* one = single(into) ? into : from, *many = one == into ? from : into;
     for (int i = 0; i < many->n_cases; i++) many->cases[i].answer = create_add(expr_copy(one->cases[0].answer), many->cases[i].answer);
@@ -232,7 +231,7 @@ static bool both_parts(const Parts* p, const Even* r, const ParamAssumptions* as
     if (ok && has_even) {
         ParamIntegral second = { 0 };
         bool filled = even_in_w(&p->even, r, &g) && integrated_back(g, w_back, w_hints, assume, has_odd ? &second : out);
-        ok = filled && (!has_odd || joined(out, &second));           // joined frees second
+        ok = filled && (!has_odd || param_join(out, &second));           // joined frees second
         if (filled && has_odd && !ok) free_param_integral(&second);
         if (!ok && has_odd) free_param_integral(out);
     }
