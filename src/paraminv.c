@@ -46,13 +46,13 @@ static void find_inverse(const Expr* e, Found* f) {
 }
 
 // e with every copy of the node (by its text) replaced by the letter
-static Expr* with_letter(const Expr* e, const char* text, const char* letter) {
+Expr* param_with_letter(const Expr* e, const char* text, const char* letter) {
     if (is_inverse_node(e)) return same_text(e, text) ? create_var(letter) : expr_copy(e);
     switch (e->type) {
-        case EXPR_BINOP: return create_binop_expr(e->binop.op, with_letter(e->binop.left, text, letter), with_letter(e->binop.right, text, letter));
-        case EXPR_NEG: return create_neg(with_letter(e->operand, text, letter));
-        case EXPR_LN: return create_ln(with_letter(e->ln_arg, text, letter));
-        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return create_function(e->type, with_letter(e->fn_arg, text, letter));
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, param_with_letter(e->binop.left, text, letter), param_with_letter(e->binop.right, text, letter));
+        case EXPR_NEG: return create_neg(param_with_letter(e->operand, text, letter));
+        case EXPR_LN: return create_ln(param_with_letter(e->ln_arg, text, letter));
+        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return create_function(e->type, param_with_letter(e->fn_arg, text, letter));
         default: return expr_copy(e);
     }
 }
@@ -77,7 +77,7 @@ static PFrac letter_coeff(const PFrac* f, char letter, int k) {
 static const char* split_of(const Expr* e, const Found* found, Split* s) {
     char letter = param_spare_letter(e), name[2] = { letter, 0 };
     if (!letter) return "no letter left for the inverse function";
-    Expr* lettered = with_letter(e, found->text, name);
+    Expr* lettered = param_with_letter(e, found->text, name);
     PFrac f;
     const char* why = NULL;
     bool ok = param_to_pfrac(lettered, &f, &why);
@@ -197,7 +197,15 @@ static bool assemble(const Split* s, const PFrac* G, Expr* rest, const ParamAssu
     return true;
 }
 
-bool integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+const Expr* param_single_inverse(const Expr* e) {
+    Found found = { NULL, NULL, false };
+    find_inverse(e, &found);
+    free(found.text);
+    return found.several ? NULL : found.node;
+}
+
+// ∫ f by parts; false with out->reason
+static bool by_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Found found = { NULL, NULL, false };
     find_inverse(e, &found);
     if (!found.node || found.several) { free(found.text); out->reason = "several inverse functions (with parameters)"; return false; }
@@ -216,4 +224,14 @@ bool integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, Par
     if (rest) free_expr(rest);
     derivative_free(&d); pq_free(&G); split_free(&s); free_param_integral(&g_integral);
     return ok;
+}
+
+bool integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    if (by_parts(e, assume, out)) return true;
+    const char* why = out->reason;                      // a power other than 1: u = F(L) for asin .. acosh
+    *out = (ParamIntegral){ 0 };
+    if (param_inverse_by_substitution(e, assume, out)) return true;
+    *out = (ParamIntegral){ 0 };
+    out->reason = why;
+    return false;
 }

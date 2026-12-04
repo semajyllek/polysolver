@@ -13,6 +13,11 @@ typedef struct {
 
 void        sqrt_pair_free(SqrtPair* p);
 SqrtPair    sqrt_pair_mul(const SqrtPair* u, const SqrtPair* v, const PFrac* q);   // with y² = q
+SqrtPair    sqrt_pair_const(PFrac a);                   // a + 0·y, a taken
+SqrtPair    sqrt_pair_add(const SqrtPair* u, const SqrtPair* v, int sign);
+bool        sqrt_pair_div(const SqrtPair* u, const SqrtPair* v, const PFrac* q, SqrtPair* out);   // false: norm 0
+bool        sqrt_pair_power(const SqrtPair* u, long n, const PFrac* q, SqrtPair* out);        // |n| ≤ 64
+bool        sqrt_pair_of(const Expr* e, const PFrac* q, SqrtPair* out);     // e as a + b·sqrt(q); false otherwise
 bool        quad_half_power(const Expr* e, long* k);   // e = B^(k/2), k odd (sqrt: k = 1); false otherwise
 const Expr* quad_root_base(const Expr* e);             // B of such a node
 

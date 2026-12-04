@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Powers of inverse functions with parameters:** asin, acos, asinh and acosh of a linear argument to any power,
+  times a polynomial and the matching square root, such as `asin(c*x)^2`, `x*acosh(c*x)^2`, `acos(a+b*x)^3` and
+  `asin(c*x)^2/sqrt(1-c^2*x^2)`.
+  - **How:** u = F(L), with L = sin, cos, sinh or cosh of u and the square root cos, sin, cosh or sinh of u, each
+    nonnegative on F's range. f·sqrt(R) is first written A + B·sqrt(R) in x, so the root's negative powers cancel
+    against dx. The integral in u goes to the exp/sin/cos path, and sin(k·u), cos(k·u) and exp(k·u) go back through
+    (cos u + i·sin u)^k and (L + sqrt(R))^k.
+  - **Answers by powers of F:** `x * asin(c*x)^2 + 2 / c * sqrt(-c^2*x^2 + 1) * asin(c*x) - 2x`.
+  - **Benchmark:** with parameters kept, Rubi goes from 16,358 to 16,625 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
 - **Inverse functions with parameters, by parts:** one asin, acos, atan, asinh, acosh or atanh to the first power
   times a rational function, such as `x*atan(a*x)`, `x^2*asin(c*x)`, `acosh(c*x)`, `atanh(c*x)/x^2` and
   `(d+z*x^2)*(a+b*atan(c*x))`.

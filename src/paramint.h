@@ -120,6 +120,13 @@ char  param_spare_letter(const Expr* e);
 // ∫ A + B·F(g) dx for one inverse function F (asin .. atanh, atan) with parameters, by parts (paraminv.c); false with
 // out->reason
 bool  integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// e with every inverse-function node printing as text replaced by the letter named (paraminv.c)
+Expr* param_with_letter(const Expr* e, const char* text, const char* letter);
+// the one inverse-function node of e (asin .. atanh, atan; copies alike), NULL for none or several (paraminv.c)
+const Expr* param_single_inverse(const Expr* e);
+// ∫ f dx by u = F(L) for asin, acos, asinh or acosh of a linear L, f rational in x, F(L) and the matching square root
+// (paraminvsub.c); false with out->reason
+bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition

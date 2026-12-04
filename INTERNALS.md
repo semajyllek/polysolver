@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -602,6 +602,12 @@ Then:
 - **acosh:** F' is g'/sqrt(g² − 1). That equals the textbook g'/(sqrt(g − 1)·sqrt(g + 1)) on its whole real domain g ≥ 1.
 
 The rest goes through the router, so its cases and conditions are the answer's, with G's conditions added. F(g) is written from g's reduced form and dropped when g = 0 and F(0) = 0.
+
+**Powers of inverse functions (`paraminvsub.c`).** When by parts declines, asin, acos, asinh and acosh of a linear L = a + b·x go through u = F(L). L becomes sin, cos, sinh or cosh of u. sqrt(R), with R = 1 − L², 1 + L² or L² − 1, becomes cos, sin, cosh or sinh of u, each nonnegative on F's range, and dx = ±sqrt(R)/b du (− for acos):
+- **The integrand:** F(L) is replaced by a spare letter p, and f·sqrt(R) is written A + B·sqrt(R) over K(x, p). The root's negative powers therefore cancel against dx: `asin(c*x)^2/sqrt(1-c^2*x^2)` is u²/c, not u²·cos u/(c·cos u), which the exp path would refuse. Then x = (s(u) − a)/b and p = u, with sinh and cosh written through exp(±u).
+- **The integral in u:** it goes to the router, which takes it down the exp/sin/cos path (`paramexp.c`).
+- **Back:** sin(k·u) and cos(k·u) come from (cos u + i·sin u)^k, and exp(k·u) from (L + sqrt(R))^k, where exp(−u) = 1/(L + sqrt(R)). All are pairs over sqrt(R).
+- **The answer collected:** the answer is mapped to a pair over K(x, w), with w standing for u, and printed as Σ_j (A_j + B_j·sqrt(R))·F^j from the highest power down. Answers with ln or atan go back term by term instead.
 
 **asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
 

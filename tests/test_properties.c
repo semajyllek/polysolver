@@ -1228,18 +1228,25 @@ static void test_reg_param_inverse(void) {
     assert(signed_root && !strstr(signed_root, "asin"));
     free(signed_root);
     assert(!param_integral_str("atan(a*x)/x", NULL));                      // a polylog
+    expect_str(param_integral_str("asin(c*x)^2", NULL),                   // u = asin(c·x), collected by powers of F
+               "x * asin(c*x)^2 + 2 / c * sqrt(-c^2*x^2 + 1) * asin(c*x) - 2x\nprovided c != 0");
+    expect_str(param_integral_str("asin(c*x)^2/sqrt(1-c^2*x^2)", NULL),   // the root cancels with dx in x-space
+               "1/3 / c * asin(c*x)^3\nprovided c != 0");
+    expect_str(param_integral_str("asinh(c*x)^2", NULL),                  // exp(±u) back through c·x + sqrt(R)
+               "x * asinh(c*x)^2 - 2 / c * sqrt(c^2*x^2 + 1) * asinh(c*x) + 2x\nprovided c != 0");
+    assert(!param_integral_str("x/asin(c*x)", NULL));                      // Si/Ci
     assert(!param_integral_str("atan(a*x)^2", NULL));
     assert(!param_integral_str("asin(a*x)*acos(a*x)", NULL));
-    printf("  test_reg_param_inverse PASSED (6 answers, 3 refused)\n");
+    printf("  test_reg_param_inverse PASSED (9 answers, 4 refused)\n");
 }
 
-// a random integrand P·F(L): F an inverse function, P a small polynomial, L linear, sometimes over x^k
+// a random integrand P·F(L)^k: F an inverse function, P a small polynomial, L linear, k = 1 .. 3, sometimes over x^j
 static char* random_inverse_integrand(void) {
     static const char* FUNCS[] = { "asin", "acos", "atan", "asinh", "acosh", "atanh" };
     static const char* ARGS[] = { "a*x", "(a*x+b)", "(x+a)", "(2*x+b)" };
     static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "-3" };
     StrBuf sb = sb_new();
-    sb_appendf(&sb, "(%s*x^%ld+%s)*%s(%s)", COEFFS[rnd(0, 5)], rnd(0, 3), COEFFS[rnd(0, 5)], FUNCS[rnd(0, 5)], ARGS[rnd(0, 3)]);
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s(%s)^%ld", COEFFS[rnd(0, 5)], rnd(0, 3), COEFFS[rnd(0, 5)], FUNCS[rnd(0, 5)], ARGS[rnd(0, 3)], rnd(1, 3));
     if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(2, 3));
     return sb_finish(&sb);
 }

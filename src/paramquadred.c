@@ -15,16 +15,15 @@ enum { MAX_POWER = 64 };                                // the largest |n| of an
 
 // --- the integrand as a + b·y ---
 
-static bool pair_of(const Expr* e, const PFrac* q, SqrtPair* out);
 
-static SqrtPair pair_const(PFrac a) { return (SqrtPair){ a, pq_const_si(0) }; }
+SqrtPair sqrt_pair_const(PFrac a) { return (SqrtPair){ a, pq_const_si(0) }; }
 
-static SqrtPair pair_add(const SqrtPair* u, const SqrtPair* v, int sign) {
+SqrtPair sqrt_pair_add(const SqrtPair* u, const SqrtPair* v, int sign) {
     return (SqrtPair){ pq_add(&u->a, &v->a, sign), pq_add(&u->b, &v->b, sign) };
 }
 
 // u/v = u·conj(v)/(v.a² − v.b²·q); false when the norm is 0
-static bool pair_div(const SqrtPair* u, const SqrtPair* v, const PFrac* q, SqrtPair* out) {
+bool sqrt_pair_div(const SqrtPair* u, const SqrtPair* v, const PFrac* q, SqrtPair* out) {
     PFrac zero = pq_const_si(0), a2 = pq_mul(&v->a, &v->a), b2 = pq_mul(&v->b, &v->b), b2q = pq_mul(&b2, q), norm = pq_add(&a2, &b2q, -1);
     SqrtPair conj = { pq_copy(&v->a), pq_add(&zero, &v->b, -1) }, top = sqrt_pair_mul(u, &conj, q);
     bool ok = !pq_is_zero(&norm);
@@ -35,13 +34,13 @@ static bool pair_div(const SqrtPair* u, const SqrtPair* v, const PFrac* q, SqrtP
 }
 
 // u^n for an integer n (|n| ≤ MAX_POWER)
-static bool pair_power(const SqrtPair* u, long n, const PFrac* q, SqrtPair* out) {
+bool sqrt_pair_power(const SqrtPair* u, long n, const PFrac* q, SqrtPair* out) {
     if (labs(n) > MAX_POWER) return false;
-    SqrtPair acc = pair_const(pq_const_si(1));
+    SqrtPair acc = sqrt_pair_const(pq_const_si(1));
     for (long i = 0; i < labs(n); i++) { SqrtPair m = sqrt_pair_mul(&acc, u, q); sqrt_pair_free(&acc); acc = m; }
     if (n >= 0) { *out = acc; return true; }
-    SqrtPair one = pair_const(pq_const_si(1));
-    bool ok = pair_div(&one, &acc, q, out);
+    SqrtPair one = sqrt_pair_const(pq_const_si(1));
+    bool ok = sqrt_pair_div(&one, &acc, q, out);
     sqrt_pair_free(&one); sqrt_pair_free(&acc);
     return ok;
 }
@@ -75,40 +74,40 @@ static bool binop_pair(const Expr* e, const PFrac* q, SqrtPair* out) {
     SqrtPair l, r;
     long n;
     if (e->binop.op == OP_POW) {
-        if (!integer_exponent(e->binop.right, &n) || !pair_of(e->binop.left, q, &l)) return false;
-        bool ok = pair_power(&l, n, q, out);
+        if (!integer_exponent(e->binop.right, &n) || !sqrt_pair_of(e->binop.left, q, &l)) return false;
+        bool ok = sqrt_pair_power(&l, n, q, out);
         sqrt_pair_free(&l);
         return ok;
     }
-    if (!pair_of(e->binop.left, q, &l)) return false;
-    if (!pair_of(e->binop.right, q, &r)) { sqrt_pair_free(&l); return false; }
+    if (!sqrt_pair_of(e->binop.left, q, &l)) return false;
+    if (!sqrt_pair_of(e->binop.right, q, &r)) { sqrt_pair_free(&l); return false; }
     bool ok = true;
     switch (e->binop.op) {
-        case OP_ADD: *out = pair_add(&l, &r, 1); break;
-        case OP_SUB: *out = pair_add(&l, &r, -1); break;
+        case OP_ADD: *out = sqrt_pair_add(&l, &r, 1); break;
+        case OP_SUB: *out = sqrt_pair_add(&l, &r, -1); break;
         case OP_MUL: *out = sqrt_pair_mul(&l, &r, q); break;
-        default: ok = pair_div(&l, &r, q, out); break;
+        default: ok = sqrt_pair_div(&l, &r, q, out); break;
     }
     sqrt_pair_free(&l); sqrt_pair_free(&r);
     return ok;
 }
 
 // e as a + b·y with y = sqrt(q); false for anything else
-static bool pair_of(const Expr* e, const PFrac* q, SqrtPair* out) {
+bool sqrt_pair_of(const Expr* e, const PFrac* q, SqrtPair* out) {
     long k;
     if (!param_has_root(e)) {                           // free of the root: one fraction in K(x)
         PFrac f;
         const char* why = NULL;
         if (!param_to_pfrac(e, &f, &why)) return false;
-        *out = pair_const(f);
+        *out = sqrt_pair_const(f);
         return true;
     }
     if (quad_half_power(e, &k)) return half_power_pair(e, k, q, out);
     if (e->type == EXPR_BINOP) return binop_pair(e, q, out);
     if (e->type != EXPR_NEG) return false;
-    SqrtPair u, zero = pair_const(pq_const_si(0));
-    bool ok = pair_of(e->operand, q, &u);
-    if (ok) { *out = pair_add(&zero, &u, -1); sqrt_pair_free(&u); }
+    SqrtPair u, zero = sqrt_pair_const(pq_const_si(0));
+    bool ok = sqrt_pair_of(e->operand, q, &u);
+    if (ok) { *out = sqrt_pair_add(&zero, &u, -1); sqrt_pair_free(&u); }
     sqrt_pair_free(&zero);
     return ok;
 }
@@ -413,7 +412,7 @@ static Expr* rest_part(const PFrac* a, const Shape* s, const Solution* sol, cons
 
 bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, QuadReduction* out) {
     SqrtPair f;
-    if (!pair_of(e, q, &f)) return false;
+    if (!sqrt_pair_of(e, q, &f)) return false;
     PFrac nd = pq_mul(&f.b, q);
     Shape s;
     Solution sol;
