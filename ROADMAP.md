@@ -20,10 +20,13 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
     `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
-    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 13,985 of 49,287 distinct
-    integrands with their parameters kept, 0 wrong, 26 timeouts). Roots of one linear expression are done (stage 4a).
-    The largest groups of misses: roots of quadratics and higher, or of several expressions (stage 4b: Euler's
-    substitution needs sqrt of the leading coefficient, a new symbol with sign cases); 11,779 have inverse functions or ln mixed with other functions; 4,254 have
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 15,573 of 49,287 distinct
+    integrands with their parameters kept, 0 wrong, 107 timeouts). Roots of one linear expression (stage 4a) and one
+    square root of a quadratic (stage 4b, Euler's substitutions) are done. Left from 4b: the 81 new timeouts, rational
+    functions in t with 6 or more letters whose multivariate gcds fall to the primitive PRS (a modular or sparse
+    interpolating gcd, M), and a reduction that avoids them (∫ P/(L^n·sqrt(Q)) by a linear system for the algebraic
+    part, leaving ∫ 1/(L·sqrt(Q)), M); 9,178 have functions with the square root of a quadratic, 5,383 roots of
+    higher degree and 1,381 roots of several expressions; 11,779 have inverse functions or ln mixed with other functions; 4,254 have
     exp/sin/cos in a denominator that the substitution does not take (arguments that are not multiples of one linear
     H, or a quartic in t); 1,390 have x outside a function in a denominator (Hermite reduction and the residue test
     over K[θ], as `kpoly.c` does over Q(x)); 1,597 have a denominator factor of degree ≥ 3 with parameters that the

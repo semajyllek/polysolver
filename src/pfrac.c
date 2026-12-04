@@ -188,9 +188,10 @@ static void emit_mpoly(StrBuf* sb, const MPoly* a) {
     }
 }
 
-// a single letter or number, which needs no parentheses as a divisor
+// a single letter or integer, which needs no parentheses as a divisor (x / 1/2 would read as x/1/2)
 static bool atomic(const MPoly* a) {
-    if (a->n != 1 || !rat_is_one(&a->t[0].c)) return a->n == 1 && !has_letters(&a->t[0], true);
+    bool integer = a->n == 1 && mpz_cmp_ui(mpq_denref(a->t[0].c.val), 1) == 0;
+    if (a->n != 1 || !rat_is_one(&a->t[0].c)) return integer && !has_letters(&a->t[0], true);
     int letters = 0;
     for (int k = 0; k < MP_VARS; k++) letters += a->t[0].e[k] > 0 ? (a->t[0].e[k] > 1 ? 2 : 1) : 0;
     return letters <= 1;

@@ -541,7 +541,8 @@ static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     bool power = right->type == EXPR_BINOP && right->binop.op == OP_POW && right->binop.left->type == EXPR_PFRAC   // / (c*g - d*f)^3
               && !is_neg_const(right->binop.right);
     bool rp = (right->type == EXPR_BINOP && !is_tan(right) && !power) || is_sum(right) || (right->type == EXPR_POLY && !monic_power)   // / (3x), not / 3x
-           || (right->type == EXPR_PFRAC && !pq_is_atomic(right->pfrac) && !pq_is_power(right->pfrac));                                               // / (2*a)
+           || (right->type == EXPR_PFRAC && !pq_is_atomic(right->pfrac) && !pq_is_power(right->pfrac))                                                // / (2*a)
+           || (right->type == EXPR_CONST && mpz_cmp_ui(mpq_denref(right->constant.val), 1) != 0);                                                     // / (1/2)
     if (lp) sb_append(sb, "(");
     expr_to_string_impl(left, sb);
     if (lp) sb_append(sb, ")");

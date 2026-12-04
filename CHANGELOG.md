@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Roots with parameters, stage 4b:** one square root of a quadratic, such as `1/sqrt(a+b*x^2)`,
+  `x^3*sqrt(a+b*x^2)`, `1/sqrt(a+b*x+c*x^2)` and `(A+B*x)*sqrt(a+b*x+c*x^2)/x^3`, in cases by sign.
+  - **How:** Euler's substitutions, after completing the square: E1 when the leading coefficient α > 0, E2 when the
+    constant γ > 0. A root not in K, such as sqrt(b), becomes a new letter assumed positive and is put back through
+    the conjugate. Δ ≠ 0 is a condition, and Δ ≡ 0 (`sqrt(b*x^2)`) is refused.
+  - **Textbook answers:** the algebraic part is written A + B·sqrt(Q), and E2's arctangent as
+    `asin(sqrt(-b) * x / sqrt(a))`, exact on the whole domain.
+  - **Fixes:** division by a fraction printed as `x / 1/2` (read back as x/2) now prints `x / (1/2)`. When the new
+    letter meets a pole of the answer, the integral is redone with the letter tied to its value.
+  - **Faster contents:** multivariate contents test exact division before each gcd and fold a large polynomial
+    (a determinant) in after the coefficients when it is the larger. Some integrands went from 20 s to 0.15 s.
+  - **Benchmark:** with parameters kept, Rubi goes from 13,985 to 15,573 of 49,287 solved, 0 wrong. Timeouts go from
+    26 to 107: rational functions in t with 6 or more letters, where the multivariate gcd is the cost. Plain and
+    specialized Rubi verdicts are unchanged.
 - **Roots with parameters, stage 4a:** roots of one linear expression, such as `x*sqrt(a+b*x)`,
   `1/(x*sqrt(a+b*x))` (cases by the sign of a, and `a = 0`), `(a+b*x)^(1/3)*x` and `sin(a+b*sqrt(x))`.
   - **How:** u = L^(1/N) makes the integrand free of roots, the whole parameter integrator runs in u, and u is put

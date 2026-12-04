@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -525,7 +525,7 @@ Every letter other than x is a parameter. The tokenizer takes one letter (not `e
 
 **gcd.** It is recursive over the letters. For the first letter v present in either polynomial, the contents in v (gcds of the coefficients of the powers of v) are split off. The primitive parts then go through a primitive pseudo-remainder sequence in v. Before the sequence, a degree bound is computed by evaluation: every other letter is set to an integer at a point where neither leading coefficient in v vanishes, and the univariate gcd (`poly_gcd`) is taken. The gcd of the images is a multiple of the image of the gcd, so its degree is an upper bound. A bound of 0 settles the case exactly: only the contents meet. That is the common case, and it is also the worst case for the sequence, which used to take minutes proving that coefficients have no common factor. If the bound equals one polynomial's degree and that polynomial divides the other, it is the gcd.
 
-Three shortcuts come first. (1) When both polynomials have the same single letter, the univariate modular gcd (`poly_gcd_fast`) is used. (2) When one polynomial's letters are a subset of the other's, the gcd must divide the smaller one. So it is the gcd of the smaller one with the coefficients of the larger one viewed as a polynomial in the extra letters. This is the case of a numerator over a determinant in the parameters only. (3) For at most 3 letters, the heuristic gcd of Char, Geddes and Gonnet runs: the main letter is set to an integer ξ = 2·min(‖a‖∞, ‖b‖∞) + 29, the gcd of the images is taken recursively, and the result is rebuilt from the symmetric ξ-adic digits of that gcd. The candidate is kept only when its primitive part divides both inputs, and then it is the gcd. Each level returns the gcd over Z, including the gcd of the integer contents: dropping it once accepted a proper divisor of the true gcd. With more letters, ξ grows at every level until evaluation dominates; a 7-letter case went from a 10 s timeout to 0.4 s once the cap sent it to the sequence. The pseudo-remainder sequence remains the fallback. `test_prop_mpoly_gcd` checks that for a = g·u and b = g·v, g divides gcd(a, b), which divides both.
+Three shortcuts come first. (1) When both polynomials have the same single letter, the univariate modular gcd (`poly_gcd_fast`) is used. (2) When one polynomial's letters are a subset of the other's, the gcd must divide the smaller one. So it is the gcd of the smaller one with the coefficients of the larger one viewed as a polynomial in the extra letters. This is the case of a numerator over a determinant in the parameters only. The fold, and every content, tests exact division before each gcd, since the gcd so far usually divides the next coefficient. The smaller polynomial goes first when it has fewer terms than an average coefficient, and last otherwise: a large determinant then meets the small gcd of the coefficients. That took some quadratic-root integrands with 6 letters from 20 s to 0.15 s. Sorting the coefficients smallest first was tried and rejected: it picked pairs whose sequence swelled, which took one case from 0.3 s to 30 s. (3) For at most 3 letters, the heuristic gcd of Char, Geddes and Gonnet runs: the main letter is set to an integer ξ = 2·min(‖a‖∞, ‖b‖∞) + 29, the gcd of the images is taken recursively, and the result is rebuilt from the symmetric ξ-adic digits of that gcd. The candidate is kept only when its primitive part divides both inputs, and then it is the gcd. Each level returns the gcd over Z, including the gcd of the integer contents: dropping it once accepted a proper divisor of the true gcd. With more letters, ξ grows at every level until evaluation dominates; a 7-letter case went from a 10 s timeout to 0.4 s once the cap sent it to the sequence. The pseudo-remainder sequence remains the fallback. `test_prop_mpoly_gcd` checks that for a = g·u and b = g·v, g divides gcd(a, b), which divides both.
 
 `mv_add` merges the two sorted term lists, a product by one term keeps the order, and `mv_divexact` subtracts each step's multiple in place. It moves the remainder's terms and allocates only the new products, instead of copying the whole remainder at each step.
 
@@ -595,6 +595,28 @@ Then:
 - **Square roots:** each fraction n(u)/d(u) is written A + B·sqrt(L), with A and B rational in x, by multiplying with d(−u) and setting u² = L in the even parts.
 - **When it holds:** wherever L ≥ 0, or for every L when N is odd, since there the substitution is a bijection.
 - **Test fix:** the property test skips points where the integrand is not finite. `pow` returns NaN for a negative base without an error, while `sqrt` in the answer reports one.
+
+**Square roots of a quadratic (`paramquad.c`).** For f rational in x and sqrt(Q), Q = α·x² + β·x + γ, β ≠ 0 is removed first by x = y − β/(2α), and sqrt's arguments are made canonical again afterwards. Then Euler's substitutions apply:
+- **E1, for α > 0:** sqrt(Q) = t − s·x with s² = α. Then x = (t² − γ)/(β + 2s·t), and t = sqrt(Q) + s·x afterwards.
+- **E2, for γ > 0:** sqrt(Q) = x·t + r with r² = γ. Then x = (2r·t − β)/(α − t²), and t = (sqrt(Q) − r)/x afterwards.
+
+**The root as a symbol.** When α or γ is a square in K, the root lies in K. Otherwise it is a new letter, assumed positive. Only Q's coefficient is written as its square, so g(t, s) is a valid integrand for every s, and s = sqrt(α) can be put in at the end:
+- **Answers:** each fraction in s becomes A + B·sqrt(α), through the conjugate in s.
+- **Keys:** a key becomes its even part, or its odd part, since s > 0. A key with both parts is refused.
+- **Conditions:** a condition becomes its even part, its odd part, or the norm E² − α·O², which is nonzero only when p is.
+
+**The cases:**
+- **By sign:** α > 0 uses E1. α < 0 uses E2 when δ > 0, and when δ < 0 the integrand is real nowhere. With β = 0 nothing is left out.
+- **Degenerate radicands:** Δ = β² − 4αγ ≠ 0 is a condition, and Δ ≡ 0 (Q a constant times a square, so sqrt(Q) has |..|) is refused. The substitution degenerates there: for sqrt(b·x²), t = 0 for x < 0. γ = 0 has only E1.
+- **Bug found by the property test:** a special value (a = 0 in sqrt(a + b·x²)) gave γ = 0, and E2's sqrt(Q)(t) was then identically 0.
+
+**Tidying the answer.** The terms of the integral in t that have no ln or atan are summed into one fraction R(t). It is rewritten in x as A + B·sqrt(Q) by substituting t = y + s·x (E1) or t = (y − r)/x (E2), with y = sqrt(Q), and clearing the denominator by conjugates.
+- **With a new letter,** the computation runs in the basis 1, s, y, s·y, reduced by s² = value and y² = Q. This keeps the degrees in s at most 1. With s treated as an independent symbol, the products made a single test take up to 5 s.
+- **Constants:** a part of the form (constant)·sqrt(value) is dropped.
+- **asin:** for E2 (Q = γ − c·x², c = −α), atan(±t/sqrt(c)) is exactly ∓(1/2)·asin(sqrt(c)·x/sqrt(γ)), because x = sqrt(γ/c)·sin θ gives t/sqrt(c) = −tan(θ/2). Coefficients around it are folded.
+- **Size limit:** a rational part of degree above 16 in t is put back without tidying.
+
+**A latent bug, found while tidying.** The answer in t, computed with s and α independent, may have denominators like s² − α, which vanish at s = sqrt(α). The old letter elimination ignored the failed division. Now such a failure retries the integral with α = c·l written c·l := s² throughout, when α has that form, which makes s² = α hold exactly. When α does not have that form, the integral is refused. The retry is not run first, because doubling the degrees in s costs more.
 
 **Bug found by the benchmark:** a zero rational integrand used to build a 0 × 0 system whose back-substitution read the pivot at index −1. The cancelled e⁰ terms of cosh·sinh reached it, and so did ln(a·x)/x. The benchmark counted those crashes as timeouts. Zero integrands now return at once.
 

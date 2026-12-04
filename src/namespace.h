@@ -168,6 +168,7 @@
 #define integrate_params psi_integrate_params
 #define integrate_params_generic psi_integrate_params_generic
 #define integrate_poly psi_integrate_poly
+#define integrate_quadratic_root psi_integrate_quadratic_root
 #define integrate_roots psi_integrate_roots
 #define integrate_rootsum ps_integrate_rootsum
 #define integrate_sqrt ps_integrate_sqrt

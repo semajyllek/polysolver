@@ -290,14 +290,28 @@ MPoly mv_times_power(const MPoly* a, char v, int k) {
     return r;
 }
 
-MPoly mv_content(const MPoly* a, char v) {
-    MPoly g = mv_zero();
-    for (int k = mv_degree(a, v); k >= 0; k--) {
-        MPoly c = mv_coeff(a, v, k), h = mv_gcd(&g, &c);
-        mv_free(&c); mv_free(&g);
-        g = h;
+// the gcd of g and every polynomial of cs (taken), in order: a division test before each gcd (the gcd so far
+// usually divides the next one, and the fold over every coefficient was the cost); stops at a constant
+static MPoly gcd_of_all(MPoly g, MPoly* cs, int n) {
+    for (int i = 0; i < n; i++) {
+        MPoly q;
+        bool constant = !mv_is_zero(&g) && mv_is_const(&g), divides = !constant && !mv_is_zero(&g) && mv_divexact(&cs[i], &g, &q);
+        if (divides) mv_free(&q);
+        if (!constant && !divides) { MPoly h = mv_gcd(&g, &cs[i]); mv_free(&g); g = h; }
+        mv_free(&cs[i]);
     }
+    free(cs);
     return g;
+}
+
+MPoly mv_content(const MPoly* a, char v) {
+    int n = 0, top = mv_degree(a, v);
+    MPoly* cs = malloc((size_t)(top + 1 > 0 ? top + 1 : 1) * sizeof(MPoly));
+    for (int k = top; k >= 0; k--) {                   // the nonzero coefficients in v
+        MPoly c = mv_coeff(a, v, k);
+        if (mv_is_zero(&c)) mv_free(&c); else cs[n++] = c;
+    }
+    return gcd_of_all(mv_zero(), cs, n);
 }
 
 // a/c, c a factor of a
@@ -425,9 +439,10 @@ static bool same_on(const MTerm* s, const MTerm* t, unsigned mask) {
 // the gcd of b and every coefficient of a viewed as a polynomial in the letters of mask (b free of them): the gcd of
 // a and b, since it divides b; stops early at 1
 static MPoly gcd_with_coefficients(const MPoly* a, const MPoly* b, unsigned mask) {
-    MPoly g = mv_copy(b);
+    MPoly* cs = malloc((size_t)(a->n + 1) * sizeof(MPoly));
     bool* used = calloc((size_t)(a->n > 0 ? a->n : 1), sizeof(bool));
-    for (int i = 0; i < a->n && !mv_is_const(&g); i++) {
+    int count = 0;
+    for (int i = 0; i < a->n; i++) {
         if (used[i]) continue;
         MTerm* t = terms(a->n);
         int n = 0;
@@ -438,12 +453,14 @@ static MPoly gcd_with_coefficients(const MPoly* a, const MPoly* b, unsigned mask
             for (int k = 0; k < MP_VARS; k++) if (mask >> k & 1u) t[n].e[k] = 0;
             n++;
         }
-        MPoly c = normalized(t, n), h = mv_gcd(&g, &c);
-        mv_free(&c); mv_free(&g);
-        g = h;
+        cs[count++] = normalized(t, n);
     }
     free(used);
-    return g;
+    if (b->n * count > a->n) {                         // b larger than a coefficient on average (a determinant): last,
+        cs[count++] = mv_copy(b);                      // met by the small gcd of the coefficients
+        return gcd_of_all(mv_zero(), cs, count);
+    }
+    return gcd_of_all(mv_copy(b), cs, count);          // b small: first, the coefficients mostly divisible by it
 }
 
 // a polynomial in the one letter at slot k as a Polynomial, and back
