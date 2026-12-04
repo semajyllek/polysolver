@@ -681,6 +681,8 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
             sb_append_owned(sb, pq_to_string(expr->pfrac));
             break;
         case EXPR_NEG: {
+            if (is_neg_const(expr->operand) || (expr->operand->type == EXPR_BINOP && expr->operand->binop.op == OP_MUL
+                && is_neg_const(expr->operand->binop.left))) { emit_negated_term(expr->operand, sb); break; }   // -(-k·F): k·F
             ExprType t = expr->operand->type;              // a function call needs no parentheses
             bool call = t == EXPR_EXP || t == EXPR_SIN || t == EXPR_COS || t == EXPR_LN || t == EXPR_ATAN || t == EXPR_SQRT || t == EXPR_TRIG || is_inverse_function(t)
                      || (t == EXPR_BINOP && expr->operand->binop.op != OP_ADD && expr->operand->binop.op != OP_SUB);

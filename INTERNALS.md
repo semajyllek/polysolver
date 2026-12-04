@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -595,6 +595,15 @@ Then:
 - **Square roots:** each fraction n(u)/d(u) is written A + B·sqrt(L), with A and B rational in x, by multiplying with d(−u) and setting u² = L in the even parts.
 - **When it holds:** wherever L ≥ 0, or for every L when N is odd, since there the substitution is a bijection.
 - **Test fix:** the property test skips points where the integrand is not finite. `pow` returns NaN for a negative base without an error, while `sqrt` in the answer reports one.
+
+**Inverse functions by parts (`paraminv.c`).** For f = A + B·F(g) with F one of asin, acos, atan, asinh, acosh, atanh (the same node may be written several times), the node is replaced by a spare letter p. Then f must read as a fraction linear in p, which gives A, B and g in K(x). G = ∫ B must be one case and a fraction (no ln or atan), and then ∫ f = G·F(g) + ∫ (A − G·F'(g)):
+- **atan and atanh:** F' = g'/(1 ± g²) makes the rest rational. For atanh, 1 − g² is written (1 − g)·(1 + g), so the rational integrator's factor hints split it.
+- **asin, acos and asinh:** F' is g'/sqrt(1 − g²) (negated for acos) or g'/sqrt(g² + 1), one square root of a quadratic when g is linear.
+- **acosh:** F' is g'/sqrt(g² − 1). That equals the textbook g'/(sqrt(g − 1)·sqrt(g + 1)) on its whole real domain g ≥ 1.
+
+The rest goes through the router, so its cases and conditions are the answer's, with G's conditions added. F(g) is written from g's reduced form and dropped when g = 0 and F(0) = 0.
+
+**asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
 
 **The reduction to simple poles first (`paramquadred.c`).** Euler's substitution turns a pole of order k at a linear factor into a fraction in t of degree about 2k. With 5 or 6 letters, the multivariate gcds of that fraction took more than 10 s. So the integrand is first written a + b·y, y = sqrt(Q), and b·Q = N/D over K. Then D splits as D⁻·D*:
 - **D\*:** the squarefree part of D away from Q's factors.

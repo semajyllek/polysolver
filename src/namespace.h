@@ -158,6 +158,7 @@
 #define integrate_expsum psi_integrate_expsum
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
+#define integrate_inverse_params psi_integrate_inverse_params
 #define integrate_inverse_substituted psi_integrate_inverse_substituted
 #define integrate_inverted psi_integrate_inverted
 #define integrate_ln_parts psi_integrate_ln_parts
@@ -308,6 +309,7 @@
 #define param_integral_to_string psi_param_integral_to_string
 #define param_lines psi_param_lines
 #define param_sign psi_param_sign
+#define param_spare_letter psi_param_spare_letter
 #define param_specialize psi_param_specialize
 #define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute

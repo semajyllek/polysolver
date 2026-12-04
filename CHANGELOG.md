@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Inverse functions with parameters, by parts:** one asin, acos, atan, asinh, acosh or atanh to the first power
+  times a rational function, such as `x*atan(a*x)`, `x^2*asin(c*x)`, `acosh(c*x)`, `atanh(c*x)/x^2` and
+  `(d+z*x^2)*(a+b*atan(c*x))`.
+  - **How:** ∫ B·F(g) = G·F(g) − ∫ G·F'(g) with G = ∫ B rational. F' is rational for atan and atanh (1 − g² written
+    (1 − g)(1 + g), so its factors are kept), and one square root of a quadratic for the others, which goes to the new
+    quadratic-root path. acosh's derivative is g'/sqrt(g² − 1) on its whole real domain.
+  - **asin forms:** E2's arctangent becomes asin also when sqrt(−α) lies in K (`sqrt(1-c^2*x^2)` gives
+    `asin(c * x) / c`), but only when sqrt(γ) is known positive. With γ = a², a < 0, the rewrite would be wrong: the
+    benchmark caught 21 such answers before release, and the property test now generates that radicand.
+  - **Printing:** -(-k·F) prints as k·F, not `--k * F`.
+  - **Benchmark:** with parameters kept, Rubi goes from 15,806 to 16,358 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
 - **Square roots of quadratics with parameters, reduced first:** multiple poles and polynomial parts are taken out
   before Euler's substitution, such as `sqrt(a+b*x+c*x^2)/(d+z*x)^5` (was a timeout, now 0.03 s) and
   `sqrt(b*x+c*x^2)/x^6`, which is now one algebraic answer.

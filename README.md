@@ -44,7 +44,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - infinite bounds and bounds at rational multiples of π;
   - divergence detected exactly, and jumps of arctangents corrected;
   - every exact value compared with numeric quadrature at run time.
-- **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`). Roots with parameters are next on the [roadmap](ROADMAP.md).
+- **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`), roots of a linear expression or a quadratic (`x*sqrt(a+b*x)`, `1/sqrt(a+b*x^2)`), and one inverse function to the first power (`x*atan(a*x)`, `x^2*asin(c*x)`).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
 
 ## Build
@@ -294,6 +294,18 @@ $ ./polysolver integrate "sin(a+b*sqrt(x))"
 -2 * sqrt(x) / b * cos(a + b * sqrt(x)) + 2 / b^2 * sin(a + b * sqrt(x))
 provided b != 0
 if b = 0: x * sin(a)
+```
+
+One inverse function (asin, acos, atan, asinh, acosh, atanh) to the first power, times a rational function, integrates by parts: ∫ B·F(g) = G·F(g) − ∫ G·F'(g) with G = ∫ B. G must come out rational, so `atan(a*x)/x` (a polylog) is refused.
+
+```console
+$ ./polysolver integrate "x*atan(a*x)"
+1/2x^2 * atan(a*x) - 1/2*x / a + atan(a*x) / (2*a^2)
+provided a != 0
+
+$ ./polysolver integrate "x^2*asin(c*x)"
+1/3x^3 * asin(c*x) + (c^2*x^2 + 2) / (9*c^3) * sqrt(-c^2*x^2 + 1)
+provided c != 0
 ```
 
 When no elementary antiderivative exists for general values of the parameters, the answer says so. It does not claim a proof, since special values can still be elementary.
@@ -1428,7 +1440,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
-- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are not supported. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Roots with parameters must all be powers of one linear expression (`sqrt(a+b*x)`, `(a+b*x)^(2/3)`), or one square root of a quadratic (`sqrt(a+b*x^2)`, by Euler's substitutions, algebraic integrands only). Roots of cubics and higher, several different radicands, and symbolic exponents (`x^a`) are not supported yet, nor are `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
+- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are taken one at a time to the first power, times a rational function whose integral is rational (by parts); powers such as `atan(a*x)^2`, and two different ones, are not supported yet. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Roots with parameters must all be powers of one linear expression (`sqrt(a+b*x)`, `(a+b*x)^(2/3)`), or one square root of a quadratic (`sqrt(a+b*x^2)`, by Euler's substitutions, algebraic integrands only). Roots of cubics and higher, several different radicands, and symbolic exponents (`x^a`) are not supported yet, nor are `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.
@@ -1488,9 +1500,9 @@ python3 tools/bench_rubi.py --symbolic                                          
 Every answer must differentiate back to the integrand at 30 digits. A "no elementary
 antiderivative" verdict counts as wrong when Rubi's own answer is elementary. With parameters kept
 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), the case whose signs hold is checked at two
-specializations, one with all parameters positive and one with mixed signs: 13,985 of 49,287 distinct integrands are
-solved, 0 wrong. Most of the rest have roots or fractional powers (over 13,000), inverse functions, or x outside a
-function in a denominator, all with parameters.
+specializations, one with all parameters positive and one with mixed signs: 16,358 of 49,287 distinct integrands are
+solved, 0 wrong. Most of the rest have functions under fractional powers or with a square root, inverse functions to
+higher powers, roots of cubics and higher, or x outside a function in a denominator, all with parameters.
 
 The cross-check confirms each factorization multiplies back, each root and root count (every exactly printed root is substituted back at 50 digits), each antiderivative by differentiating it, and each definite integral against `mpmath.quad` at 40 digits. A separate stream uses infinite bounds and also checks that divergence is reported exactly when there is a real pole in range or the degree gap is below 2. Answers containing `RootSum`, radicals or trig constants are checked at 60 significant digits, including on a separate stream of binomial and cyclotomic denominators. The Risch streams compare every verdict with SymPy's `risch_integrate`.
 

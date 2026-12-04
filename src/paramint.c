@@ -853,8 +853,9 @@ static bool plain_exp_integral(const Expr* e, ParamIntegral* out) {
     return true;
 }
 
-// rational functions, or sums of them times exponentials (paramexp.c)
+// rational functions, or sums of them times exponentials (paramexp.c), roots, logs and inverse functions
 static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out) {
+    if (expr_has_param(e) && (expr_has_inverse(e) || expr_has_atan(e))) return integrate_inverse_params(e, level->assume, out);
     if (param_has_root(e) && expr_has_param(e)) {
         if (integrate_roots(e, level->assume, out)) return true;
         const char* linear = out->reason;              // not one linear radicand: one square root of a quadratic?

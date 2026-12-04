@@ -617,25 +617,59 @@ static Expr* over_number(Expr* e, const PFrac* r) {
     return create_mul(create_pfrac(boxed), e);
 }
 
-// for E2 (Q = γ − c·x², c = −α): atan(±t/sqrt(c)) = ∓(1/2)·asin(sqrt(c)·x/r), exact (x = sqrt(γ/c)·sin θ gives
-// t/sqrt(c) = −tan(θ/2)); NULL when e is not that
-static Expr* asin_form(const Expr* e, const Substitution* S) {
-    if (S->kind != EULER_2 || e->type != EXPR_ATAN || e->fn_arg->type != EXPR_BINOP || e->fn_arg->binop.op != OP_DIV) return NULL;
+// whether E2's root of γ is known positive: the new letter (assumed so) or a positive number. The identity needs it:
+// with r < 0, t = (sqrt(Q) − r)/x lies on the other branch (γ = a² with a < 0 gave 21 wrong answers)
+static bool positive_root(const Substitution* S) {
+    if (S->letter) return true;
+    return number_root(S) && !rat_is_negative(&S->root.num.t[0].c) == !rat_is_negative(&S->root.den.t[0].c);
+}
+
+// asin(r·x/sqrt(γ)) times −sign/2: r·x over the root of γ (folded when that is a number)
+static Expr* half_asin(Expr* rx, const Substitution* S, int sign) {
+    Expr* arg = number_root(S) ? over_number(rx, &S->root) : create_div(rx, root_expr(S));
+    Rational half = rat_from_si(-sign, 2);
+    Expr* out = create_mul(create_const_rat(&half), create_function(EXPR_ASIN, arg));
+    rat_clear(&half);
+    return out;
+}
+
+// atan(±t/sqrt(c)) with sqrt(c) written as a root; NULL otherwise
+static Expr* asin_of_root(const Expr* e, const Substitution* S, const PFrac* c) {
+    if (e->fn_arg->type != EXPR_BINOP || e->fn_arg->binop.op != OP_DIV) return NULL;
     const Expr *top = e->fn_arg->binop.left, *bottom = e->fn_arg->binop.right;
     int sign = plus_minus_t(top);
     if (!sign || bottom->type != EXPR_SQRT) return NULL;
-    PFrac rad, zero = pq_const_si(0), c = pq_add(&zero, &S->R->alpha, -1);
+    PFrac rad;
     const char* why = NULL;
-    bool match = param_to_pfrac(bottom->fn_arg, &rad, &why) && pq_eq(&rad, &c);
-    if (match) pq_free(&rad);
+    if (!param_to_pfrac(bottom->fn_arg, &rad, &why)) return NULL;
+    bool match = pq_eq(&rad, c);
+    pq_free(&rad);
+    return match ? half_asin(create_mul(create_sqrt(param_expr(pq_copy(c))), create_var("x")), S, sign) : NULL;
+}
+
+// atan(t/r) with r in K and r² = c (c a square there): asin is odd, so r's sign carries through; NULL otherwise
+static Expr* asin_in_k(const Expr* e, const Substitution* S, const PFrac* c) {
+    PFrac p, t = pq_from_mp(mv_var('x')), k, k2, k2c, one = pq_const_si(1), r;
+    const char* why = NULL;
+    if (!param_to_pfrac(e->fn_arg, &p, &why)) { pq_free(&t); pq_free(&one); return NULL; }
+    pq_div(&p, &t, &k);
+    k2 = pq_mul(&k, &k);
+    k2c = pq_mul(&k2, c);
+    bool match = !pq_has_x(&k) && !pq_is_zero(&k) && pq_eq(&k2c, &one);
     Expr* out = NULL;
-    if (match) {
-        Expr* arg = create_mul(create_sqrt(param_expr(pq_copy(&c))), create_var("x"));
-        arg = number_root(S) ? over_number(arg, &S->root) : create_div(arg, root_expr(S));
-        Rational half = rat_from_si(-sign, 2);
-        out = create_mul(create_const_rat(&half), create_function(EXPR_ASIN, arg));
-        rat_clear(&half);
-    }
+    if (match) { pq_div(&one, &k, &r); out = half_asin(create_mul(param_expr(r), create_var("x")), S, 1); }
+    PFrac* all[] = { &p, &t, &k, &k2, &k2c, &one };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) pq_free(all[i]);
+    return out;
+}
+
+// for E2 (Q = γ − c·x², c = −α): atan(±t/sqrt(c)) = ∓(1/2)·asin(sqrt(c)·x/sqrt(γ)), exact (x = sqrt(γ/c)·sin θ gives
+// t/sqrt(c) = −tan(θ/2)); NULL when e is not that
+static Expr* asin_form(const Expr* e, const Substitution* S) {
+    if (S->kind != EULER_2 || e->type != EXPR_ATAN || !positive_root(S)) return NULL;
+    PFrac zero = pq_const_si(0), c = pq_add(&zero, &S->R->alpha, -1);
+    Expr* out = asin_of_root(e, S, &c);
+    if (!out) out = asin_in_k(e, S, &c);
     pq_free(&zero); pq_free(&c);
     return out;
 }
@@ -800,13 +834,13 @@ static void letters_in(const Expr* e, bool* used) {
         case EXPR_PFRAC: letters_of_poly(&e->pfrac->num, used); letters_of_poly(&e->pfrac->den, used); return;
         case EXPR_BINOP: letters_in(e->binop.left, used); letters_in(e->binop.right, used); return;
         case EXPR_NEG: letters_in(e->operand, used); return;
-        case EXPR_SQRT: letters_in(e->fn_arg, used); return;
-        default: return;
+        case EXPR_LN: letters_in(e->ln_arg, used); return;
+        case EXPR_SQRT: case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: letters_in(e->fn_arg, used); return;
+        default: if (is_inverse_function(e->type)) letters_in(e->fn_arg, used); return;
     }
 }
 
-// a letter that occurs nowhere in e (for the root), 0 when all are taken
-static char spare_letter(const Expr* e) {
+char param_spare_letter(const Expr* e) {
     bool used[MP_VARS] = { false };
     letters_in(e, used);
     for (const char* l = "zywvutsrqponmlkjhgfdcba"; *l; l++) if (!used[*l - 'a']) return *l;
@@ -903,7 +937,7 @@ typedef struct {
 
 // E1 or E2 with the new letter
 static bool letter_branch(Choice c, const Problem* pr, ParamIntegral* out) {
-    char letter = spare_letter(pr->e);
+    char letter = param_spare_letter(pr->e);
     if (!letter) { out->reason = "no letter left for the square root"; return false; }
     Substitution S = { c.R, c.kind, letter, pq_from_mp(mv_var(letter)), false };
     bool ok = branch(&S, pr, out);
@@ -951,11 +985,11 @@ static bool plan(const Radicand* R, const Problem* pr, ParamIntegral* out) {
     return ok;
 }
 
-// e with every square root's argument in canonical form (after the shift: sqrt(c*x^2 + b*x + a))
+// e with every square root's and asin's argument in canonical form (after the shift: sqrt(c*x^2 + b*x + a))
 static Expr* canonical_roots(const Expr* e) {
     PFrac p;
     const char* why = NULL;
-    if (e->type == EXPR_SQRT && param_to_pfrac(e->fn_arg, &p, &why)) return create_sqrt(param_expr(p));
+    if ((e->type == EXPR_SQRT || e->type == EXPR_ASIN) && param_to_pfrac(e->fn_arg, &p, &why)) return create_function(e->type, param_expr(p));
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, canonical_roots(e->binop.left), canonical_roots(e->binop.right));
     if (e->type == EXPR_NEG) return create_neg(canonical_roots(e->operand));
     if (e->type == EXPR_LN) return create_ln(canonical_roots(e->ln_arg));

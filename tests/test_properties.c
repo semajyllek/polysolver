@@ -1176,10 +1176,10 @@ static void test_reg_param_quadratic_roots(void) {
 // a random integrand in one square root of a quadratic: P·Q^(k/2), sometimes over a power of a linear factor
 static char* random_quadratic_root_integrand(void) {
     static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "(a-1)", "-3" };
-    static const char* QUADS[] = { "(a+b*x^2)", "(x^2+a)", "(a+b*x+x^2)", "(b*x^2+2*x+a)", "(a-x^2)", "(1+a*x+b*x^2)", "(a*x+b*x^2)" };
+    static const char* QUADS[] = { "(a+b*x^2)", "(x^2+a)", "(a+b*x+x^2)", "(b*x^2+2*x+a)", "(a-x^2)", "(1+a*x+b*x^2)", "(a*x+b*x^2)", "(a^2-b^2*x^2)" };
     static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)" };
     StrBuf sb = sb_new();
-    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[rnd(0, 6)], POWERS[rnd(0, 3)]);
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[rnd(0, 7)], POWERS[rnd(0, 3)]);
     if (rnd(0, 2) == 0) sb_appendf(&sb, "/(x+%s)^%ld", COEFFS[rnd(0, 6)], rnd(1, 3));   // repeated poles: the reduction
     else if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(1, 3));                     // at a branch point of (a*x+b*x^2)
     return sb_finish(&sb);
@@ -1211,6 +1211,65 @@ static void test_prop_param_quadratic_roots(void) {
     rng_state = outer;
     assert(checked >= TRIALS / 8);
     printf("  test_prop_param_quadratic_roots PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
+}
+
+// one inverse function by parts: exact forms, and refusals that are not ours (polylogs, powers, two functions)
+static void test_reg_param_inverse(void) {
+    expect_str(param_integral_str("x*atan(a*x)", NULL), "1/2x^2 * atan(a*x) - 1/2*x / a + atan(a*x) / (2*a^2)\nprovided a != 0");
+    expect_str(param_integral_str("acosh(c*x)", NULL), "x * acosh(c*x) - 1 / c * sqrt(c^2*x^2 - 1)\nprovided c != 0");
+    expect_str(param_integral_str("atanh(c*x)/x^2", NULL),                // 1 − c²x² written (1 − cx)(1 + cx)
+               "(-1) / (x) * atanh(c*x) + c * ln(abs(x)) - 1/2*c * ln(abs(c*x - 1)) - 1/2*c * ln(abs(c*x + 1))");
+    expect_str(param_integral_str("sqrt(1-c^2*x^2)", NULL),               // E2's atan(t/c), c in K, as asin
+               "1/2x * sqrt(-c^2*x^2 + 1) + 1/2 * asin(c * x) / c\nprovided c != 0");
+    char* shifted = param_integral_str("x*acos(a+b*x)", NULL);            // asin's argument canonical after the shift
+    assert(shifted && strstr(shifted, "asin(b*x + a)"));
+    free(shifted);
+    char* signed_root = param_integral_str("1/sqrt(a^2-x^2)", NULL);      // sqrt(γ) = a may be negative: no asin(x/a)
+    assert(signed_root && !strstr(signed_root, "asin"));
+    free(signed_root);
+    assert(!param_integral_str("atan(a*x)/x", NULL));                      // a polylog
+    assert(!param_integral_str("atan(a*x)^2", NULL));
+    assert(!param_integral_str("asin(a*x)*acos(a*x)", NULL));
+    printf("  test_reg_param_inverse PASSED (6 answers, 3 refused)\n");
+}
+
+// a random integrand P·F(L): F an inverse function, P a small polynomial, L linear, sometimes over x^k
+static char* random_inverse_integrand(void) {
+    static const char* FUNCS[] = { "asin", "acos", "atan", "asinh", "acosh", "atanh" };
+    static const char* ARGS[] = { "a*x", "(a*x+b)", "(x+a)", "(2*x+b)" };
+    static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "-3" };
+    StrBuf sb = sb_new();
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s(%s)", COEFFS[rnd(0, 5)], rnd(0, 3), COEFFS[rnd(0, 5)], FUNCS[rnd(0, 5)], ARGS[rnd(0, 3)]);
+    if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(2, 3));
+    return sb_finish(&sb);
+}
+
+static int param_inverse_trial(void) {
+    char* text = random_inverse_integrand();
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    int compared = 0;
+    if (e && integrate_params(e, NULL, &r)) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        mpq_set_si(v[0].val, rnd(-4, 4), 1); mpq_set_si(v[1].val, rnd(-4, 4), 1);
+        compared = specialized_agrees(e, &r, v) > 0;
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+        free_param_integral(&r);
+    }
+    if (e) free_expr(e);
+    free(text);
+    return compared;
+}
+
+static void test_prop_param_inverse(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x9b05688c2b3e6c1fULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS / 2; i++) checked += param_inverse_trial();
+    rng_state = outer;
+    assert(checked >= TRIALS / 8);
+    printf("  test_prop_param_inverse PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
 }
 
 static void test_reg_parser_rejects_partial(void) {
@@ -4405,6 +4464,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_roots);
     RUN(test_reg_param_quadratic_roots);
     RUN(test_prop_param_quadratic_roots);
+    RUN(test_reg_param_inverse);
+    RUN(test_prop_param_inverse);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);
