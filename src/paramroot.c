@@ -253,6 +253,21 @@ bool param_has_root(const Expr* e) {
     }
 }
 
+// q ≠ 0 among out's conditions, q the line's x-coefficient: x = (u^N − p)/q needs it (at q = 0 the root is a constant
+// and 1/(x·sqrt(a + b·x)) at b = 0 is ln|x|/sqrt(a), which the formula in u does not give)
+static void slope_condition(const PFrac* line, ParamIntegral* out) {
+    MPoly q = mv_coeff(&line->num, 'x', 1), key;
+    Rational unit;
+    rat_init(&unit);
+    key = mv_primitive(&q, &unit);
+    rat_clear(&unit); mv_free(&q);
+    bool known = mv_is_const(&key);
+    for (int i = 0; i < out->n_nonzero && !known; i++) known = mv_eq(&out->nonzero[i], &key);
+    if (known) { mv_free(&key); return; }
+    out->nonzero = realloc(out->nonzero, (size_t)(out->n_nonzero + 1) * sizeof(MPoly));
+    out->nonzero[out->n_nonzero++] = key;
+}
+
 bool integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Roots R = { .has_line = false, .n = 1, .why = NULL };
     collect(&R, e);
@@ -268,7 +283,7 @@ bool integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegra
     *jac = dx;
     Expr* f = create_mul(in_u(&s, e), create_pfrac(jac));
     bool ok = integrate_params_generic(f, assume, out);
-    if (ok) put_back(&R, out);
+    if (ok) { put_back(&R, out); slope_condition(&R.line, out); }
     free_expr(f); free_expr(s.x);
     pq_free(&x); pq_free(&R.line);
     return ok;

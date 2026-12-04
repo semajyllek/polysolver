@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Several square roots, normalized to one (parameters):** `sqrt(a+b*x)*(c+d*x)^(5/2)`,
+  `1/((a+a*x)^(7/2)*(c-c*x)^(7/2))`, `x^(3/2)*sqrt(b*x+c*x^2)`, `x^2*(a+b/x)^(5/2)`, `sqrt(2-b*x)/x^(5/2)`,
+  `sqrt(b*x^2)`.
+  - **How** (`paramsqfree.c`): when every square root is a factor of the product, sqrt(N/D) = ρ·sqrt(N·D)/D. Each
+    N·D is split into square·² squarefree by Yun's decomposition, the odd parts are multiplied, and that product is
+    split again. If one radicand of degree ≤ 2 is left, the integrand is rewritten with it and the answer
+    multiplied by (the roots as written)/(their replacement), whose square is a constant. The radicand keeps its
+    content and sign: 1 − x², not x² − 1, so it stays real where the integrand is.
+  - **Guard:** a radicand with an x-term beside a quadratic divisor with parameters is declined. After the shift,
+    Euler's substitution meets a quartic it cannot split, through slow gcds. These used to refuse at once and still
+    do.
+  - **Fixes found on the way:**
+    - **A missing condition:** `1/(x*sqrt(a+b*x))` now says `b != 0`. At b = 0 the answer is ln|x|/sqrt(a), and the
+      substitution u = sqrt(a + b·x) needs b ≠ 0. The benchmark never set b = 0.
+    - **Printing:** division by a rational function is now parenthesized; `/ (1) / (x)` read back as one division
+      too many.
+    - **Impossible cases:** cases that ask one key to be both positive and negative are dropped, and repeated signs
+      merged. They came from the quadratic path splitting again on a product key such as b·d.
+  - **Benchmark (targeted):** the judge on 6,849 refused root rows gives 2,303 newly solved, 0 wrong, 0 timeouts,
+    and 1,000 solved algebraic rows stay solved.
 - **exp of inverse functions, and proportional radicands (parameters):** `exp(2*atanh(a*x))*x^2`,
   `exp(atanh(a*x))/(c-a^2*c*x^2)^5`, `x^3*exp(asinh(a+b*x))`, and inverse functions with cofactors like
   `asin(c*x)^2*sqrt(d-c^2*d*x^2)`.

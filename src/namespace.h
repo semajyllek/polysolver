@@ -167,6 +167,7 @@
 #define integrate_ln_substituted psi_integrate_ln_substituted
 #define integrate_ln_trig psi_integrate_ln_trig
 #define integrate_log_params psi_integrate_log_params
+#define integrate_normalized_roots psi_integrate_normalized_roots
 #define integrate_numeric_base psi_integrate_numeric_base
 #define integrate_params psi_integrate_params
 #define integrate_params_generic psi_integrate_params_generic

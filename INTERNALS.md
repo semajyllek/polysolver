@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -623,6 +623,17 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 - **acosh is not rewritten.** With principal branches, exp(acosh L) = L + sqrt(L − 1)·sqrt(L + 1), which equals L − sqrt(L² − 1) for L ≤ −1, where it is still real. The judge caught L + sqrt(L² − 1) wrong there.
 
 A root of κ·Q, with κ in K, beside Q is merged when it is a factor of a product. The rewritten integrand has sqrt(Q) in its place, and the answer is multiplied by (sqrt(κQ)/sqrt(Q))^e, which is locally constant, with e the effective exponent as for half-angle squares. The router merges onto the radicand with the fewest letters. The u = F(L) substitution merges onto F's R first, so (d − c²d·x²)^(k/2) cofactors fit.
+
+**Several square roots normalized (`paramsqfree.c`).** When every square root of f is a factor of the product, each one is rewritten as follows:
+1. sqrt(N/D) = ρ·sqrt(N·D)/D.
+2. N·D = s²·r, by Yun's decomposition over K[x], with r keeping N·D's content and sign. Taking the content out made (1 + x)(1 − x) into x² − 1, which is negative exactly where f is real.
+3. The odd-exponent parts r are multiplied, and the product is split again into s_T²·r_T.
+
+With deg r_T ≤ 2 and something changed, f = ratio·g, where g has the roots written as s^e/D^e·r^((e − ε)/2)·s_T·sqrt(r_T). The ratio is (roots as written)/(replacement), and its square is a constant. A constant r_T goes into the ratio.
+
+It is declined when r_T has an x-term and f writes a quadratic divisor with parameters. After the shift that divisor is not even, and Euler's substitution meets a quartic. A first version also declined quadratic multipliers, which cost 93 solves.
+
+The targeted judge found 1 wrong answer, which was the printer: `/ (1) / (x)` for division by a rational function. It also found 8 timeouts, the quartic case. While testing at b = 0, the linear path turned out to lack b ≠ 0 (`slope_condition` in `paramroot.c`). The benchmark's values never set b = 0.
 
 **The reduction's rational part.** After the reduction to simple poles (`paramquadred.c`), the rational part a is integrated apart from V/(D*·sqrt(Q)) and the two are joined, when one is a single case. Through Euler's substitution, a polynomial a had become powers of 11 in t, and double-precision checks then lost to cancellation.
 

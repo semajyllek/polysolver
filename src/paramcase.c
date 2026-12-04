@@ -246,7 +246,27 @@ static bool merged_pair(ParamIntegral* r, int i, int j) {
     return true;
 }
 
+// a case's repeated signs dropped; false when it asks for one key both positive and negative (it never holds: the
+// quadratic path, recursing on a product key such as b·d it cannot assume, splits on it again)
+static bool consistent_signs(ParamCase* c) {
+    int kept = 0;
+    for (int k = 0; k < c->n_signs; k++) {
+        bool repeat = false, clash = false;
+        for (int m = 0; m < kept; m++) {
+            if (!mv_eq(&c->signs[m].poly, &c->signs[k].poly)) continue;
+            if (c->signs[m].sign == c->signs[k].sign) repeat = true; else clash = true;
+        }
+        if (clash) return false;
+        if (repeat) { mv_free(&c->signs[k].poly); continue; }
+        c->signs[kept++] = c->signs[k];
+    }
+    c->n_signs = kept;
+    return true;
+}
+
 void merge_equal_cases(ParamIntegral* r) {
+    for (int i = 0; i < r->n_cases; i++)                // impossible cases dropped, repeated signs merged first
+        if (!consistent_signs(&r->cases[i])) { drop_case(r, i); i--; }
     bool changed = true;
     while (changed) {
         changed = false;

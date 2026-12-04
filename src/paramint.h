@@ -146,6 +146,9 @@ bool  param_merge_onto(const Expr* e, const struct PFrac* q, ParamMerge* out);
 bool  param_merge_roots(const Expr* e, ParamMerge* out);
 void  param_merge_apply(const ParamMerge* m, ParamIntegral* r);     // every answer times the ratio
 void  param_merge_free(ParamMerge* m);
+// ∫ f dx with its square roots (factors of a product) normalized to one squarefree radicand of degree <= 2, times the
+// locally constant ratio (paramsqfree.c); false with out->reason
+bool  integrate_normalized_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition

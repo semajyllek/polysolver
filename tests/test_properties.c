@@ -1132,11 +1132,11 @@ static void test_reg_param_roots(void) {
     const char* exact[][2] = {
         { "x*sqrt(a+b*x)", "(2/5*b^2*x^2 + 2/15*a*b*x - 4/15*a^2) / b^2 * sqrt(b*x + a)\nprovided b != 0" },
         { "1/(x*sqrt(a+b*x))", "if a > 0: ln(abs((sqrt(b*x + a) - sqrt(a)) / (sqrt(b*x + a) + sqrt(a)))) / sqrt(a)\n"
-                               "if a < 0: 2 * atan(sqrt(b*x + a) / sqrt(-a)) / sqrt(-a)\nprovided a != 0\nif a = 0: -2 / sqrt(b*x)" },
+                               "if a < 0: 2 * atan(sqrt(b*x + a) / sqrt(-a)) / sqrt(-a)\nprovided a != 0, b != 0\nif a = 0 and b != 0: -2 / sqrt(b*x)" },
         { "sin(a+b*sqrt(x))", "-2 * sqrt(x) / b * cos(a + b * sqrt(x)) + 2 / b^2 * sin(a + b * sqrt(x))\nprovided b != 0\nif b = 0: x * sin(a)" },
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
-    const char* refused[] = { "sqrt(a+b*x)*sqrt(c+d*x)", "sqrt(a+b*x^3)", "sqrt(a+b*x)*sin(c+d*x)" };   // several radicands, a cubic, Fresnel
+    const char* refused[] = { "sqrt(a+b*x^3)", "sqrt(a+b*x)*sin(c+d*x)" };   // a cubic, Fresnel (two linear roots: paramsqfree.c)
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     printf("  test_reg_param_roots PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
 }
@@ -1194,7 +1194,7 @@ static void test_reg_param_quadratic_roots(void) {
     assert(shifted && strstr(shifted, "if c > 0: ") && strstr(shifted, "sqrt(c*x^2 + b*x + a)"));
     free(shifted);
     expect_str(param_integral_str("sqrt(b*x+c*x^2)/x^6", NULL),           // poles at a branch point: no log part
-               "(32*c^4*x^4 - 16*b*c^3*x^3 + 12*b^2*c^2*x^2 - 10*b^3*c*x - 70*b^4) / (315*b^4*x^5) * sqrt(c*x^2 + b*x)\nprovided b != 0");
+               "(32*c^4*x^4 - 16*b*c^3*x^3 + 12*b^2*c^2*x^2 - 10*b^3*c*x - 70*b^4) / (315*b^4*x^5) * sqrt(c*x^2 + b*x)\nprovided b != 0\nif b = 0: -sqrt(c*x^2) / x * 1/4 / x^4");
     char* seventh = param_integral_str("(a+b*x+c*x^2)^(3/2)/(d+z*x)^7", NULL); // reduced to one simple pole (was 10 s and more)
     assert(seventh && strstr(seventh, "if c > 0") && strstr(seventh, "sqrt(c*x^2 + b*x + a)"));
     free(seventh);
@@ -1220,8 +1220,9 @@ static void test_reg_param_quadratic_roots(void) {
     free_expr(over_half); rat_clear(&h);
     assert(!param_integral_str("sqrt(a+b*x^2)*sqrt(c+x)", NULL));
     assert(!param_integral_str("sqrt(a+b*x^3)", NULL));
-    assert(!param_integral_str("sqrt(b*x^2)", NULL));                    // sqrt(b)·|x|: Euler's substitution degenerates
-    printf("  test_reg_param_quadratic_roots PASSED (12 answers, 3 refused, 1 printed)\n");
+    expect_str(param_integral_str("sqrt(b*x^2)", NULL),                     // Euler degenerates; normalized: ±sqrt(b)·x
+               "sqrt(b*x^2) / x * 1/2x^2");
+    printf("  test_reg_param_quadratic_roots PASSED (13 answers, 2 refused, 1 printed)\n");
 }
 
 // a random integrand in one square root of a quadratic: P·Q^(k/2), sometimes over a power of a linear factor
@@ -1302,7 +1303,7 @@ static void test_reg_param_inverse(void) {
     assert(cofactor && strstr(cofactor, "sqrt(-c^2*d*x^2 + d) / sqrt(-c^2*x^2 + 1) * (1/6 / c * asin(c*x)^3"));
     free(cofactor);
     expect_str(param_integral_str("x*sqrt(c-a^2*c*x^2)/sqrt(1-a^2*x^2)", NULL),   // proportional radicands merged
-               "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0");
+               "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0\nif a = 0: sqrt(c) * 1/(sqrt(1)) / 1 * 1/2x^2");
     assert(!param_integral_str("x*exp(acosh(a+b*x))", NULL));              // L − sqrt(L² − 1) for L <= −1: not rewritten
     assert(!param_integral_str("x/asin(c*x)", NULL));                      // Si/Ci
     assert(!param_integral_str("atan(a*x)^2", NULL));
@@ -1464,6 +1465,62 @@ static void test_prop_param_half_angle(void) {
     rng_state = outer;
     assert(checked >= TRIALS / 8);
     printf("  test_prop_param_half_angle PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
+}
+
+// several square roots normalized to one squarefree radicand of degree <= 2 (their ratio locally constant)
+static void test_reg_param_normalized_roots(void) {
+    char* two = param_integral_str("sqrt(a+a*x)*sqrt(c-c*x)", NULL);       // sqrt(a·c·(1 − x²)), the sign kept inside
+    assert(two && strstr(two, "if a*c > 0: ") && strstr(two, "if a*c < 0: ") && !strstr(two, "a*c > 0 and a*c"));
+    free(two);
+    char* square = param_integral_str("x^(3/2)*sqrt(b*x+c*x^2)", NULL);   // sqrt(x²·(b + c·x)): x·sqrt(b + c·x)
+    assert(square && strstr(square, "sqrt(c*x + b)") && !strstr(square, "if c > 0"));
+    free(square);
+    char* quotient = param_integral_str("x^2*(a+b/x)^(5/2)", NULL);        // sqrt(N/D) = sqrt(N·D)/D
+    assert(quotient && strstr(quotient, "sqrt(a*x^2 + b*x)"));
+    free(quotient);
+    char* linear = param_integral_str("sqrt(a+b*x)*(c+d*x)^(5/2)", NULL);  // no case with b·d both > 0 and < 0
+    assert(linear && strstr(linear, "if b*d > 0: ") && !strstr(linear, "b*d < 0 and a^2*b*d^3 - 2*a*b^2*c*d^2 + b^3*c^2*d < 0 and b*d"));
+    free(linear);
+    expect_str(param_integral_str("sqrt(b/x^2)", NULL),                     // x / ((1) / (x)) parenthesized, never x / (1) / (x)
+               "sqrt(b / x^2) / ((1) / (x)) * ln(abs(x))");
+    assert(!param_integral_str("1/((d+z*x)^(3/2)*sqrt(f+g*x)*(a+c*x^2))", NULL));   // Euler's quartic: refused at once
+    printf("  test_reg_param_normalized_roots PASSED (5 answers, 1 refused)\n");
+}
+
+// a random product of square roots of two linear expressions, or of x and a quadratic
+static char* random_normalized_integrand(void) {
+    static const char* LINEARS[] = { "(a+b*x)", "(1+a*x)", "(a-x)", "(2+b*x)" };
+    static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)" };
+    StrBuf sb = sb_new();
+    if (rnd(0, 1))
+        sb_appendf(&sb, "x^%ld*%s^%s*%s^%s", rnd(0, 2), LINEARS[rnd(0, 3)], POWERS[rnd(0, 3)], LINEARS[rnd(0, 3)], POWERS[rnd(0, 3)]);
+    else
+        sb_appendf(&sb, "x^(%ld/2)*(a*x+b*x^2)^%s", 2 * rnd(-2, 2) + 1, POWERS[rnd(0, 3)]);
+    return sb_finish(&sb);
+}
+
+static void test_prop_param_normalized_roots(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x6a09e667bb67ae85ULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS / 2; i++) {
+        char* text = random_normalized_integrand();
+        Expr* e = parse_input(text);
+        ParamIntegral r;
+        if (e && integrate_params(e, NULL, &r)) {
+            Rational v[MP_VARS];
+            for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+            mpq_set_si(v[0].val, rnd(-4, 4), 1); mpq_set_si(v[1].val, rnd(-4, 4), 1);
+            checked += specialized_agrees(e, &r, v) > 0;
+            for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+            free_param_integral(&r);
+        }
+        if (e) free_expr(e);
+        free(text);
+    }
+    rng_state = outer;
+    assert(checked >= TRIALS / 8);
+    printf("  test_prop_param_normalized_roots PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
 }
 
 static void test_prop_param_inverse(void) {
@@ -4675,6 +4732,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_trig_odd);
     RUN(test_reg_param_half_angle);
     RUN(test_prop_param_half_angle);
+    RUN(test_reg_param_normalized_roots);
+    RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);
