@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Faster multivariate gcd:** Brown's dense modular algorithm (`mpolymod.c`) before the pseudo-remainder sequence.
+  - **How:** images mod word-size primes, recursively by evaluating the last letter, interpolating, and normalizing
+    each image to the leading coefficient's gcd. An unlucky prime or point is caught by its leading monomial. The
+    images are joined by the Chinese remainder theorem, and the result is certified by exact division over Q.
+    Anything else falls back to the PRS.
+  - **When it runs:** where the PRS swells. That is a main-letter degree of 10 or more (every PRS over 0.1 s in Rubi's
+    timeouts), at most 6 letters, and few enough dense points. Otherwise the PRS runs, including for its own
+    contents.
+  - **Speed:** on the gcds captured from timeouts, 57 s becomes 4 s (7 s to 0.05 s each).
+  - **Benchmark:** with parameters kept, Rubi goes from 17,412 to 17,434 of 49,287 solved, 0 wrong. Timeouts go
+    from 59 to 33, and CPU from 829 s to 567 s. Every answer solved before prints the same. Plain and specialized
+    Rubi do not reach this code.
 - **Odd powers of sin and cos with roots, and tidier case lists (parameters):**
   - **u = cos H or sin H:** integrands with a root, odd in sin H or in cos H, such as `cos(x)^5/(a+b*sin(x))^(3/2)`
     and `sin(x)^3*sqrt(a+b*cos(x))`. The other function is a spare letter z with z² = 1 − u², eliminated from the

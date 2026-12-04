@@ -287,10 +287,12 @@
 #define mv_free psi_mv_free
 #define mv_from_poly psi_mv_from_poly
 #define mv_gcd psi_mv_gcd
+#define mv_gcd_prs psi_mv_gcd_prs
 #define mv_has_params psi_mv_has_params
 #define mv_is_const psi_mv_is_const
 #define mv_is_letter psi_mv_is_letter
 #define mv_is_zero psi_mv_is_zero
+#define mv_modular_gcd psi_mv_modular_gcd
 #define mv_mul psi_mv_mul
 #define mv_pow psi_mv_pow
 #define mv_primitive psi_mv_primitive

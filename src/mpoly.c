@@ -15,6 +15,10 @@ bool mv_is_letter(char letter) { return letter >= 'a' && letter <= 'z' && letter
 
 static int slot(char letter) { return letter - 'a'; }
 
+enum { MODULAR_DEGREE = 10 };                           // the main letter's degree from which the modular gcd runs
+
+static _Thread_local bool prs_only;                     // the modular gcd skipped (the differential test's reference)
+
 // lex comparison: > 0 when s is the larger monomial
 static int mono_cmp(const MTerm* s, const MTerm* t) {
     for (int i = 0; i < ORDER_LEN; i++) {
@@ -408,7 +412,8 @@ static int gcd_degree_bound(const MPoly* a, const MPoly* b, char v) {
 }
 
 // the gcd of a and b, primitive in v and of positive degree there: 1 when the degree bound is 0, the smaller one
-// when the bound is its degree and it divides the other (cancelling a known factor), otherwise the PRS
+// when the bound is its degree and it divides the other (cancelling a known factor), otherwise Brown's modular gcd
+// when it is cheap enough, else the PRS
 static MPoly primitive_gcd(const MPoly* a, const MPoly* b, char v) {
     int bound = gcd_degree_bound(a, b, v);
     if (bound == 0) return mv_const_si(1);
@@ -419,7 +424,14 @@ static MPoly primitive_gcd(const MPoly* a, const MPoly* b, char v) {
         mv_free(&q);
         return mv_copy(small);
     }
-    return prs_gcd(a, b, v);
+    MPoly modular;                                      // Brown's modular gcd (mpolymod.c) where the PRS swells:
+    int low = mv_degree(a, v) < mv_degree(b, v) ? mv_degree(a, v) : mv_degree(b, v);   // every PRS over 0.1 s in
+    if (!prs_only && low >= MODULAR_DEGREE && mv_modular_gcd(a, b, &modular)) return modular;   // Rubi's timeouts had degree >= 10
+    bool before = prs_only;                             // the PRS's own contents stay on the PRS: modular gcds there,
+    prs_only = true;                                    // thousands of them, cost 1.8 s → 10 s on one integrand
+    MPoly g = prs_gcd(a, b, v);
+    prs_only = before;
+    return g;
 }
 
 // the letters occurring in a, as a bit mask over the slots
@@ -641,6 +653,14 @@ static bool heuristic_gcd(const MPoly* a, const MPoly* b, MPoly* out) {
     rat_clear(&ua); rat_clear(&ub);
     mv_free(&pa); mv_free(&pb);
     return ok;
+}
+
+MPoly mv_gcd_prs(const MPoly* a, const MPoly* b) {
+    bool before = prs_only;
+    prs_only = true;
+    MPoly g = mv_gcd(a, b);
+    prs_only = before;
+    return g;
 }
 
 MPoly mv_gcd(const MPoly* a, const MPoly* b) {

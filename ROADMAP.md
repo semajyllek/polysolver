@@ -20,11 +20,11 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
     `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
-    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 17,412 of 49,287 distinct
-    integrands with their parameters kept, 0 wrong, 59 timeouts). Roots of one linear expression (stage 4a) and one
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 17,434 of 49,287 distinct
+    integrands with their parameters kept, 0 wrong, 33 timeouts). Roots of one linear expression (stage 4a) and one
     square root of a quadratic (stage 4b: Euler's substitutions after a reduction to simple poles) are done. Left
-    from 4b: 34 timeouts, rational functions in t with 6 or more letters (simple poles at several factors, or a second
-    quadratic) whose multivariate gcds fall to the primitive PRS (a modular or sparse interpolating gcd, M); 9,178 have functions with the square root of a quadratic, 5,383 roots of
+    from 4b: 33 timeouts, mostly sparse gcds of high degree in 6 or more letters that Brown's dense modular gcd
+    (`mpolymod.c`) declines (Zippel's sparse interpolation, M); 9,178 have functions with the square root of a quadratic, 5,383 roots of
     higher degree and 1,381 roots of several expressions; one inverse function is done by parts (`paraminv.c`) and, for asin, acos, asinh and acosh of a linear L to any power, by u = F(L) (`paraminvsub.c`); left: inverse functions of non-linear arguments (`asin(1/(c*x))`), with a rational cofactor in a denominator (sin u in u's denominator: the tan(u/2) substitution with u elsewhere), powers of atan and atanh (mostly polylogs), and trig functions under roots: tan/sec roots that t = tan(H) makes linear or even-quadratic are done; left are about 1,450 half-angle squares (`sqrt(a+a*cos(x))` = sqrt(2a)·|cos(x/2)|: sign cases on sqrt(a), L), roots of a + b·tan with parameters (they need sqrt(a ± i·b)), roots of rational functions of u after u = cos or sin (`sin(x)^5/(a+b*sec(x)^2)^(5/2)`: sqrt(a·u² + b)/|u|), and about 4,500 elliptic ones; 4,254 have
     exp/sin/cos in a denominator that the substitution does not take (arguments that are not multiples of one linear
     H, or a quartic in t); 1,390 have x outside a function in a denominator (Hermite reduction and the residue test

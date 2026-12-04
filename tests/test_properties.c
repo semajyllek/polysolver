@@ -645,6 +645,45 @@ static void test_prop_mpoly_gcd(void) {
     printf("  test_prop_mpoly_gcd PASSED (%d nontrivial gcds of %d)\n", nontrivial, TRIALS);
 }
 
+// a random polynomial in x and 3 .. 5 more letters (past the heuristic gcd's 3), small degrees
+static MPoly random_wide_mpoly(int letters) {
+    static const char LETTERS[] = "abcdfg";
+    MPoly p = mv_zero();
+    for (int k = (int)rnd(1, 4); k > 0; k--) {
+        MPoly t = mv_const_si(rnd(-5, 5)), m = mv_times_power(&t, 'x', (int)rnd(0, 2));
+        mv_free(&t);
+        for (int l = 0; l < letters; l++) { MPoly n = mv_times_power(&m, LETTERS[l], (int)rnd(0, 2)); mv_free(&m); m = n; }
+        MPoly sum = mv_add(&p, &m, 1);
+        mv_free(&m); mv_free(&p);
+        p = sum;
+    }
+    return p;
+}
+
+// Brown's modular gcd against the pseudo-remainder sequence: the gcd is unique (primitive, positive leading
+// coefficient), so they must be equal, not merely divide (a gcd too small would pass the divisibility test above)
+static void test_prop_mpoly_gcd_modular(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x5be0cd19137e2179ULL;
+    int nontrivial = 0, compared = 0;
+    for (int i = 0; i < TRIALS; i++) {
+        int letters = (int)rnd(3, 5);                     // with x at most 6: the modular gcd's limit
+        MPoly g = random_wide_mpoly(letters), u = random_wide_mpoly(letters), v = random_wide_mpoly(letters);
+        MPoly a = mv_mul(&g, &u), b = mv_mul(&g, &v), modular;
+        if (!mv_is_zero(&a) && !mv_is_zero(&b) && mv_modular_gcd(&a, &b, &modular)) {
+            MPoly reference = mv_gcd_prs(&a, &b);
+            assert(mv_eq(&modular, &reference));
+            nontrivial += !mv_is_const(&modular);
+            compared++;
+            mv_free(&modular); mv_free(&reference);
+        }
+        mv_free(&g); mv_free(&u); mv_free(&v); mv_free(&a); mv_free(&b);
+    }
+    rng_state = outer;
+    assert(compared >= TRIALS / 4);                     // it may decline (then the PRS answers): compared when it does
+    printf("  test_prop_mpoly_gcd_modular PASSED (%d equal to the PRS, %d nontrivial)\n", compared, nontrivial);
+}
+
 // ∫ with parameters: the answer text (cases, conditions) for f under the assumptions (NULL: none); NULL when refused
 static char* param_integral_str(const char* f, const char* assumptions) {
     Expr* e = parse_input(f);
@@ -4536,6 +4575,7 @@ void run_property_tests(void) {
     RUN(test_reg_params);
     RUN(test_prop_params);
     RUN(test_prop_mpoly_gcd);
+    RUN(test_prop_mpoly_gcd_modular);
     RUN(test_reg_param_integrals);
     RUN(test_prop_param_integrals);
     RUN(test_reg_param_exp);
