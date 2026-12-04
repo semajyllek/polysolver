@@ -1159,6 +1159,18 @@ static void test_reg_param_quadratic_roots(void) {
     char* seventh = param_integral_str("(a+b*x+c*x^2)^(3/2)/(d+z*x)^7", NULL); // reduced to one simple pole (was 10 s and more)
     assert(seventh && strstr(seventh, "if c > 0") && strstr(seventh, "sqrt(c*x^2 + b*x + a)"));
     free(seventh);
+    char* even = param_integral_str("1/((1+x^2)*sqrt(a+b*x^2))", NULL);   // w = x/sqrt(Q): an even quadratic, not a quartic
+    assert(even && strstr(even, "if a - b > 0: atan((a - b) * x / sqrt(b*x^2 + a) / sqrt(a - b)) / sqrt(a - b)\n"));
+    free(even);
+    char* odd = param_integral_str("x^3*sqrt(a+b*x^2)/(1+x^2)", NULL);     // s = sqrt(Q)
+    assert(odd && strstr(odd, "if a - b < 0: ") && strstr(odd, "atan(sqrt(b*x^2 + a) / sqrt(b - a))"));
+    free(odd);
+    char* tangent = param_integral_str("tan(x)^3*sqrt(a+b*tan(x)^2)", NULL);   // t = tan(x), then s
+    assert(tangent && strstr(tangent, "sqrt(b * tan(x)^2 + a)"));
+    free(tangent);
+    char* exponential = param_integral_str("sqrt(a+b*exp(x))", NULL);      // t = exp(x), then u = sqrt(a + b·t)
+    assert(exponential && strstr(exponential, "if a > 0: 2 * sqrt(b * exp(x) + a)"));
+    free(exponential);
     char* half = param_integral_str("1/sqrt(1/4-c*x^2)", NULL);            // sqrt(γ) = 1/2 folded: 2 * sqrt(c) * x
     assert(half && strstr(half, "if c > 0: asin(2 * sqrt(c) * x) / sqrt(c)\n"));
     free(half);
@@ -1170,7 +1182,7 @@ static void test_reg_param_quadratic_roots(void) {
     assert(!param_integral_str("sqrt(a+b*x^2)*sqrt(c+x)", NULL));
     assert(!param_integral_str("sqrt(a+b*x^3)", NULL));
     assert(!param_integral_str("sqrt(b*x^2)", NULL));                    // sqrt(b)·|x|: Euler's substitution degenerates
-    printf("  test_reg_param_quadratic_roots PASSED (8 answers, 3 refused, 1 printed)\n");
+    printf("  test_reg_param_quadratic_roots PASSED (12 answers, 3 refused, 1 printed)\n");
 }
 
 // a random integrand in one square root of a quadratic: P·Q^(k/2), sometimes over a power of a linear factor
@@ -1179,9 +1191,14 @@ static char* random_quadratic_root_integrand(void) {
     static const char* QUADS[] = { "(a+b*x^2)", "(x^2+a)", "(a+b*x+x^2)", "(b*x^2+2*x+a)", "(a-x^2)", "(1+a*x+b*x^2)", "(a*x+b*x^2)", "(a^2-b^2*x^2)" };
     static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)" };
     StrBuf sb = sb_new();
-    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[rnd(0, 7)], POWERS[rnd(0, 3)]);
+    long quad = rnd(0, 7);
+    bool even = quad == 0 || quad == 1 || quad == 4 || quad == 7;                       // no x term
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[quad], POWERS[rnd(0, 3)]);
     if (rnd(0, 2) == 0) sb_appendf(&sb, "/(x+%s)^%ld", COEFFS[rnd(0, 6)], rnd(1, 3));   // repeated poles: the reduction
     else if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(1, 3));                     // at a branch point of (a*x+b*x^2)
+    else if (even && rnd(0, 1) == 0) sb_appendf(&sb, "/(x^2+%s)", COEFFS[rnd(0, 6)]);   // another even quadratic: s or w
+                                                                                        // (with an x term it falls to Euler's
+                                                                                        // slow quartics: the multivariate gcd)
     return sb_finish(&sb);
 }
 

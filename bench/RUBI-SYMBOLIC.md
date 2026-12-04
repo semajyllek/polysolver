@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters symbolic
 
-polysolver 0.1.0 (3030e5d) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
+polysolver 0.1.0 (80776c7) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
 
 This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* counts the distinct integrands left. An answer is judged at two specializations (all parameters positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must differentiate back to the specialized integrand at 30 digits.
 
@@ -17,26 +17,26 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 | 0 Independent test suites / Jeffrey Problems | 9 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
 | 0 Independent test suites / Moses Problems | 113 | 11 | 3 | 0 | 0 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 27 | 0.0 |
 | 0 Independent test suites / Stewart Problems | 376 | 10 | 9 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 90 | 0.0 |
-| 0 Independent test suites / Timofeev Problems | 705 | 105 | 44 | 0 | 0 | 61 | 0 | 0 | 0 | 0 | 0 | 0 | 42 | 0.3 |
+| 0 Independent test suites / Timofeev Problems | 705 | 105 | 47 | 0 | 0 | 58 | 0 | 0 | 0 | 0 | 0 | 0 | 45 | 0.3 |
 | 0 Independent test suites / Welz Problems | 99 | 30 | 3 | 0 | 0 | 27 | 0 | 0 | 0 | 0 | 0 | 0 | 10 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 17507 | 8163 | 0 | 0 | 9309 | 0 | 34 | 0 | 0 | 0 | 1 | 47 | 446.7 |
-| 2 Exponentials | 965 | 234 | 39 | 0 | 0 | 195 | 0 | 0 | 0 | 0 | 0 | 0 | 17 | 0.7 |
+| 1 Algebraic functions | 25876 | 17507 | 8326 | 0 | 0 | 9147 | 0 | 33 | 0 | 0 | 0 | 1 | 48 | 435.9 |
+| 2 Exponentials | 965 | 234 | 44 | 0 | 0 | 190 | 0 | 0 | 0 | 0 | 0 | 0 | 19 | 0.7 |
 | 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 2.6 |
-| 4 Trig functions | 22634 | 17653 | 5962 | 0 | 0 | 11665 | 0 | 26 | 0 | 0 | 0 | 0 | 34 | 356.8 |
-| 5 Inverse trig functions | 4630 | 3629 | 356 | 0 | 0 | 3273 | 0 | 0 | 0 | 0 | 0 | 0 | 10 | 15.8 |
-| 6 Hyperbolic functions | 5079 | 3760 | 1320 | 0 | 0 | 2440 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 21.6 |
-| 7 Inverse hyperbolic functions | 6581 | 5666 | 463 | 0 | 0 | 5203 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 22.7 |
+| 4 Trig functions | 22634 | 17653 | 6393 | 0 | 0 | 11234 | 0 | 26 | 0 | 0 | 0 | 0 | 36 | 338.4 |
+| 5 Inverse trig functions | 4630 | 3629 | 356 | 0 | 0 | 3273 | 0 | 0 | 0 | 0 | 0 | 0 | 10 | 12.1 |
+| 6 Hyperbolic functions | 5079 | 3760 | 1322 | 0 | 0 | 2438 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 15.9 |
+| 7 Inverse hyperbolic functions | 6581 | 5666 | 463 | 0 | 0 | 5203 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 17.8 |
 | 8 Special functions | 1949 | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 49287 | 16625 | 0 | 0 | 32592 | 9 | 60 | 0 | 0 | 0 | 1 | 34 | 867.7 |
+| **all** | 72678 | 49287 | 17229 | 0 | 0 | 31989 | 9 | 59 | 0 | 0 | 0 | 1 | 35 | 824.4 |
 
 Most common refusals:
 
-- 8547: Error: could not integrate expression: functions together with parameters are not supported yet (only rational functions in x and the parameters).
-- 6358: Error: could not integrate expression: functions together with the square root of a quadratic (with parameters).
+- 8444: Error: could not integrate expression: functions together with parameters are not supported yet (only rational functions in x and the parameters).
+- 6021: Error: could not integrate expression: functions together with the square root of a quadratic (with parameters).
 - 5501: Error: could not integrate expression: a root of an expression that is not linear in x (with parameters).
-- 2689: Error: could not integrate expression: the denominator has a factor of degree N or more in x that the input does not split (factoring over the paramet
 - 2574: Error: could not integrate expression: exponents must be integers (at most N in size) when there are parameters.
+- 2526: Error: could not integrate expression: the denominator has a factor of degree N or more in x that the input does not split (factoring over the paramet
 - 1761: Error: could not integrate expression: an inverse function to a power other than N, or in a denominator (with parameters).
 - 1378: Error: could not integrate expression: x outside exp, sin and cos.
 - 1327: Error: could not integrate expression: roots of different expressions (with parameters).

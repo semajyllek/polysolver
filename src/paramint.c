@@ -862,6 +862,12 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
         *out = (ParamIntegral){ 0 };
         if (integrate_quadratic_root(e, level->assume, out)) return true;
         if (strstr(out->reason, "roots other than") || strstr(out->reason, "no square root")) out->reason = linear;
+        if (expr_has_exp(e) || expr_has_trig(e)) {      // a root of an expression in exp, sin and cos: t = exp(H), tan(H)
+            const char* why = out->reason;
+            *out = (ParamIntegral){ 0 };
+            if (integrate_substituted(e, level->assume, out)) return true;
+            out->reason = why;
+        }
         return false;
     }
     bool functions = expr_has_exp(e) || expr_has_ln(e) || expr_has_trig(e);

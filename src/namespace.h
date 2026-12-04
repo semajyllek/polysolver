@@ -153,6 +153,7 @@
 #define integrate_definite ps_integrate_definite
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
 #define integrate_error ps_integrate_error
+#define integrate_even_root psi_integrate_even_root
 #define integrate_exp ps_integrate_exp
 #define integrate_exp_params psi_integrate_exp_params
 #define integrate_expsum psi_integrate_expsum
@@ -316,6 +317,7 @@
 #define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute
 #define param_to_pfrac psi_param_to_pfrac
+#define param_with_hint psi_param_with_hint
 #define param_with_letter psi_param_with_letter
 #define parse_and_simplify ps_parse_simplify
 #define parse_assumptions psi_parse_assumptions

@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -610,6 +610,16 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 - **The answer collected:** the answer is mapped to a pair over K(x, w), with w standing for u, and printed as Σ_j (A_j + B_j·sqrt(R))·F^j from the highest power down. Answers with ln or atan go back term by term instead.
 
 **asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
+
+**Even radicands (`paramquadeven.c`).** For Q = α·x² + γ and f = b·sqrt(Q), when b·Q's denominator has a factor besides x and Q that is even (d + f·x²) or free of parameters, b is split into its odd part x·O(x²) and its even part E(x²):
+- **The odd part:** s = sqrt(Q), so x² = (s² − γ)/α and x dx = s ds/α, giving ∫ O((s² − γ)/α)·s²/α ds.
+- **The even part:** w = x/sqrt(Q), so x² = γ·w²/(1 − α·w²), Q = γ/(1 − α·w²) and dx/sqrt(Q) = dw/(1 − α·w²), giving ∫ E(x²(w))·γ/(1 − α·w²)² dw.
+
+Both integrals are rational, and their denominators are even quadratics where Euler's substitution produced quartics. The images of the other factor, and 1 − α·w², are passed as hints so the rational integrator splits along them. The two parts are joined when one of them is a single case. This route runs before the reduction. A linear factor with parameters is left to the reduction, because taking it here cost two solves to timeouts.
+
+**Roots under t = tan(H) and t = exp(H) (`paramsubst.c`).** A root of an expression in the functions is kept as a root of its image in t, and the algebraic integral in t goes to the router. tan(H/2) is not used here, because it makes radicands ratios of quadratics.
+
+On the tan route, a radicand with parameters that is not an even quadratic, with 1 + t² left in the rational part's denominator, is refused at once. The root paths would meet quartics they cannot split: sqrt(a + b·tan) needs sqrt(a ± i·b). That turned 13 slow refusals into instant ones. The guard is limited to radicands with parameters. Without parameters, such as sqrt(tan x), the quartics split over Q, and a broader guard cost 134 solves in one run.
 
 **The reduction to simple poles first (`paramquadred.c`).** Euler's substitution turns a pole of order k at a linear factor into a fraction in t of degree about 2k. With 5 or 6 letters, the multivariate gcds of that fraction took more than 10 s. So the integrand is first written a + b·y, y = sqrt(Q), and b·Q = N/D over K. Then D splits as D⁻·D*:
 - **D\*:** the squarefree part of D away from Q's factors.

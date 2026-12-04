@@ -1103,7 +1103,9 @@ bool integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, Par
     if (R.why || !R.has_q) { out->reason = R.why ? R.why : "no square root of a quadratic"; radicand_free(&R); return false; }
     MPoly delta = discriminant_key(&R);
     if (mv_is_zero(&delta)) { mv_free(&delta); radicand_free(&R); out->reason = "the square root of a constant times a square (it needs |...|)"; return false; }
-    if (by_reduction(e, &R, assume, out)) {
+    bool done = integrate_even_root(e, &R.q, assume, out);   // other quadratics in the denominator: s or w
+    if (!done) { *out = (ParamIntegral){ 0 }; done = by_reduction(e, &R, assume, out); }
+    if (done) {
         add_discriminant(out, delta);
         drop_implied(out);
         radicand_free(&R);

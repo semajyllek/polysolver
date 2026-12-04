@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Roots of tan, sec and exp expressions with parameters, and even radicands:** `1/sqrt(a+b*tan(c+d*x)^2)`,
+  `tan(x)^3*sqrt(a+b*tan(x)^2)`, `tan(x)^6/(a+b*sec(x)^2)^(5/2)`, `sqrt(a+b*exp(x))`, and the algebraic
+  `1/((d+f*x^2)*sqrt(a+c*x^2))`.
+  - **Roots in the substitutions:** t = tan(H) and t = exp(H) now keep a root of an expression in the functions as a
+    root of its image in t. The algebraic integral in t then goes to the linear or quadratic root path.
+  - **Even radicands Q = α·x² + γ with another even factor:** s = sqrt(Q) for the odd part and w = x/sqrt(Q) for the
+    even part make the integral rational. 1/((1 + x²)·sqrt(a + b·x²)) becomes ∫ dw/(1 + (a − b)·w²) where Euler's
+    substitution met a quartic.
+  - **Quick refusals:** a root with parameters of a linear or general quadratic expression in tan, with 1 + tan² left
+    over (`sqrt(a+b*tan(x))` needs sqrt(a ± i·b)), is refused at once instead of timing out.
+  - **Benchmark:** with parameters kept, Rubi goes from 16,625 to 17,229 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi verdicts are unchanged.
 - **Powers of inverse functions with parameters:** asin, acos, asinh and acosh of a linear argument to any power,
   times a polynomial and the matching square root, such as `asin(c*x)^2`, `x*acosh(c*x)^2`, `acos(a+b*x)^3` and
   `asin(c*x)^2/sqrt(1-c^2*x^2)`.

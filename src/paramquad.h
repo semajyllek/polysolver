@@ -33,4 +33,8 @@ typedef struct {
 bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, QuadReduction* out);
 void quad_reduction_free(QuadReduction* r);
 
+// ∫ b·sqrt(q) for q = α·x² + γ when b·q's denominator has a factor besides x and q: s = sqrt(q) for b's odd part,
+// w = x/sqrt(q) for its even part, both rational (paramquadeven.c); false when it does not apply
+bool integrate_even_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, ParamIntegral* out);
+
 #endif

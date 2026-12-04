@@ -7,6 +7,9 @@
 //               in z, z² = 1/(1 + t²); sin(nH) + i·cos... from (1 + i·t)^n·z^n), dx = dt/((1 + t²)·g·q);
 //               otherwise t = tan(H/2): cos(nH) + i·sin(nH) = (1 + i·t)^(2n)/(1 + t²)^n, dx = 2·dt/((1 + t²)·g·q).
 // The answer holds between the poles of tan, like the univariate tan(H) and tan(H/2) answers (tanfield.c).
+// Roots of expressions in the functions (sqrt(a + b·tan(H)), (a + b·tan(H)²)^(3/2), sqrt(a + b·exp(H))) are kept as
+// roots of their images in t under t = tan(H) or exp(H), and the algebraic integral in t goes to paramroot.c (a linear
+// radicand) or paramquad.c (a quadratic one).
 #include "paramint.h"
 #include "paramexpr.h"
 #include "pfrac.h"
@@ -81,6 +84,7 @@ static void collect(Arguments* A, const Expr* e) {
         case EXPR_PFRAC: if (pq_has_x(e->pfrac)) A->why = "x outside exp, sin and cos"; return;
         case EXPR_BINOP: collect(A, e->binop.left); collect(A, e->binop.right); return;
         case EXPR_NEG: collect(A, e->operand); return;
+        case EXPR_SQRT: collect(A, e->fn_arg); return;
         case EXPR_CONST: case EXPR_PARAM: return;
         default: A->why = "a function other than exp, sin and cos"; return;
     }
@@ -242,6 +246,49 @@ static bool without_z(const PFrac* f, char z, PFrac* out) {
     return pq_make(num, den, out);
 }
 
+// --- with roots: an expression in t whose roots are of fractions in t (for paramroot.c and paramquad.c) ---
+
+// a root-free subtree as a fraction in t: even in z for tan(H)
+static bool rational_in_t(const Substitution* S, const Expr* e, PFrac* out) {
+    PFrac f;
+    if (!in_t(S, e, &f)) return false;
+    if (S->kind != SUB_TAN) { *out = f; return true; }
+    bool even = without_z(&f, S->z, out);
+    pq_free(&f);
+    return even;
+}
+
+// a root node: sqrt(B), or B^r with r a constant that is not an integer
+static bool is_root_node(const Expr* e) {
+    if (e->type == EXPR_SQRT) return true;
+    if (e->type != EXPR_BINOP || e->binop.op != OP_POW) return false;
+    PFrac r;
+    const char* why = NULL;
+    if (!param_to_pfrac(e->binop.right, &r, &why)) return false;
+    bool fraction = mv_is_const(&r.num) && mv_is_const(&r.den) && r.num.n == 1 && mpz_cmp_ui(mpq_denref(r.num.t[0].c.val), 1) != 0;
+    pq_free(&r);
+    return fraction;
+}
+
+// e in t with its roots kept: the roots' bases and the root-free subtrees as fractions in t; NULL when a part does not
+// convert
+static Expr* expr_in_t(const Substitution* S, const Expr* e) {
+    PFrac f;
+    if (!param_has_root(e)) return rational_in_t(S, e, &f) ? param_expr(f) : NULL;
+    if (is_root_node(e)) {
+        const Expr* base = e->type == EXPR_SQRT ? e->fn_arg : e->binop.left;
+        if (param_has_root(base) || !rational_in_t(S, base, &f)) return NULL;
+        return e->type == EXPR_SQRT ? create_sqrt(param_expr(f)) : create_binop_expr(OP_POW, param_expr(f), expr_copy(e->binop.right));
+    }
+    if (e->type == EXPR_NEG) { Expr* inner = expr_in_t(S, e->operand); return inner ? create_neg(inner) : NULL; }
+    if (e->type != EXPR_BINOP) return NULL;
+    Expr* l = expr_in_t(S, e->binop.left);
+    if (!l) return NULL;
+    Expr* r = expr_in_t(S, e->binop.right);
+    if (!r) { free_expr(l); return NULL; }
+    return create_binop_expr(e->binop.op, l, r);
+}
+
 // dH/dx = g·q, an element of K
 static PFrac slope(const Arguments* A) {
     PFrac q = pq_derivative(&A->line, 'x'), g = pq_from_mp(mv_const(&A->step)), out = pq_mul(&q, &g);
@@ -360,6 +407,8 @@ static Expr* with_hint(Expr* e, PFrac h) {
     return create_mul(e, create_div(create_pfrac(top), create_pfrac(bottom)));
 }
 
+Expr* param_with_hint(Expr* e, const PFrac* h) { return with_hint(e, pq_copy(h)); }
+
 // the images in t of the quotients' divisors and the powers' bases of e, as hints on f
 static Expr* hinted(const Substitution* S, const Expr* e, Expr* f) {
     if (e->type == EXPR_NEG) return hinted(S, e->operand, f);
@@ -382,9 +431,63 @@ typedef struct {
 } Problem;
 
 // the rational integral in t, put back; false with out->reason
+// e with every root replaced by 1
+static Expr* roots_as_one(const Expr* e) {
+    if (is_root_node(e)) return create_const(1);
+    if (e->type == EXPR_NEG) return create_neg(roots_as_one(e->operand));
+    if (e->type != EXPR_BINOP) return expr_copy(e);
+    return create_binop_expr(e->binop.op, roots_as_one(e->binop.left), roots_as_one(e->binop.right));
+}
+
+// whether every root's base in t is an even quadratic (no t term) or free of parameters (the quartics then split over Q)
+static bool even_radicands(const Substitution* S, const Expr* e) {
+    if (is_root_node(e)) {
+        PFrac b;
+        if (!rational_in_t(S, e->type == EXPR_SQRT ? e->fn_arg : e->binop.left, &b)) return false;
+        MPoly mid = mv_coeff(&b.num, 'x', 1);
+        bool even = !pq_has_params(&b) || (mv_degree(&b.num, 'x') == 2 && mv_degree(&b.den, 'x') <= 0 && mv_is_zero(&mid));
+        mv_free(&mid); pq_free(&b);
+        return even;
+    }
+    if (e->type == EXPR_NEG) return even_radicands(S, e->operand);
+    return e->type != EXPR_BINOP || (even_radicands(S, e->binop.left) && even_radicands(S, e->binop.right));
+}
+
+// tan(H) with 1 + t² left in the denominator and a radicand with parameters that is not an even quadratic: the root paths meet a
+// quartic they cannot split (sqrt(a + b·tan) needs sqrt(a ± i·b)), slowly; refused at once
+static bool hopeless(const Substitution* S, const Expr* e) {
+    if (S->kind != SUB_TAN || even_radicands(S, e)) return false;
+    Expr* plain = roots_as_one(e);
+    PFrac f, d = dx_dt(S), g;
+    bool converted = rational_in_t(S, plain, &f), kept = false;
+    free_expr(plain);
+    if (converted) {
+        g = pq_mul(&f, &d);
+        MPoly w = one_plus_t2(1), q;
+        kept = mv_divexact(&g.den, &w, &q);
+        if (kept) mv_free(&q);
+        mv_free(&w); pq_free(&g); pq_free(&f);
+    }
+    pq_free(&d);
+    return kept;
+}
+
+// with roots: f(t)·dx/dt as an expression, integrated by the router (a root of a linear or quadratic fraction in t)
+static bool substituted_roots(const Substitution* S, const Problem* pr, ParamIntegral* out) {
+    if (hopeless(S, pr->e)) { out->reason = "a root of a linear or general quadratic expression in tan with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
+    Expr* f = S->kind == SUB_HALF ? NULL : expr_in_t(S, pr->e);       // tan(H/2) makes radicands ratios of quadratics
+    if (!f) { out->reason = "a root of an expression in exp, sin and cos that t = exp(H) or tan(H) does not make algebraic"; return false; }
+    Expr* integrand = create_mul(f, param_expr(dx_dt(S)));
+    bool ok = integrate_params_generic(integrand, pr->assume, out);
+    free_expr(integrand);
+    if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+    return ok;
+}
+
 static bool substituted(const Substitution* S, const Problem* pr, ParamIntegral* out) {
     const Expr* e = pr->e;
     const ParamAssumptions* assume = pr->assume;
+    if (param_has_root(e)) return substituted_roots(S, pr, out);
     PFrac* f = malloc(sizeof(PFrac));
     if (!integrand_in_t(S, e, f)) { free(f); out->reason = "the substitution does not apply"; return false; }
     Expr* rational = hinted(S, e, create_pfrac(f));
