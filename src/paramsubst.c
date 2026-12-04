@@ -7,6 +7,8 @@
 //               in z, z² = 1/(1 + t²); sin(nH) + i·cos... from (1 + i·t)^n·z^n), dx = dt/((1 + t²)·g·q);
 //               otherwise t = tan(H/2): cos(nH) + i·sin(nH) = (1 + i·t)^(2n)/(1 + t²)^n, dx = 2·dt/((1 + t²)·g·q).
 // The answer holds between the poles of tan, like the univariate tan(H) and tan(H/2) answers (tanfield.c).
+// With roots, an integrand odd in sin H takes u = cos H and one odd in cos H takes u = sin H (z, the other function, with
+// z² = 1 − u², eliminated from the product of the rational factors and dx: cos(x)^5/(a + b·sin(x))^(3/2)).
 // Roots of expressions in the functions (sqrt(a + b·tan(H)), (a + b·tan(H)²)^(3/2), sqrt(a + b·exp(H))) are kept as
 // roots of their images in t under t = tan(H) or exp(H), and the algebraic integral in t goes to paramroot.c (a linear
 // radicand) or paramquad.c (a quadratic one).
@@ -18,7 +20,7 @@
 
 enum { MAX_MULTIPLE = 12, MAX_POWER = 20 };             // the largest n in sin(n·H), and power of a subexpression
 
-typedef enum { SUB_EXP, SUB_TAN, SUB_HALF } SubKind;
+typedef enum { SUB_EXP, SUB_TAN, SUB_HALF, SUB_COS, SUB_SIN } SubKind;   // SUB_COS: u = cos H (z = sin H), SUB_SIN: u = sin H
 
 // the arguments: every one is k·line with k rational; H = step·line
 typedef struct {
@@ -139,6 +141,22 @@ static PFrac trig_multiple(const Substitution* S, int n, bool cosine) {
     return out;
 }
 
+// cos(nH) (cosine) or sin(nH) for u = cos H or sin H: Re or Im of (c + i·s)^n, one of c, s being u and the other z
+static PFrac turn_multiple(const Substitution* S, int n, bool cosine) {
+    MPoly u = mv_var('x'), z = mv_var(S->z), c = S->kind == SUB_COS ? u : z, sn = S->kind == SUB_COS ? z : u;
+    MPoly re = mv_const_si(1), im = mv_zero();
+    for (int k = 0; k < n; k++) {                         // (re + i·im)(c + i·s)
+        MPoly rc = mv_mul(&re, &c), is = mv_mul(&im, &sn), rs = mv_mul(&re, &sn), ic = mv_mul(&im, &c);
+        mv_free(&re); mv_free(&im);
+        re = mv_add(&rc, &is, -1); im = mv_add(&rs, &ic, 1);
+        mv_free(&rc); mv_free(&is); mv_free(&rs); mv_free(&ic);
+    }
+    mv_free(&u); mv_free(&z);
+    if (cosine) { mv_free(&im); return pq_from_mp(re); }
+    mv_free(&re);
+    return pq_from_mp(im);
+}
+
 // the integer n with argument = n·H
 static bool multiple_of(const Substitution* S, const Expr* arg, long* n) {
     PFrac a, ratio;
@@ -171,7 +189,7 @@ static bool function_in_t(const Substitution* S, const Expr* e, PFrac* out) {
         pq_free(&unit); pq_free(&tn);
         return ok;
     }
-    *out = trig_multiple(S, (int)labs(n), e->type == EXPR_COS);
+    *out = S->kind == SUB_COS || S->kind == SUB_SIN ? turn_multiple(S, (int)labs(n), e->type == EXPR_COS) : trig_multiple(S, (int)labs(n), e->type == EXPR_COS);
     if (n < 0 && e->type == EXPR_SIN) { PFrac zero = pq_const_si(0), neg = pq_add(&zero, out, -1); pq_free(&zero); pq_free(out); *out = neg; }
     return true;
 }
@@ -298,6 +316,12 @@ static PFrac slope(const Arguments* A) {
 
 // dx/dt: 1/(t·g·q) for t = exp(H), 1/((1 + t²)·g·q) for tan(H), 2/((1 + t²)·g·q) for tan(H/2)
 static PFrac dx_dt(const Substitution* S) {
+    if (S->kind == SUB_COS || S->kind == SUB_SIN) {       // du = ∓z·H' dx: dx = ∓du/(z·g·q)
+        PFrac dh = slope(S->A), z = pq_from_mp(mv_var(S->z)), denom = pq_mul(&dh, &z), num = pq_const_si(S->kind == SUB_COS ? -1 : 1), out;
+        pq_div(&num, &denom, &out);
+        pq_free(&dh); pq_free(&z); pq_free(&denom); pq_free(&num);
+        return out;
+    }
     PFrac dh = slope(S->A), w, denom, out, num = pq_const_si(S->kind == SUB_HALF ? 2 : 1);
     MPoly one = mv_const_si(1);
     w = S->kind == SUB_EXP ? pq_from_mp(mv_times_power(&one, 'x', 1)) : pq_from_mp(one_plus_t2(1));
@@ -320,6 +344,8 @@ static Expr* h_expr(const Arguments* A, int halves) {
 // t as an expression in x: exp(H), tan(H) or tan(H/2) (written sin/cos, printed as tan)
 static Expr* t_expr(const Substitution* S) {
     if (S->kind == SUB_EXP) return create_exp(h_expr(S->A, 1));
+    if (S->kind == SUB_COS) return create_cos(h_expr(S->A, 1));
+    if (S->kind == SUB_SIN) return create_sin(h_expr(S->A, 1));
     int halves = S->kind == SUB_HALF ? 2 : 1;
     return create_div(create_sin(h_expr(S->A, halves)), create_cos(h_expr(S->A, halves)));
 }
@@ -472,9 +498,115 @@ static bool hopeless(const Substitution* S, const Expr* e) {
     return kept;
 }
 
+// --- u = cos H or sin H with roots: a product of rational factors and roots, z = the other function eliminated ---
+
+// f(u, z) with z² = 1 − u²: false unless numerator and denominator are both even or both odd in z
+static bool without_z_square(const PFrac* f, char z, PFrac* out) {
+    PFrac g = pq_copy(f);
+    if (mv_degree(&g.num, z) % 2 == 1 || mv_degree(&g.den, z) % 2 == 1) {   // odd over odd: both times z
+        MPoly zl = mv_var(z), n = mv_mul(&g.num, &zl), d = mv_mul(&g.den, &zl);
+        mv_free(&zl); pq_free(&g);
+        g = (PFrac){ n, d };
+    }
+    MPoly u = mv_var('x'), u2 = mv_mul(&u, &u), one = mv_const_si(1), w = mv_add(&one, &u2, -1), parts[2];
+    const MPoly* in[2] = { &g.num, &g.den };
+    bool ok = true;
+    for (int p = 0; p < 2; p++) {                         // z^(2j) → (1 − u²)^j
+        parts[p] = mv_zero();
+        for (int k = 0; k <= mv_degree(in[p], z); k++) {
+            MPoly c = mv_coeff(in[p], z, k);
+            if (k % 2 && !mv_is_zero(&c)) ok = false;
+            if (k % 2 == 0 && !mv_is_zero(&c)) { MPoly wk = mv_pow(&w, (unsigned)(k / 2)), t = mv_mul(&c, &wk), s2 = mv_add(&parts[p], &t, 1); mv_free(&parts[p]); parts[p] = s2; mv_free(&wk); mv_free(&t); }
+            mv_free(&c);
+        }
+    }
+    if (ok) ok = pq_make(parts[0], parts[1], out);
+    else { mv_free(&parts[0]); mv_free(&parts[1]); }
+    mv_free(&u); mv_free(&u2); mv_free(&one); mv_free(&w); pq_free(&g);
+    return ok;
+}
+
+// the product being built: rational factors with z, and the roots of bases in u
+typedef struct {
+    PFrac rational;
+    Expr* roots;                // NULL for none
+    bool failed;
+} Product;
+
+static void product_in_u(const Substitution* S, const Expr* e, long power, Product* p);
+
+// a root node to the power: base(u)^(r·power), the base even in z
+static void root_factor(const Substitution* S, const Expr* e, long power, Product* p) {
+    const Expr* base = e->type == EXPR_SQRT ? e->fn_arg : e->binop.left;
+    PFrac with_z, b;
+    if (param_has_root(base) || !in_t(S, base, &with_z)) { p->failed = true; return; }
+    bool even = without_z_square(&with_z, S->z, &b);
+    pq_free(&with_z);
+    if (!even) { p->failed = true; return; }
+    Expr* exponent = e->type == EXPR_SQRT ? create_div(create_const(power), create_const(2)) : create_mul(expr_copy(e->binop.right), create_const(power));
+    Expr* factor = create_binop_expr(OP_POW, param_expr(b), exponent);
+    p->roots = p->roots ? create_mul(p->roots, factor) : factor;
+}
+
+// a root-free factor to the power, into the rational part
+static void rational_factor(const Substitution* S, const Expr* e, long power, Product* p) {
+    PFrac f, fp, next;
+    if (!in_t(S, e, &f)) { p->failed = true; return; }
+    bool ok = pq_pow(&f, power, &fp);
+    pq_free(&f);
+    if (!ok) { p->failed = true; return; }
+    next = pq_mul(&p->rational, &fp);
+    pq_free(&fp); pq_free(&p->rational);
+    p->rational = next;
+}
+
+// an integer exponent of e (a power node), into *k
+static bool integer_power(const Expr* e, long* k) {
+    PFrac r;
+    const char* why = NULL;
+    if (e->type != EXPR_BINOP || e->binop.op != OP_POW || !param_to_pfrac(e->binop.right, &r, &why)) return false;
+    bool ok = mv_is_const(&r.num) && mv_is_const(&r.den) && r.num.n == 1 && mpz_cmp_ui(mpq_denref(r.num.t[0].c.val), 1) == 0 && rat_is_one(&r.den.t[0].c);
+    if (ok) *k = mpz_get_si(mpq_numref(r.num.t[0].c.val));
+    pq_free(&r);
+    return ok && labs(*k) <= MAX_POWER;
+}
+
+// e to the power as factors of the product: products, quotients and integer powers taken apart
+static void product_in_u(const Substitution* S, const Expr* e, long power, Product* p) {
+    long k;
+    if (p->failed) return;
+    if (!param_has_root(e)) { rational_factor(S, e, power, p); return; }
+    if (is_root_node(e)) { root_factor(S, e, power, p); return; }
+    if (e->type == EXPR_NEG) { PFrac m = pq_const_si(-1); rational_factor(S, &(Expr){ .type = EXPR_PFRAC, .pfrac = &m }, power, p); pq_free(&m); product_in_u(S, e->operand, power, p); return; }
+    if (integer_power(e, &k)) { product_in_u(S, e->binop.left, power * k, p); return; }
+    if (e->type != EXPR_BINOP || (e->binop.op != OP_MUL && e->binop.op != OP_DIV)) { p->failed = true; return; }
+    product_in_u(S, e->binop.left, power, p);
+    product_in_u(S, e->binop.right, e->binop.op == OP_DIV ? -power : power, p);
+}
+
+// f·dx/du for u = cos H or sin H as rational(u)·Π roots; NULL when f is not such a product
+static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
+    Product p = { pq_const_si(1), NULL, false };
+    product_in_u(S, e, 1, &p);
+    PFrac d = dx_dt(S), times = pq_mul(&p.rational, &d), r;
+    bool ok = !p.failed && without_z_square(&times, S->z, &r);    // the whole rational part even in z
+    pq_free(&d); pq_free(&times); pq_free(&p.rational);
+    if (!ok) { if (p.roots) free_expr(p.roots); return NULL; }
+    Expr* rational = param_expr(r);
+    return p.roots ? create_mul(rational, p.roots) : rational;
+}
+
 // with roots: f(t)·dx/dt as an expression, integrated by the router (a root of a linear or quadratic fraction in t)
 static bool substituted_roots(const Substitution* S, const Problem* pr, ParamIntegral* out) {
     if (hopeless(S, pr->e)) { out->reason = "a root of a linear or general quadratic expression in tan with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
+    if (S->kind == SUB_COS || S->kind == SUB_SIN) {       // u = cos H or sin H: the integrand built with dx already
+        Expr* g = integrand_in_u(S, pr->e);
+        if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }
+        bool ok = integrate_params_generic(g, pr->assume, out);
+        free_expr(g);
+        if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+        return ok;
+    }
     Expr* f = S->kind == SUB_HALF ? NULL : expr_in_t(S, pr->e);       // tan(H/2) makes radicands ratios of quadratics
     if (!f) { out->reason = "a root of an expression in exp, sin and cos that t = exp(H) or tan(H) does not make algebraic"; return false; }
     Expr* integrand = create_mul(f, param_expr(dx_dt(S)));
@@ -507,7 +639,9 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
         Substitution S = { &A, A.has_exp ? SUB_EXP : SUB_TAN, spare_letter(e) };
         Problem pr = { e, assume };
         if (S.kind == SUB_TAN && S.z) ok = substituted(&S, &pr, out);
-        if (!ok && S.kind == SUB_TAN) { *out = (ParamIntegral){ 0 }; S.kind = SUB_HALF; }
+        bool roots = param_has_root(e);                   // with roots: u = cos H, then u = sin H (odd integrands)
+        for (SubKind k = SUB_COS; !ok && roots && S.z && k <= SUB_SIN && A.has_trig; k++) { *out = (ParamIntegral){ 0 }; S.kind = k; ok = substituted(&S, &pr, out); }
+        if (!ok && A.has_trig) { *out = (ParamIntegral){ 0 }; S.kind = SUB_HALF; }
         if (!ok) ok = substituted(&S, &pr, out);
     } else out->reason = A.why ? A.why : "exp mixed with sin or cos";
     if (A.has_line) pq_free(&A.line);

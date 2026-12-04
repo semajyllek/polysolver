@@ -1504,7 +1504,7 @@ python3 tools/bench_rubi.py --symbolic                                          
 Every answer must differentiate back to the integrand at 30 digits. A "no elementary
 antiderivative" verdict counts as wrong when Rubi's own answer is elementary. With parameters kept
 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md)), the case whose signs hold is checked at two
-specializations, one with all parameters positive and one with mixed signs: 17,229 of 49,287 distinct integrands are
+specializations, one with all parameters positive and one with mixed signs: 17,412 of 49,287 distinct integrands are
 solved, 0 wrong. Most of the rest have functions under fractional powers or with a square root, inverse functions to
 higher powers, roots of cubics and higher, or x outside a function in a denominator, all with parameters.
 

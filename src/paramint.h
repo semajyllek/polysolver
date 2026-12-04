@@ -59,6 +59,8 @@ char* param_integral_to_string(const ParamIntegral* r);
 int   param_lines(const ParamIntegral* r, ParamLine** out);
 void  free_param_lines(ParamLine* lines, int n);
 void  free_param_integral(ParamIntegral* r);
+// cases whose answers print alike and whose signs differ in one key only merged into one (key ≠ 0 kept as a condition)
+void  merge_equal_cases(ParamIntegral* r);
 
 // --- for paramint.c: the cases and conditions of an answer under construction (paramcase.c) ---
 

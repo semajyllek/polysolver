@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Odd powers of sin and cos with roots, and tidier case lists (parameters):**
+  - **u = cos H or sin H:** integrands with a root, odd in sin H or in cos H, such as `cos(x)^5/(a+b*sin(x))^(3/2)`
+    and `sin(x)^3*sqrt(a+b*cos(x))`. The other function is a spare letter z with z² = 1 − u², eliminated from the
+    product of the rational factors and dx; each root's base must be even in z.
+  - **Repeated lines:** a special value reached in two orders (`b = 0` then `d = 0`, and `d = 0` then `b = 0`)
+    prints once, in the text and in `ps_integrate_cases`. This applies to 300 of the solved Rubi answers.
+  - **Equal cases:** two sign cases with the same answer merge into one, keeping key ≠ 0 as a condition unless
+    another condition implies it.
+  - **Benchmark:** with parameters kept, Rubi goes from 17,229 to 17,412 of 49,287 solved, 0 wrong. Plain and
+    specialized Rubi do not reach this code and were not rerun.
 - **Roots of tan, sec and exp expressions with parameters, and even radicands:** `1/sqrt(a+b*tan(c+d*x)^2)`,
   `tan(x)^3*sqrt(a+b*tan(x)^2)`, `tan(x)^6/(a+b*sec(x)^2)^(5/2)`, `sqrt(a+b*exp(x))`, and the algebraic
   `1/((d+f*x^2)*sqrt(a+c*x^2))`.

@@ -187,6 +187,74 @@ bool answer_cases(ParamAnswer* a, ParamIntegral* out) {
     return true;
 }
 
+// --- cases with equal answers merged ---
+
+// the index in c's signs of p with the sign, −1 when absent
+static int sign_index(const ParamCase* c, const MPoly* p, int sign) {
+    for (int k = 0; k < c->n_signs; k++) if (c->signs[k].sign == sign && mv_eq(&c->signs[k].poly, p)) return k;
+    return -1;
+}
+
+// the index in a of the one sign that b has opposite (every other sign shared); −1 otherwise
+static int only_difference(const ParamCase* a, const ParamCase* b) {
+    if (a->n_signs != b->n_signs) return -1;
+    int differing = -1;
+    for (int k = 0; k < a->n_signs; k++) {
+        if (sign_index(b, &a->signs[k].poly, a->signs[k].sign) >= 0) continue;
+        if (differing >= 0 || sign_index(b, &a->signs[k].poly, -a->signs[k].sign) < 0) return -1;
+        differing = k;
+    }
+    return differing;
+}
+
+// whether p ≠ 0 follows from a condition of r (one of them a multiple of p)
+static bool implied_condition(const ParamIntegral* r, const MPoly* p) {
+    for (int i = 0; i < r->n_nonzero; i++) {
+        MPoly q;
+        if (mv_divexact(&r->nonzero[i], p, &q)) { mv_free(&q); return true; }
+    }
+    return false;
+}
+
+// case j removed from r
+static void drop_case(ParamIntegral* r, int j) {
+    for (int k = 0; k < r->cases[j].n_signs; k++) mv_free(&r->cases[j].signs[k].poly);
+    free(r->cases[j].signs);
+    free_expr(r->cases[j].answer);
+    for (int i = j + 1; i < r->n_cases; i++) r->cases[i - 1] = r->cases[i];
+    r->n_cases--;
+}
+
+// cases i and j merged when their answers print alike and their signs differ in one key only: that sign dropped
+// from i, j removed, key ≠ 0 added to the conditions unless one implies it; false when they do not qualify
+static bool merged_pair(ParamIntegral* r, int i, int j) {
+    ParamCase* a = &r->cases[i];
+    int k = only_difference(a, &r->cases[j]);
+    if (k < 0) return false;
+    char *sa = expr_to_string(a->answer), *sb = expr_to_string(r->cases[j].answer);
+    bool same = strcmp(sa, sb) == 0;
+    free(sa); free(sb);
+    if (!same) return false;
+    MPoly key = a->signs[k].poly;
+    for (int m = k + 1; m < a->n_signs; m++) a->signs[m - 1] = a->signs[m];
+    a->n_signs--;
+    if (!implied_condition(r, &key) && !mv_is_const(&key)) {
+        r->nonzero = realloc(r->nonzero, (size_t)(r->n_nonzero + 1) * sizeof(MPoly));
+        r->nonzero[r->n_nonzero++] = key;
+    } else mv_free(&key);
+    drop_case(r, j);
+    return true;
+}
+
+void merge_equal_cases(ParamIntegral* r) {
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int i = 0; i < r->n_cases && !changed; i++)
+            for (int j = i + 1; j < r->n_cases && !changed; j++) changed = merged_pair(r, i, j);
+    }
+}
+
 void free_param_integral(ParamIntegral* r) {
     for (int i = 0; i < r->n_cases; i++) {
         for (int k = 0; k < r->cases[i].n_signs; k++) mv_free(&r->cases[i].signs[k].poly);
@@ -232,7 +300,60 @@ typedef struct {
     int n;
 } Lines;
 
+// whether the part (len characters) is one of the "&"-separated parts of b, exactly
+static bool has_part(const char* b, const char* part, size_t len) {
+    for (const char* p = b; *p; ) {
+        const char* end = strchr(p, '&');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        if (n == len && strncmp(p, part, len) == 0) return true;
+        if (!end) break;
+        p = end + 1;
+    }
+    return false;
+}
+
+// whether every "&"-separated part of a is a part of b
+static bool parts_within(const char* a, const char* b) {
+    for (const char* p = a; *p; ) {
+        const char* end = strchr(p, '&');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        if (!has_part(b, p, n)) return false;
+        if (!end) break;
+        p = end + 1;
+    }
+    return true;
+}
+
+// the condition with " and " written "&"
+static char* ampersands(const char* condition) {
+    StrBuf sb = sb_new();
+    for (const char* c = condition; *c; c++) {
+        if (strncmp(c, " and ", 5) == 0) { sb_append(&sb, "&"); c += 4; continue; }
+        char one[2] = { *c, 0 };
+        sb_append(&sb, one);
+    }
+    return sb_finish(&sb);
+}
+
+// the same condition up to order ("b = 0 and d = 0" and "d = 0 and b = 0")
+static bool same_condition(const char* a, const char* b) {
+    char *x = ampersands(a), *y = ampersands(b);
+    bool same = strlen(x) == strlen(y) && parts_within(x, y) && parts_within(y, x);
+    free(x); free(y);
+    return same;
+}
+
+// a line added (condition taken) unless an earlier one has the same answer under the same condition: special values
+// reached in two orders (b = 0 then d = 0, d = 0 then b = 0) print once
 static void push_line(Lines* acc, char* condition, const Expr* answer) {
+    char* text = expr_to_string(answer);
+    for (int i = 0; i < acc->n; i++) {
+        char* other = expr_to_string(acc->lines[i].answer);
+        bool repeat = strcmp(text, other) == 0 && same_condition(condition, acc->lines[i].condition);
+        free(other);
+        if (repeat) { free(text); free(condition); return; }
+    }
+    free(text);
     acc->lines = realloc(acc->lines, (size_t)(acc->n + 1) * sizeof(ParamLine));
     acc->lines[acc->n++] = (ParamLine){ condition, answer };
 }
@@ -294,16 +415,16 @@ static void append_line(StrBuf* sb, const char* condition, const Expr* answer) {
 
 // the special values' lines, each with its full condition
 static void append_specials(StrBuf* sb, const ParamIntegral* r) {
+    Lines acc = { NULL, 0 };                            // one list, so repeats across special values are dropped
     for (int i = 0; i < r->n_specials; i++) {
         StrBuf pre = sb_new();
         append_equation(&pre, &r->specials[i]);
         char* prefix = sb_finish(&pre);
-        Lines acc = { NULL, 0 };
         collect(&r->specials[i].integral, prefix, &acc);
-        for (int k = 0; k < acc.n; k++) append_line(sb, acc.lines[k].condition, acc.lines[k].answer);
-        free_param_lines(acc.lines, acc.n);
         free(prefix);
     }
+    for (int k = 0; k < acc.n; k++) append_line(sb, acc.lines[k].condition, acc.lines[k].answer);
+    free_param_lines(acc.lines, acc.n);
 }
 
 char* param_integral_to_string(const ParamIntegral* r) {

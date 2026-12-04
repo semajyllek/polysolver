@@ -891,6 +891,7 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
 static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
     *out = (ParamIntegral){ 0 };
     bool ok = integrate_any(e, level, out);
+    if (ok) merge_equal_cases(out);                     // b > 0 and b < 0 with one answer: one case
     if (ok && level->depth < MAX_DEPTH) special_values(out, e, level);
     return ok;
 }

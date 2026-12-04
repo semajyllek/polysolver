@@ -611,6 +611,15 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 
 **asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
 
+**u = cos H or sin H with roots (`paramsubst.c`).** When t = tan(H) does not apply to an integrand with a root, u = cos H and then u = sin H are tried. The other function is a spare letter z with z² = 1 − u², and dx = ∓du/(z·H').
+- **Products only:** the integrand is taken apart as a product. Rational factors and dx multiply into one fraction in (u, z), and z is eliminated there with z² = 1 − u². So cos⁵ and dx's 1/z, each odd, are even together.
+- **Roots:** each root's base must be even in z on its own.
+- **The result:** a rational function times roots of fractions in u, which goes to the root paths.
+
+**Tidier case lists (`paramcase.c`).**
+- **Equal cases:** two sign cases whose answers print alike and whose signs differ in one key only merge into one. key ≠ 0 joins the conditions unless one of them is a multiple of it.
+- **Repeated lines:** a line with the same answer as an earlier one, under the same set of conditions in any order, is dropped. Special values are reached in two orders (b = 0 then d = 0, d = 0 then b = 0). The special values' lines are therefore collected into one list.
+
 **Even radicands (`paramquadeven.c`).** For Q = α·x² + γ and f = b·sqrt(Q), when b·Q's denominator has a factor besides x and Q that is even (d + f·x²) or free of parameters, b is split into its odd part x·O(x²) and its even part E(x²):
 - **The odd part:** s = sqrt(Q), so x² = (s² − γ)/α and x dx = s ds/α, giving ∫ O((s² − γ)/α)·s²/α ds.
 - **The even part:** w = x/sqrt(Q), so x² = γ·w²/(1 − α·w²), Q = γ/(1 − α·w²) and dx/sqrt(Q) = dw/(1 − α·w²), giving ∫ E(x²(w))·γ/(1 − α·w²)² dw.

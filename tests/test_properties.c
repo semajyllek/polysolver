@@ -1286,6 +1286,68 @@ static int param_inverse_trial(void) {
     return compared;
 }
 
+// odd powers of sin or cos times a root of a + b·sin or cos (u = sin or cos), repeated special lines dropped, and
+// cases with one answer merged
+static void test_reg_param_trig_odd(void) {
+    char* up = param_integral_str("cos(x)^5/(a+b*sin(x))^(3/2)", NULL);    // u = sin x, then a linear root
+    assert(up && !strstr(up, "if ") && strstr(up, "sqrt(b * sin(x) + a)"));
+    free(up);
+    char* down = param_integral_str("sin(x)^3*sqrt(a+b*cos(x))", NULL);     // u = cos x
+    assert(down && strstr(down, "sqrt(b * cos(x) + a)"));
+    free(down);
+    char* lines = param_integral_str("x^2/((a+b*x)*(c+d*x))", NULL);       // b = 0, d = 0 reached twice: printed once
+    assert(lines && strstr(lines, "if b = 0 and d = 0 and a != 0 and c != 0: ") && !strstr(lines, "if d = 0 and b = 0"));
+    free(lines);
+    ParamIntegral r = { 0 };                                               // b > 0 and b < 0 with one answer: one case
+    r.n_cases = 2;
+    r.cases = malloc(2 * sizeof(ParamCase));
+    for (int i = 0; i < 2; i++) {
+        r.cases[i].signs = malloc(sizeof(ParamSign));
+        r.cases[i].signs[0] = (ParamSign){ mv_var('b'), i ? -1 : 1 };
+        r.cases[i].n_signs = 1;
+        r.cases[i].answer = create_var("x");
+    }
+    merge_equal_cases(&r);
+    assert(r.n_cases == 1 && r.cases[0].n_signs == 0 && r.n_nonzero == 1);
+    free_param_integral(&r);
+    printf("  test_reg_param_trig_odd PASSED (2 answers, 1 line dropped, 1 merge)\n");
+}
+
+// a random P·sin^k or cos^k (k odd) times (a + b·cos or sin)^(j/2): u = the other function
+static char* random_trig_odd_integrand(void) {
+    static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "-3" };
+    static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)" };
+    bool sine = rnd(0, 1);
+    StrBuf sb = sb_new();
+    sb_appendf(&sb, "%s*%s(x)^%ld*(%s+%s*%s(x))^%s", COEFFS[rnd(0, 5)], sine ? "sin" : "cos", 2 * rnd(0, 2) + 1,
+               COEFFS[rnd(0, 5)], COEFFS[rnd(0, 5)], sine ? "cos" : "sin", POWERS[rnd(0, 3)]);
+    return sb_finish(&sb);
+}
+
+static void test_prop_param_trig_odd(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x1f83d9abfb41bd6bULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS / 2; i++) {
+        char* text = random_trig_odd_integrand();
+        Expr* e = parse_input(text);
+        ParamIntegral r;
+        if (e && integrate_params(e, NULL, &r)) {
+            Rational v[MP_VARS];
+            for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+            mpq_set_si(v[0].val, rnd(-4, 4), 1); mpq_set_si(v[1].val, rnd(-4, 4), 1);
+            checked += specialized_agrees(e, &r, v) > 0;
+            for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+            free_param_integral(&r);
+        }
+        if (e) free_expr(e);
+        free(text);
+    }
+    rng_state = outer;
+    assert(checked >= TRIALS / 8);
+    printf("  test_prop_param_trig_odd PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
+}
+
 static void test_prop_param_inverse(void) {
     unsigned long long outer = rng_state;
     rng_state ^= 0x9b05688c2b3e6c1fULL;
@@ -4490,6 +4552,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_quadratic_roots);
     RUN(test_reg_param_inverse);
     RUN(test_prop_param_inverse);
+    RUN(test_reg_param_trig_odd);
+    RUN(test_prop_param_trig_odd);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

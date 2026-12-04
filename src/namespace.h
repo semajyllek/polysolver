@@ -268,6 +268,7 @@
 #define matrix_rank ps_matrix_rank
 #define matrix_rref ps_matrix_rref
 #define matrix_to_string ps_matrix_to_string
+#define merge_equal_cases psi_merge_equal_cases
 #define modular_gcd psi_modular_gcd
 #define modular_inverse psi_modular_inverse
 #define mono_clear psi_mono_clear
