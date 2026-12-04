@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Square roots of quadratics with parameters, reduced first:** multiple poles and polynomial parts are taken out
+  before Euler's substitution, such as `sqrt(a+b*x+c*x^2)/(d+z*x)^5` (was a timeout, now 0.03 s) and
+  `sqrt(b*x+c*x^2)/x^6`, which is now one algebraic answer.
+  - **How:** ∫ N/(D·y) = (U/D⁻)·y + ∫ V/(D*·y), from one linear system over K solved fraction-free (Bareiss) and
+    checked exactly. Q's own factors go into D⁻, since poles at branch points have no log part. The rest has simple
+    poles only.
+  - **Simpler answers:** `x^3*sqrt(a+b*x^2)` is one case instead of two equal ones. Conditions implied by another
+    are dropped, and the discriminant b² ≠ 0 reads b ≠ 0.
+  - **Benchmark:** with parameters kept, Rubi goes from 15,573 to 15,806 of 49,287 solved, 0 wrong. Timeouts go from
+    107 to 60, and CPU from 1,581 s to 820 s. Plain and specialized Rubi verdicts are unchanged.
 - **Roots with parameters, stage 4b:** one square root of a quadratic, such as `1/sqrt(a+b*x^2)`,
   `x^3*sqrt(a+b*x^2)`, `1/sqrt(a+b*x+c*x^2)` and `(A+B*x)*sqrt(a+b*x+c*x^2)/x^3`, in cases by sign.
   - **How:** Euler's substitutions, after completing the square: E1 when the leading coefficient α > 0, E2 when the

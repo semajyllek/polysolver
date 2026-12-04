@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -595,6 +595,18 @@ Then:
 - **Square roots:** each fraction n(u)/d(u) is written A + B·sqrt(L), with A and B rational in x, by multiplying with d(−u) and setting u² = L in the even parts.
 - **When it holds:** wherever L ≥ 0, or for every L when N is odd, since there the substitution is a bijection.
 - **Test fix:** the property test skips points where the integrand is not finite. `pow` returns NaN for a negative base without an error, while `sqrt` in the answer reports one.
+
+**The reduction to simple poles first (`paramquadred.c`).** Euler's substitution turns a pole of order k at a linear factor into a fraction in t of degree about 2k. With 5 or 6 letters, the multivariate gcds of that fraction took more than 10 s. So the integrand is first written a + b·y, y = sqrt(Q), and b·Q = N/D over K. Then D splits as D⁻·D*:
+- **D\*:** the squarefree part of D away from Q's factors.
+- **D⁻:** D/D\*. It keeps Q's factors whole, because poles at branch points have half-integer orders and no log terms.
+
+Then ∫ N/(D·y) = (U/D⁻)·y + ∫ V/(D*·y). Differentiating gives N = D*·Q·U' + (D*·Q'/2 − W)·U + D⁻·V, with W = Q·D*·D⁻'/D⁻. W is a polynomial because each factor of D⁻ divides D* or Q, and Q is squarefree.
+- **The system:** one linear system over K for the coefficients of U (degree at most max(deg N − deg D* − 1, deg D⁻ − 1)) and V (degree at most deg D*). It may be rectangular and singular.
+- **Solving:** denominators are cleared once and the system is solved fraction-free by Bareiss, skipping columns with no pivot (their unknowns are 0). The result is checked as an identity. Gauss–Jordan over fractions swelled: one case took 10 s or more; Bareiss takes 0.05 s.
+- **The rest:** a + V/(D*·y) goes through the router, so Euler meets simple poles only. A purely algebraic answer (`x^3*sqrt(a+b*x^2)`, `sqrt(b*x+c*x^2)/x^6`) is one case with no signs.
+- **When it runs:** only for a multiple pole, or a polynomial part over at most one simple pole. With no multiple pole and D* of degree 2 or more, the rest carries the solution's determinants into Euler's fractions. That made 9 quick refusals time out.
+- **No solution:** Euler takes the whole integrand. A refused rest falls back to Euler too.
+- **Conditions:** the content of U/D⁻'s denominator becomes a condition. A condition dividing another one is dropped, and the discriminant key is reduced by square roots (b² ≠ 0 is b ≠ 0).
 
 **Square roots of a quadratic (`paramquad.c`).** For f rational in x and sqrt(Q), Q = α·x² + β·x + γ, β ≠ 0 is removed first by x = y − β/(2α), and sqrt's arguments are made canonical again afterwards. Then Euler's substitutions apply:
 - **E1, for α > 0:** sqrt(Q) = t − s·x with s² = α. Then x = (t² − γ)/(β + 2s·t), and t = sqrt(Q) + s·x afterwards.

@@ -1,0 +1,31 @@
+#ifndef PARAMQUAD_H
+#define PARAMQUAD_H
+
+// One square root of a quadratic with parameters (paramquad.c: Euler's substitutions; paramquadred.c: the reduction
+// to simple poles that runs first).
+#include "paramint.h"
+#include "pfrac.h"
+
+// a + b·y with y = sqrt(Q), a and b in K(x)
+typedef struct {
+    PFrac a, b;
+} SqrtPair;
+
+void        sqrt_pair_free(SqrtPair* p);
+SqrtPair    sqrt_pair_mul(const SqrtPair* u, const SqrtPair* v, const PFrac* q);   // with y² = q
+bool        quad_half_power(const Expr* e, long* k);   // e = B^(k/2), k odd (sqrt: k = 1); false otherwise
+const Expr* quad_root_base(const Expr* e);             // B of such a node
+
+// ∫ f = algebraic + ∫ rest, with rest = a + V/(D*·y) having only simple poles in x
+typedef struct {
+    Expr* algebraic;            // (U/D⁻)·sqrt(Q); NULL when U = 0
+    Expr* rest;                 // NULL when 0
+    ParamAnswer conditions;     // the denominators of the solution, as conditions p ≠ 0
+} QuadReduction;
+
+// the reduction of ∫ e, e = a + b·sqrt(q); false when there is nothing to reduce (no repeated factor in the
+// denominator of b·q and no polynomial part) or the linear system has no solution (a pole where q vanishes)
+bool reduce_quadratic_root(const Expr* e, const PFrac* q, const ParamAssumptions* assume, QuadReduction* out);
+void quad_reduction_free(QuadReduction* r);
+
+#endif

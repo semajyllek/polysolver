@@ -401,6 +401,9 @@
 #define qs_sign psi_qs_sign
 #define qs_sqrt psi_qs_sqrt
 #define qs_sub psi_qs_sub
+#define quad_half_power psi_quad_half_power
+#define quad_reduction_free psi_quad_reduction_free
+#define quad_root_base psi_quad_root_base
 #define quad_roots_clear psi_quad_roots_clear
 #define quartic_as_cubic psi_quartic_as_cubic
 #define rat_abs ps_rat_abs
@@ -439,6 +442,7 @@
 #define rc_x_pow psi_rc_x_pow
 #define rc_zero psi_rc_zero
 #define real_rootsums psi_real_rootsums
+#define reduce_quadratic_root psi_reduce_quadratic_root
 #define reduced_free psi_reduced_free
 #define refine_root ps_root_refine
 #define residue_log_part psi_residue_log_part
@@ -493,6 +497,8 @@
 #define sqrt_agrees psi_sqrt_agrees
 #define sqrt_is_proof psi_sqrt_is_proof
 #define sqrt_log_part psi_sqrt_log_part
+#define sqrt_pair_free psi_sqrt_pair_free
+#define sqrt_pair_mul psi_sqrt_pair_mul
 #define sqrt_real_at psi_sqrt_real_at
 #define sqrt_shape psi_sqrt_shape
 #define sqrt_shape_free psi_sqrt_shape_free

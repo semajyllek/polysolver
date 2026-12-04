@@ -9,9 +9,8 @@
 // A + B·sqrt(α) through the conjugate, and the conditions in s become conditions in α (the even part, or the norm).
 // The cases: α > 0 by E1, α < 0 by E2 for γ > 0 (with β = 0 and γ < 0 the integrand is real nowhere); anything else
 // is refused, so no case is left out silently.
-#include "paramint.h"
+#include "paramquad.h"
 #include "paramexpr.h"
-#include "pfrac.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -36,7 +35,7 @@ typedef struct {
 // --- the radicand ---
 
 // a square root's exponent k/2 for sqrt or a power with exponent k/2 (k odd); false for other nodes
-static bool half_power(const Expr* e, long* k) {
+bool quad_half_power(const Expr* e, long* k) {
     if (e->type == EXPR_SQRT) { *k = 1; return true; }
     if (e->type != EXPR_BINOP || e->binop.op != OP_POW) return false;
     PFrac p;
@@ -55,7 +54,7 @@ static bool half_power(const Expr* e, long* k) {
     return ok;
 }
 
-static const Expr* root_base(const Expr* e) { return e->type == EXPR_SQRT ? e->fn_arg : e->binop.left; }
+const Expr* quad_root_base(const Expr* e) { return e->type == EXPR_SQRT ? e->fn_arg : e->binop.left; }
 
 // the coefficient of x^k, as an element of K
 static PFrac coefficient(const PFrac* q, int k) {
@@ -80,7 +79,7 @@ static void add_radicand(Radicand* R, const Expr* base) {
 static void collect(Radicand* R, const Expr* e) {
     long k;
     if (R->why) return;
-    if (half_power(e, &k)) { add_radicand(R, root_base(e)); return; }
+    if (quad_half_power(e, &k)) { add_radicand(R, quad_root_base(e)); return; }
     switch (e->type) {
         case EXPR_BINOP: collect(R, e->binop.left); collect(R, e->binop.right); return;
         case EXPR_NEG: collect(R, e->operand); return;
@@ -159,7 +158,7 @@ typedef struct {
 
 static Expr* in_t(const InT* s, const Expr* e) {
     long k;
-    if (half_power(e, &k)) {                             // Q^(k/2) = y^k
+    if (quad_half_power(e, &k)) {                             // Q^(k/2) = y^k
         PFrac yk;
         if (!pq_pow(&s->y, k, &yk)) return create_div(create_const(1), create_const(0));   // never: y ≠ 0 for γ ≠ 0
         return param_expr(yk);
@@ -372,32 +371,27 @@ static Expr* t_back(const Substitution* S) {
 
 // --- tidying: the algebraic part as A + B·sqrt(Q), E2's atan(t/sqrt(−α)) as asin ---
 
-// a + b·y with y = sqrt(Q)
-typedef struct {
-    PFrac a, b;
-} Pair;
-
-static void pair_free(Pair* p) { pq_free(&p->a); pq_free(&p->b); }
+void sqrt_pair_free(SqrtPair* p) { pq_free(&p->a); pq_free(&p->b); }
 
 // u·v with y² = Q: (ac + bd·Q) + (ad + bc)·y
-static Pair pair_mul(const Pair* u, const Pair* v, const PFrac* q) {
+SqrtPair sqrt_pair_mul(const SqrtPair* u, const SqrtPair* v, const PFrac* q) {
     PFrac ac = pq_mul(&u->a, &v->a), bd = pq_mul(&u->b, &v->b), bdq = pq_mul(&bd, q), ad = pq_mul(&u->a, &v->b), bc = pq_mul(&u->b, &v->a);
-    Pair out = { pq_add(&ac, &bdq, 1), pq_add(&ad, &bc, 1) };
+    SqrtPair out = { pq_add(&ac, &bdq, 1), pq_add(&ad, &bc, 1) };
     pq_free(&ac); pq_free(&bd); pq_free(&bdq); pq_free(&ad); pq_free(&bc);
     return out;
 }
 
 // t as a + b·y: s·x + y (E1) or −r/x + y/x (E2)
-static Pair t_pair(const Substitution* S) {
+static SqrtPair t_pair(const Substitution* S) {
     PFrac x = pq_from_mp(mv_var('x'));
-    Pair t;
-    if (S->kind == EULER_1) t = (Pair){ pq_mul(&S->root, &x), pq_const_si(1) };
+    SqrtPair t;
+    if (S->kind == EULER_1) t = (SqrtPair){ pq_mul(&S->root, &x), pq_const_si(1) };
     else {
         PFrac one = pq_const_si(1), zero = pq_const_si(0), inv, r_over, minus;
         pq_div(&one, &x, &inv);
         r_over = pq_mul(&S->root, &inv);
         minus = pq_add(&zero, &r_over, -1);
-        t = (Pair){ minus, pq_copy(&inv) };
+        t = (SqrtPair){ minus, pq_copy(&inv) };
         pq_free(&one); pq_free(&zero); pq_free(&inv); pq_free(&r_over);
     }
     pq_free(&x);
@@ -405,26 +399,26 @@ static Pair t_pair(const Substitution* S) {
 }
 
 // p(t) for p a polynomial in t (the x slot) with coefficients in K, by Horner over the pairs
-static Pair pair_at(const MPoly* p, const Pair* t, const PFrac* q) {
-    Pair acc = { pq_const_si(0), pq_const_si(0) };
+static SqrtPair pair_at(const MPoly* p, const SqrtPair* t, const PFrac* q) {
+    SqrtPair acc = { pq_const_si(0), pq_const_si(0) };
     for (int k = mv_degree(p, 'x'); k >= 0; k--) {
-        Pair m = pair_mul(&acc, t, q);
+        SqrtPair m = sqrt_pair_mul(&acc, t, q);
         PFrac c = pq_from_mp(mv_coeff(p, 'x', k)), sum = pq_add(&m.a, &c, 1);
-        pair_free(&acc);
-        acc = (Pair){ sum, pq_copy(&m.b) };
-        pair_free(&m); pq_free(&c);
+        sqrt_pair_free(&acc);
+        acc = (SqrtPair){ sum, pq_copy(&m.b) };
+        sqrt_pair_free(&m); pq_free(&c);
     }
     return acc;
 }
 
 // R(t) = N/D as A + B·y: N·conj(D)/(D.a² − D.b²·Q)
-static Pair rational_in_x(const PFrac* r, const Substitution* S) {
-    Pair t = t_pair(S), n = pair_at(&r->num, &t, &S->R->q), d = pair_at(&r->den, &t, &S->R->q);
+static SqrtPair rational_in_x(const PFrac* r, const Substitution* S) {
+    SqrtPair t = t_pair(S), n = pair_at(&r->num, &t, &S->R->q), d = pair_at(&r->den, &t, &S->R->q);
     PFrac zero = pq_const_si(0), mb = pq_add(&zero, &d.b, -1), a2 = pq_mul(&d.a, &d.a), b2 = pq_mul(&d.b, &d.b), b2q = pq_mul(&b2, &S->R->q), norm = pq_add(&a2, &b2q, -1);
-    Pair conj = { pq_copy(&d.a), mb }, top = pair_mul(&n, &conj, &S->R->q), out;
+    SqrtPair conj = { pq_copy(&d.a), mb }, top = sqrt_pair_mul(&n, &conj, &S->R->q), out;
     pq_div(&top.a, &norm, &out.a);
     pq_div(&top.b, &norm, &out.b);
-    pair_free(&t); pair_free(&n); pair_free(&d); pair_free(&conj); pair_free(&top);
+    sqrt_pair_free(&t); sqrt_pair_free(&n); sqrt_pair_free(&d); sqrt_pair_free(&conj); sqrt_pair_free(&top);
     pq_free(&zero); pq_free(&a2); pq_free(&b2); pq_free(&b2q); pq_free(&norm);
     return out;
 }
@@ -558,7 +552,7 @@ static Expr* quad_expr(const Quad* q, const Substitution* S) {
 }
 
 // A + B·sqrt(Q) with the letter put in: A = A1 + A2·s (A2·s dropped when free of x: a constant), B = B1 + B2·s
-static Expr* algebraic_expr(const Pair* p, const Substitution* S) {
+static Expr* algebraic_expr(const SqrtPair* p, const Substitution* S) {
     Expr* y = create_sqrt(param_expr(pq_copy(&S->R->q)));
     if (!S->letter) { Expr* out = plus(pq_is_zero(&p->a) ? NULL : param_expr(pq_copy(&p->a)), coefficient_times(&p->b, y)); return out ? out : create_const(0); }
     LetterRoot L = { S->letter, S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma };
@@ -721,11 +715,11 @@ static Expr* tidy_answer(const Expr* answer, const Substitution* S) {
         failed = !quad_rational(&rational, S, &q);
         if (!failed) { Expr* alg = quad_expr(&q, S); out = out ? create_add(alg, out) : alg; quad_free(&q); }
     } else if (!pq_is_zero(&rational)) {
-        Pair p = rational_in_x(&rational, S);
+        SqrtPair p = rational_in_x(&rational, S);
         Expr* alg = algebraic_expr(&p, S);
         failed = !alg;
         if (alg) out = out ? create_add(alg, out) : alg;
-        pair_free(&p);
+        sqrt_pair_free(&p);
     }
     free(T.e); free(T.sign); free_expr(t); pq_free(&rational);
     if (failed) { if (out) free_expr(out); return NULL; }
@@ -1004,6 +998,8 @@ static MPoly discriminant_key(const Radicand* R) {
     key = mv_primitive(&prod, &unit);
     rat_clear(&unit); mv_free(&prod);
     pq_free(&b2); pq_free(&ag); pq_free(&four); pq_free(&fag); pq_free(&d);
+    MPoly root;
+    while (!mv_is_const(&key) && mv_sqrt(&key, &root)) { mv_free(&key); key = root; }   // b² ≠ 0 is b ≠ 0
     return key;
 }
 
@@ -1015,12 +1011,73 @@ static void add_discriminant(ParamIntegral* out, MPoly key) {
     out->nonzero[out->n_nonzero++] = key;
 }
 
+// p ≠ 0 added to out's conditions (copied, unless already there)
+static void add_condition(ParamIntegral* out, const MPoly* p) {
+    for (int i = 0; i < out->n_nonzero; i++) if (mv_eq(&out->nonzero[i], p)) return;
+    out->nonzero = realloc(out->nonzero, (size_t)(out->n_nonzero + 1) * sizeof(MPoly));
+    out->nonzero[out->n_nonzero++] = mv_copy(p);
+}
+
+// ∫ f = algebraic + ∫ rest: the rest integrated (Euler's substitution, or rationally), the algebraic part added to
+// every case and its conditions to out's
+static bool reduced_integral(const QuadReduction* red, const ParamAssumptions* assume, ParamIntegral* out) {
+    if (red->rest && !integrate_params_generic(red->rest, assume, out)) return false;
+    if (!red->rest) {                                   // purely algebraic: one case
+        out->cases = malloc(sizeof(ParamCase));
+        out->cases[0] = (ParamCase){ NULL, 0, red->algebraic ? expr_copy(red->algebraic) : create_const(0) };
+        out->n_cases = 1;
+    } else if (red->algebraic) {
+        for (int i = 0; i < out->n_cases; i++) out->cases[i].answer = create_add(expr_copy(red->algebraic), out->cases[i].answer);
+    }
+    for (int i = 0; i < red->conditions.n_nonzero; i++) add_condition(out, &red->conditions.nonzero[i]);
+    return true;
+}
+
+// whether some other condition is a multiple of out's i-th (then p ≠ 0 follows from it)
+static bool implied(const ParamIntegral* out, int i) {
+    for (int k = 0; k < out->n_nonzero; k++) {
+        MPoly q;
+        if (k == i || mv_is_zero(&out->nonzero[k]) || mv_eq(&out->nonzero[k], &out->nonzero[i]) || !mv_divexact(&out->nonzero[k], &out->nonzero[i], &q)) continue;
+        mv_free(&q);
+        return true;
+    }
+    return false;
+}
+
+// the conditions that another one implies dropped (b ≠ 0 beside a·b ≠ 0)
+static void drop_implied(ParamIntegral* out) {
+    int kept = 0;
+    for (int i = 0; i < out->n_nonzero; i++)               // dropped ones become 0, skipped by implied
+        if (implied(out, i)) { mv_free(&out->nonzero[i]); out->nonzero[i] = mv_zero(); }
+    for (int i = 0; i < out->n_nonzero; i++) if (!mv_is_zero(&out->nonzero[i])) out->nonzero[kept++] = out->nonzero[i];
+    out->n_nonzero = kept;
+}
+
+// ∫ e by the reduction to simple poles first (paramquadred.c), when it applies and the rest integrates
+static bool by_reduction(const Expr* e, const Radicand* R, const ParamAssumptions* assume, ParamIntegral* out) {
+    QuadReduction red;
+    if (!reduce_quadratic_root(e, &R->q, assume, &red)) return false;
+    bool ok = reduced_integral(&red, assume, out);
+    if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; }
+    quad_reduction_free(&red);
+    return ok;
+}
+
 bool integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Radicand R = { .has_q = false, .why = NULL };
     collect(&R, e);
     if (R.why || !R.has_q) { out->reason = R.why ? R.why : "no square root of a quadratic"; radicand_free(&R); return false; }
     MPoly delta = discriminant_key(&R);
     if (mv_is_zero(&delta)) { mv_free(&delta); radicand_free(&R); out->reason = "the square root of a constant times a square (it needs |...|)"; return false; }
+    if (by_reduction(e, &R, assume, out)) {
+        add_discriminant(out, delta);
+        drop_implied(out);
+        radicand_free(&R);
+        if (out->n_cases > 0) return true;
+        free_param_integral(out);
+        out->reason = "the integrand is real nowhere";
+        return false;
+    }
     if (!pq_is_zero(&R.beta)) {
         bool ok = completed_square(&R, &(Problem){ e, assume, { .n = 0 } }, out);
         if (ok) add_discriminant(out, delta); else mv_free(&delta);

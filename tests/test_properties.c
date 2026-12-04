@@ -1146,15 +1146,19 @@ static void test_reg_param_quadratic_roots(void) {
     expect_str(param_integral_str("1/sqrt(x^2+a)", NULL), "ln(abs(sqrt(x^2 + a) + x))\nprovided a != 0");   // Q a square at a = 0
     expect_str(param_integral_str("1/sqrt(a+b*x^2)", NULL),                // tidied: E2's atan as asin
                "if b > 0: ln(abs(sqrt(b*x^2 + a) + sqrt(b) * x)) / sqrt(b)\nif b < 0 and a > 0: asin(sqrt(-b) * x / sqrt(a)) / sqrt(-b)\nprovided a*b != 0");
-    expect_str(param_integral_str("x^3*sqrt(a+b*x^2)", NULL),              // the algebraic part as A + B·sqrt(Q)
-               "if b > 0: (1/5*b^2*x^4 + 1/15*a*b*x^2 - 2/15*a^2) / b^2 * sqrt(b*x^2 + a)\n"
-               "if b < 0 and a > 0: (1/5*b^2*x^4 + 1/15*a*b*x^2 - 2/15*a^2) / b^2 * sqrt(b*x^2 + a)\nprovided a*b != 0");
+    expect_str(param_integral_str("x^3*sqrt(a+b*x^2)", NULL),              // reduced: purely algebraic, one case
+               "(3*b^2*x^4 + a*b*x^2 - 2*a^2) / (15*b^2) * sqrt(b*x^2 + a)\nprovided a*b != 0");
     char* split = param_integral_str("sqrt(a+b*x^2)", NULL);              // b > 0 by E1; b < 0 needs a > 0 (E2)
     assert(split && strstr(split, "if b > 0: ") && strstr(split, "if b < 0 and a > 0: ") && !strstr(split, "a < 0"));
     free(split);
     char* shifted = param_integral_str("1/sqrt(a+b*x+c*x^2)", NULL);       // completing the square first
     assert(shifted && strstr(shifted, "if c > 0: ") && strstr(shifted, "sqrt(c*x^2 + b*x + a)"));
     free(shifted);
+    expect_str(param_integral_str("sqrt(b*x+c*x^2)/x^6", NULL),           // poles at a branch point: no log part
+               "(32*c^4*x^4 - 16*b*c^3*x^3 + 12*b^2*c^2*x^2 - 10*b^3*c*x - 70*b^4) / (315*b^4*x^5) * sqrt(c*x^2 + b*x)\nprovided b != 0");
+    char* seventh = param_integral_str("(a+b*x+c*x^2)^(3/2)/(d+z*x)^7", NULL); // reduced to one simple pole (was 10 s and more)
+    assert(seventh && strstr(seventh, "if c > 0") && strstr(seventh, "sqrt(c*x^2 + b*x + a)"));
+    free(seventh);
     char* half = param_integral_str("1/sqrt(1/4-c*x^2)", NULL);            // sqrt(γ) = 1/2 folded: 2 * sqrt(c) * x
     assert(half && strstr(half, "if c > 0: asin(2 * sqrt(c) * x) / sqrt(c)\n"));
     free(half);
@@ -1166,17 +1170,18 @@ static void test_reg_param_quadratic_roots(void) {
     assert(!param_integral_str("sqrt(a+b*x^2)*sqrt(c+x)", NULL));
     assert(!param_integral_str("sqrt(a+b*x^3)", NULL));
     assert(!param_integral_str("sqrt(b*x^2)", NULL));                    // sqrt(b)·|x|: Euler's substitution degenerates
-    printf("  test_reg_param_quadratic_roots PASSED (6 answers, 3 refused, 1 printed)\n");
+    printf("  test_reg_param_quadratic_roots PASSED (8 answers, 3 refused, 1 printed)\n");
 }
 
-// a random integrand in one square root of a quadratic: P·Q^(k/2), sometimes over a linear factor
+// a random integrand in one square root of a quadratic: P·Q^(k/2), sometimes over a power of a linear factor
 static char* random_quadratic_root_integrand(void) {
     static const char* COEFFS[] = { "1", "2", "a", "b", "(a+b)", "(a-1)", "-3" };
-    static const char* QUADS[] = { "(a+b*x^2)", "(x^2+a)", "(a+b*x+x^2)", "(b*x^2+2*x+a)", "(a-x^2)", "(1+a*x+b*x^2)" };
+    static const char* QUADS[] = { "(a+b*x^2)", "(x^2+a)", "(a+b*x+x^2)", "(b*x^2+2*x+a)", "(a-x^2)", "(1+a*x+b*x^2)", "(a*x+b*x^2)" };
     static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)" };
     StrBuf sb = sb_new();
-    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[rnd(0, 5)], POWERS[rnd(0, 3)]);
-    if (rnd(0, 3) == 0) sb_appendf(&sb, "/(x+%s)", COEFFS[rnd(0, 6)]);
+    sb_appendf(&sb, "(%s*x^%ld+%s)*%s^%s", COEFFS[rnd(0, 6)], rnd(0, 2), COEFFS[rnd(0, 6)], QUADS[rnd(0, 6)], POWERS[rnd(0, 3)]);
+    if (rnd(0, 2) == 0) sb_appendf(&sb, "/(x+%s)^%ld", COEFFS[rnd(0, 6)], rnd(1, 3));   // repeated poles: the reduction
+    else if (rnd(0, 3) == 0) sb_appendf(&sb, "/x^%ld", rnd(1, 3));                     // at a branch point of (a*x+b*x^2)
     return sb_finish(&sb);
 }
 
