@@ -866,6 +866,8 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
             const char* why = out->reason;
             *out = (ParamIntegral){ 0 };
             if (integrate_substituted(e, level->assume, out)) return true;
+            *out = (ParamIntegral){ 0 };                // sqrt(a + a·cos θ), ...: after the substitutions, which answer
+            if (expr_has_trig(e) && integrate_half_angle(e, level->assume, out)) return true;   // odd ones more simply
             out->reason = why;
         }
         return false;

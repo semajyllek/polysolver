@@ -1387,6 +1387,60 @@ static void test_prop_param_trig_odd(void) {
     printf("  test_prop_param_trig_odd PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
 }
 
+// roots of constants times squares: sqrt(a + a·cos x) = (sqrt(B)/cos(x/2))·cos(x/2), the ratio locally constant
+static void test_reg_param_half_angle(void) {
+    expect_str(param_integral_str("sqrt(a+a*cos(x))", NULL), "sqrt(a + a * cos(x)) / cos(1/2x) * 2 * sin(1/2x)");
+    char* both = param_integral_str("sqrt(a+a*sin(x))*sqrt(c-c*sin(x))", NULL);   // two roots: (1 + sin)(1 − sin) = cos²
+    assert(both && strstr(both, "* sin(x)") && !strstr(both, "if "));
+    free(both);
+    char* square = param_integral_str("(a-a*sin(x)^2)^(3/2)", NULL);       // κ·(1 − sin²) = κ·cos²
+    assert(square && strstr(square, "(sqrt(a - a * sin(x)^2) / cos(x))^3"));
+    free(square);
+    char* below = param_integral_str("1/sqrt(a+a*cos(x))", NULL);         // in a quotient: (sqrt(B)/w)^(-1)
+    assert(below && strstr(below, "1/(sqrt(a + a * cos(x)) / cos(1/2x))"));
+    free(below);
+    assert(!param_integral_str("sqrt(a+b*cos(x))", NULL));                 // not a square: elliptic
+    assert(!param_integral_str("1/(1+sqrt(a+a*cos(x)))", NULL));           // inside a sum: no constant ratio factors out
+    printf("  test_reg_param_half_angle PASSED (4 answers, 2 refused)\n");
+}
+
+// a random trig polynomial times or over (κ·(1 ± sin or cos))^(k/2), k odd
+static char* random_half_angle_integrand(void) {
+    static const char* KAPPA[] = { "a", "b", "(a+b)", "2" };
+    static const char* POWERS[] = { "(1/2)", "(-1/2)", "(3/2)", "(-3/2)", "(5/2)" };
+    static const char* COFACTORS[] = { "1", "sin(x)", "cos(x)", "sin(x)^2", "(a+cos(x))", "cos(x)*sin(x)" };
+    const char* trig = rnd(0, 1) ? "sin" : "cos";
+    StrBuf sb = sb_new();
+    const char* kappa = KAPPA[rnd(0, 3)];
+    sb_appendf(&sb, "%s%s(%s%s%s*%s(x))^%s", COFACTORS[rnd(0, 5)], rnd(0, 1) ? "*" : "/", kappa, rnd(0, 1) ? "+" : "-", kappa, trig,
+               POWERS[rnd(0, 4)]);                                         // "/": the root in a quotient (its exponent negated)
+    return sb_finish(&sb);
+}
+
+static void test_prop_param_half_angle(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0xa54ff53a5f1d36f1ULL;
+    int checked = 0;
+    for (int i = 0; i < TRIALS / 2; i++) {
+        char* text = random_half_angle_integrand();
+        Expr* e = parse_input(text);
+        ParamIntegral r;
+        if (e && integrate_params(e, NULL, &r)) {
+            Rational v[MP_VARS];
+            for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+            mpq_set_si(v[0].val, rnd(1, 4), 1); mpq_set_si(v[1].val, rnd(1, 4), 1);   // κ > 0: real somewhere
+            checked += specialized_agrees(e, &r, v) > 0;
+            for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+            free_param_integral(&r);
+        }
+        if (e) free_expr(e);
+        free(text);
+    }
+    rng_state = outer;
+    assert(checked >= TRIALS / 8);
+    printf("  test_prop_param_half_angle PASSED (%d of %d answers checked by their derivative)\n", checked, TRIALS / 2);
+}
+
 static void test_prop_param_inverse(void) {
     unsigned long long outer = rng_state;
     rng_state ^= 0x9b05688c2b3e6c1fULL;
@@ -4594,6 +4648,8 @@ void run_property_tests(void) {
     RUN(test_prop_param_inverse);
     RUN(test_reg_param_trig_odd);
     RUN(test_prop_param_trig_odd);
+    RUN(test_reg_param_half_angle);
+    RUN(test_prop_param_half_angle);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
     RUN(test_reg_cyclotomic_counts);

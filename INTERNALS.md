@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paramquadeven.c`, `paramhalf.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -618,6 +618,21 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 - **The answer collected:** the answer is mapped to a pair over K(x, w), with w standing for u, and printed as Σ_j (A_j + B_j·sqrt(R))·F^j from the highest power down. Answers with ln or atan go back term by term instead.
 
 **asin forms and the sign of sqrt(γ).** E2's atan(t/r), with r² = −α, becomes −½·asin(r·x/sqrt(γ)). This holds for either sign of r, because asin is odd. It needs sqrt(γ) > 0, though: with t = (y − r_γ)/x, tan(−½·asin(s)) = t/r_c only when r_γ > 0. So the rewrite is used only when the root of γ is the new letter (assumed positive) or a positive number. For γ = a², the root a may be negative, and the benchmark found 21 wrong answers before the check was added. The property test's radicand `(a^2-b^2*x^2)` now fails on 4 of 6 seeds without it.
+
+**Half-angle squares (`paramhalf.c`).** A root base B is matched by replacing its one trig function T(θ) with a spare letter τ and comparing coefficients over K. It must be κ·(1 ± τ) or κ·(1 − τ²), which is a constant times w²:
+
+| B | w |
+|---|---|
+| κ·(1 + cos θ) | cos(θ/2) |
+| κ·(1 − cos θ) | sin(θ/2) |
+| κ·(1 + sin θ) | sin(θ/2) + cos(θ/2) |
+| κ·(1 − sin θ) | cos(θ/2) − sin(θ/2) |
+| κ·(1 − sin² θ) | cos θ |
+| κ·(1 − cos² θ) | sin θ |
+
+Since (sqrt(B)/w)² is constant, sqrt(B)/w is locally constant. Write each root as w^k and integrate g on the exp/sin/cos paths, where the arguments are multiples of θ/2. The answer is then Π (sqrt(B)/w)^e·G, where e is the root's effective exponent in f: k times the integer powers and quotient signs above it. Its derivative is f on every interval, with no |cos(θ/2)| and no sign cases on κ. f must be a product: under a sum no constant factors out.
+
+The first version took the node's own k, so 1/sqrt(B) came out as twice its integral. The benchmark's judge, run on just the affected rows (1,494 half-angle rows and 300 solved ones, under 2 minutes on 2 cores), found 463 wrong answers before release. The route runs after t = tan and u = sin or cos, which solve the odd cases in plainer form; run first, it had intercepted two of them.
 
 **u = cos H or sin H with roots (`paramsubst.c`).** When t = tan(H) does not apply to an integrand with a root, u = cos H and then u = sin H are tried. The other function is a spare letter z with z² = 1 − u², and dx = ∓du/(z·H').
 - **Products only:** the integrand is taken apart as a product. Rational factors and dx multiply into one fraction in (u, z), and z is eliminated there with z² = 1 − u². So cos⁵ and dx's 1/z, each odd, are even together.

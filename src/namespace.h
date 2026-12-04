@@ -159,6 +159,7 @@
 #define integrate_expsum psi_integrate_expsum
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
+#define integrate_half_angle psi_integrate_half_angle
 #define integrate_inverse_params psi_integrate_inverse_params
 #define integrate_inverse_substituted psi_integrate_inverse_substituted
 #define integrate_inverted psi_integrate_inverted

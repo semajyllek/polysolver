@@ -131,6 +131,9 @@ const Expr* param_single_inverse(const Expr* e);
 // ∫ f dx by u = F(L) for asin, acos, asinh or acosh of a linear L, f rational in x, F(L) and the matching square root
 // (paraminvsub.c); false with out->reason
 bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// ∫ f dx when every root is B^(k/2) with B a constant times a square (κ·(1 ± cos θ), κ·(1 ± sin θ), κ·(1 − sin² θ)):
+// the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason
+bool  integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ Σ a_k·ln(u)^k dx, a_k in K(x), one u in K(x) (paramlog.c); false with out->reason
 bool  integrate_log_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // r in K(x) as an expression, its denominator factored and the content recorded as a condition

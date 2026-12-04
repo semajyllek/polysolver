@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Half-angle squares with parameters:** `sqrt(a+a*cos(x))`, `(a+a*sin(c+d*x))^(3/2)`, `1/sqrt(a-a*cos(x))`,
+  `(a-a*sin(x)^2)^(3/2)` and products like `sqrt(a+a*sin(x))*sqrt(c-c*sin(x))`, with no sign cases.
+  - **How:** a base κ·(1 ± cos θ), κ·(1 ± sin θ) or κ·(1 − sin² θ) is a constant times a square w², with
+    w = cos(θ/2), sin(θ/2), sin(θ/2) ± cos(θ/2) or cos θ, so sqrt(B)/w is locally constant. When f is a product in
+    which sqrt(B) has effective exponent e, ∫ f = (sqrt(B)/w)^e · ∫ f|_(sqrt(B) = w). The integral in θ/2 goes to the
+    exp/sin/cos paths. A root inside a sum is declined.
+  - **Order:** it runs after the t = tan and u = sin or cos substitutions, which give odd cases more simply.
+  - **A bug the targeted judge caught before release:** the first version used each root node's own exponent, not
+    its effective exponent in f, so 1/sqrt(B) came out twice the answer (463 wrong in 1,494 rows). The property
+    test now writes roots in quotients too.
+  - **Benchmark (targeted):** the benchmark's own judge on the 1,494 half-angle rows and 300 solved trig rows
+    gives 864 newly solved, 0 wrong. The 300 are unchanged, apart from one added special-value line (a = −b, now
+    also solved). The full symbolic table is refreshed on the next full run, expected near 18,298 of 49,287.
 - **Faster multivariate gcd:** Brown's dense modular algorithm (`mpolymod.c`) before the pseudo-remainder sequence.
   - **How:** images mod word-size primes, recursively by evaluating the last letter, interpolating, and normalizing
     each image to the leading coefficient's gcd. An unlucky prime or point is caught by its leading monomial. The
