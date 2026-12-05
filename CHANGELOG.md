@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Inverse functions to powers (parameters):** `x*(a+b*atan(c*x))^2`, `x^5*(a+b*atanh(c*x))^2`,
+  `x*atanh(a*x)^2/(1-a^2*x^2)^2`, `1/((1-a^2*x^2)*atanh(a*x)^2)`, `asin(a*x)^2/x^3`, `(a+b*acosh(1/(c*x)))^3/x^3`.
+  - **How** (`paraminvalg.c`): f = Σ B_k·F(g)^k read off the tree; the top power by parts, G·F^n − n·∫ G·F'·F^(n−1),
+    the rest one power lower back through the router. For atan and atanh, G + C with C in K chosen so that 1 ± g²
+    cancels (no new atan), or B_n = G' + κ·F' by limited integration adding κ·F^(n+1)/(n+1); the derivative dividing
+    gives ∫ h(u) du at u = F(g).
+  - Special values where F(g) = F(0) = 0 now integrate the rest alone (`if a = 0: 0`), so earlier answers gain
+    special-value lines instead of `atan(0 * x)` ones; a leak in `paraminvsub.c`'s atan route is fixed.
+  - **Rubi with parameters kept (targeted judge, 9,799 rows):** 193 newly solved, 0 wrong, no timeout; earlier
+    answers' main lines unchanged.
+
 - **Inverse functions beside roots by parts, and sums term by term (parameters):**
   `(a+b*asin(c*x))/(d-c^2*d*x^2)^(3/2)`, `acos(a*x)/(c+d*x^2)^(3/2)`, `x*(a+b*acosh(c*x))/(d-c^2*d*x^2)^(3/2)`,
   `(a+b*asin(c*x))/(d+z*x^2)^(7/2)`.

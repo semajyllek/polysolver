@@ -87,7 +87,7 @@ static const char* split_of(const Expr* e, const Found* found, Split* s) {
     if (linear && !param_to_pfrac(found->node->fn_arg, &s->g, &why)) linear = false;
     if (linear) { s->a = letter_coeff(&f, letter, 0); s->b = letter_coeff(&f, letter, 1); s->node = found->node; }
     pq_free(&f);
-    if (!linear) return why ? why : "an inverse function to a power other than 1, or in a denominator (with parameters)";
+    if (!linear) return why ? why : "an inverse function to a power other than 1, or in a denominator, whose cofactors do not integrate algebraically (with parameters)";
     return NULL;
 }
 

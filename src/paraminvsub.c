@@ -165,7 +165,8 @@ static Expr* atan_part(const PFrac* f, const Inverse* inv, char p, int less) {
     if (pq_is_zero(&g)) { pq_free(&g); return create_const(0); }
     int m = mv_degree(&g.den, 'x') / 2;
     MPoly x = mv_var('x'), x2 = mv_mul(&x, &x), one = mv_const_si(1), r = mv_add(&x2, &one, 1), rm = mv_pow(&r, (unsigned)m), q;
-    bool ok = mv_degree(&g.den, p) <= 0 && mv_divexact(&g.den, &rm, &q) && mv_degree(&q, 'x') <= 0 && mv_degree(&g.num, 'x') + less <= 2 * m;
+    bool divided = mv_degree(&g.den, p) <= 0 && mv_divexact(&g.den, &rm, &q);
+    bool ok = divided && mv_degree(&q, 'x') <= 0 && mv_degree(&g.num, 'x') + less <= 2 * m;
     mv_free(&x); mv_free(&x2); mv_free(&one); mv_free(&r); mv_free(&rm);
     Expr* out = NULL;
     for (int k = 0; ok && k <= mv_degree(&g.num, 'x'); k++) {
@@ -177,7 +178,7 @@ static Expr* atan_part(const PFrac* f, const Inverse* inv, char p, int less) {
         Expr* term = create_mul(coefficient, trig_monomial(k, 2 * m - k - less));
         out = out ? create_add(out, term) : term;
     }
-    if (ok) mv_free(&q);
+    if (divided) mv_free(&q);                          // q freed whether or not the rest held
     pq_free(&g);
     return ok ? (out ? out : create_const(0)) : NULL;
 }

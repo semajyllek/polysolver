@@ -1500,6 +1500,26 @@ static void test_reg_param_algebraic_parts(void) {
     printf("  test_reg_param_algebraic_parts PASSED (3 answers, 1 refused)\n");
 }
 
+// inverse functions to powers by parts, one power at a time: G + C with C cancelling 1 ± g² (x·atan², no new atan),
+// B_n = G' + κ·F' adding κ·F^(n+1)/(n+1) (∫ x/(1 − a²x²)² beside atanh²), the derivative dividing (u = atanh(a·x)),
+// asin² by two algebraic cofactors; x⁴·atan² needs a polylogarithm
+static void test_reg_param_inverse_powers(void) {
+    char* atan2 = param_integral_str("x*atan(a*x)^2", NULL);
+    assert(atan2 && strstr(atan2, "(1/2*a^2*x^2 + 1/2) / a^2 * atan(a * x)^2") && strstr(atan2, "ln(abs(a^2*x^2 + 1))"));
+    free(atan2);
+    char* kappa = param_integral_str("x*atanh(a*x)^2/(1-a^2*x^2)^2", NULL);
+    assert(kappa && strstr(kappa, "- 1/4 / a^2 * atanh(a * x)^2"));
+    free(kappa);
+    char* divides = param_integral_str("1/((1-a^2*x^2)*atanh(a*x)^2)", NULL);
+    assert(divides && strstr(divides, "-1 / (a * atanh(a * x))"));
+    free(divides);
+    char* asin2 = param_integral_str("asin(a*x)^2/x^3", NULL);
+    assert(asin2 && strstr(asin2, "-1/2 / x^2 * asin(a * x)^2"));
+    free(asin2);
+    assert(!param_integral_str("x^4*atan(a*x)^2", NULL));
+    printf("  test_reg_param_inverse_powers PASSED (4 answers, 1 refused)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -4872,6 +4892,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_trinomials);
     RUN(test_reg_param_any_power_substitution);
     RUN(test_reg_param_algebraic_parts);
+    RUN(test_reg_param_inverse_powers);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
