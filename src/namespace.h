@@ -30,6 +30,7 @@
 #define answer_add psi_answer_add
 #define answer_cases psi_answer_cases
 #define answer_free psi_answer_free
+#define answer_joint psi_answer_joint
 #define answer_merge psi_answer_merge
 #define answer_nonzero psi_answer_nonzero
 #define answer_split psi_answer_split
@@ -310,7 +311,10 @@
 #define mv_zero psi_mv_zero
 #define no_residue_rest psi_no_residue_rest
 #define numeric_power psi_numeric_power
+#define param_at_shift psi_param_at_shift
+#define param_coefficient psi_param_coefficient
 #define param_expr psi_param_expr
+#define param_folded psi_param_folded
 #define param_fraction_expr psi_param_fraction_expr
 #define param_half_angle_roots psi_param_half_angle_roots
 #define param_has_root psi_param_has_root
@@ -325,13 +329,16 @@
 #define param_merge_roots psi_param_merge_roots
 #define param_scaled psi_param_scaled
 #define param_scaled_part psi_param_scaled_part
+#define param_shift_of psi_param_shift_of
 #define param_sign psi_param_sign
+#define param_sign_key psi_param_sign_key
 #define param_single_inverse psi_param_single_inverse
 #define param_spare_letter psi_param_spare_letter
 #define param_specialize psi_param_specialize
 #define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute
 #define param_to_pfrac psi_param_to_pfrac
+#define param_trinomial_part psi_param_trinomial_part
 #define param_with_hint psi_param_with_hint
 #define param_with_letter psi_param_with_letter
 #define parse_and_simplify ps_parse_simplify

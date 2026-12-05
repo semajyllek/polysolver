@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Even quartic denominators (parameters):** `1/(a+b*x^2+c*x^4)`, `(d+f*x+g*x^2+h*x^3)/(a+b*x^2+c*x^4)`,
+  `1/(1+a*x^2+x^4)`, `1/(a+b*(d+z*x)^2+c*(d+z*x)^4)`.
+  - **How** (`paramtri.c`): a part c·v⁴ + b·v² + a (v = x + σ) splits into odd and even parts. The odd part is a
+    quadratic in u = v². The even part is closed-form by Δ = b² − 4ac: two quadratics v² − r over sqrt(Δ) for Δ > 0,
+    the pair v² ± t·v + m (m = sqrt(a/c), t = sqrt(2m − b/c)) for Δ < 0.
+  - **Cases:** the answer depends on the signs of Δ, a·c and b·c together, so the case machinery takes joint terms
+    (one form per sign combination, impossible ones such as Δ < 0 with a·c < 0 left out).
+  - **Fixes found on the way:** a root of a line with a parameter below, sqrt(c/b + x), put back x = (u² − p)·den/q
+    instead of (u²·den − p)/q (hidden until now: the integral in u was refused); a case repeating one sign and
+    contradicting another freed that sign twice.
+  - **Not yet:** sextic and octic trinomials (`1/(a+b*x^3+c*x^6)`), general cubics, dense quartics.
+  - **Rubi with parameters kept (targeted judge, 4,826 rows):** 563 newly solved, 0 wrong, 0 timeouts, earlier
+    answers unchanged.
+
 - **Unsplit denominators scaled to parameter-free ones (parameters):** `1/(a*x^3-b)`, `1/(a+c*x^4)`, `1/(x^4-a^4)`,
   `x^2/(a+b*(c+d*x)^3)`, `(5*x^2-7*a*x+11*a^2)/(x^3-6*a*x^2+11*a^2*x-6*a^3)`.
   - **How** (`paramscale.c`): after the direct route and u = (x + s)^n refuse, x = ρ·w − σ makes the part c·ρ^n·Q(w)

@@ -133,11 +133,11 @@ static Expr* in_u(const InU* s, const Expr* e) {
 // x = (u^N − p)/q and dx/du = (N/q)·u^(N−1), as fractions in u (the x slot)
 static void change_of_variable(const Roots* R, PFrac* x, PFrac* dx) {
     MPoly p = mv_coeff(&R->line.num, 'x', 0), q = mv_coeff(&R->line.num, 'x', 1), one = mv_const_si(1);
-    MPoly un = mv_times_power(&one, 'x', (int)R->n), diff = mv_add(&un, &p, -1);
+    MPoly un = mv_times_power(&one, 'x', (int)R->n), un_den = mv_mul(&un, &R->line.den), diff = mv_add(&un_den, &p, -1);
     MPoly scaled_un = mv_times_power(&one, 'x', (int)R->n - 1), nn = mv_const_si(R->n), top = mv_mul(&scaled_un, &nn);
-    pq_make(mv_mul(&diff, &R->line.den), mv_copy(&q), x);          // L = (p + q·x)/den
+    pq_make(diff, mv_copy(&q), x);                                 // L = (p + q·x)/den: x = (u^N·den − p)/q
     pq_make(mv_mul(&top, &R->line.den), mv_copy(&q), dx);
-    mv_free(&p); mv_free(&q); mv_free(&one); mv_free(&un); mv_free(&diff); mv_free(&scaled_un); mv_free(&nn); mv_free(&top);
+    mv_free(&p); mv_free(&q); mv_free(&one); mv_free(&un); mv_free(&un_den); mv_free(&scaled_un); mv_free(&nn); mv_free(&top);
 }
 
 // --- putting u back ---

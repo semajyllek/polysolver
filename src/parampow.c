@@ -110,16 +110,15 @@ static bool constant_exponent(const Expr* e, long* k) {
     return true;
 }
 
-// e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back)
-static Expr* folded(const Expr* e) {
+Expr* param_folded(const Expr* e) {
     long outer, inner;
     if (constant_exponent(e, &outer) && constant_exponent(e->binop.left, &inner))
-        return create_binop_expr(OP_POW, folded(e->binop.left->binop.left), create_const(outer * inner));
+        return create_binop_expr(OP_POW, param_folded(e->binop.left->binop.left), create_const(outer * inner));
     switch (e->type) {
-        case EXPR_BINOP: return create_binop_expr(e->binop.op, folded(e->binop.left), folded(e->binop.right));
-        case EXPR_NEG: return create_neg(folded(e->operand));
-        case EXPR_LN: return create_ln(folded(e->ln_arg));
-        case EXPR_ATAN: case EXPR_SQRT: return create_function(e->type, folded(e->fn_arg));
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, param_folded(e->binop.left), param_folded(e->binop.right));
+        case EXPR_NEG: return create_neg(param_folded(e->operand));
+        case EXPR_LN: return create_ln(param_folded(e->ln_arg));
+        case EXPR_ATAN: case EXPR_SQRT: return create_function(e->type, param_folded(e->fn_arg));
         default: return expr_copy(e);
     }
 }
@@ -129,7 +128,7 @@ static void put_back(ParamIntegral* out, const PFrac* s, int n) {
     Expr* u = create_binop_expr(OP_POW, create_add(create_var("x"), param_expr(pq_copy(s))), create_const(n));
     if (pq_is_zero(s)) { free_expr(u); u = create_binop_expr(OP_POW, create_var("x"), create_const(n)); }
     for (int i = 0; i < out->n_cases; i++) {
-        Expr* back = param_subst_x(out->cases[i].answer, u), *tidy = folded(back);
+        Expr* back = param_subst_x(out->cases[i].answer, u), *tidy = param_folded(back);
         free_expr(out->cases[i].answer); free_expr(back);
         out->cases[i].answer = tidy;
     }

@@ -74,10 +74,21 @@ typedef struct {
     Expr* when_negative;        // and for key < 0
 } SplitTerm;
 
+enum { JOINT_KEYS = 3 };
+
+// a term depending on the signs of several keys at once (a trinomial's roots by Δ, a·c and b·c)
+typedef struct {
+    MPoly keys[JOINT_KEYS];
+    int n_keys;
+    Expr* forms[1 << JOINT_KEYS];   // the term when bit i of the index is set exactly when keys[i] < 0; NULL: impossible
+} JointTerm;
+
 typedef struct {
     Expr* common;               // the terms of every case (NULL for none)
     SplitTerm* splits;
     int n_splits;
+    JointTerm* joints;
+    int n_joints;
     MPoly* nonzero;
     int n_nonzero;
     const ParamAssumptions* assume;
@@ -86,6 +97,7 @@ typedef struct {
 void  answer_add(ParamAnswer* a, Expr* term);                                  // a term of every case, taken
 void  answer_nonzero(ParamAnswer* a, const MPoly* p);                          // the condition p ≠ 0 (p copied)
 void  answer_split(ParamAnswer* a, SplitTerm term);                             // taken
+void  answer_joint(ParamAnswer* a, JointTerm term);                             // taken
 // the cases of a into out (a's conditions moved); false with out->reason when there are too many distinct keys
 bool  answer_cases(ParamAnswer* a, ParamIntegral* out);
 void  answer_free(ParamAnswer* a);
@@ -138,8 +150,19 @@ bool  param_half_angle_roots(const Expr* e);   // whether every root of e is a h
 // ∫ s/P added to a for a part P of degree >= 3 with parameters that x = ρ·w − σ makes parameter-free (paramscale.c);
 // false, a unchanged, otherwise
 bool  param_scaled_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
+// shared by paramscale.c and paramtri.c: the coefficient of x^k of p (a polynomial in x over K), p(x − σ), Tschirnhaus's
+// shift σ = c_(n−1)/(n·c_n) of a polynomial of degree n, and the sign key of a fraction q = N/D (N·D without even powers
+// of letters, primitive; *unit its sign: q ~ unit·key)
+struct PFrac param_coefficient(const struct PFrac* p, int k);
+struct PFrac param_at_shift(const struct PFrac* p, const struct PFrac* sigma);
+struct PFrac param_shift_of(const struct PFrac* p, int n);
+MPoly param_sign_key(const struct PFrac* q, int* unit);
+// ∫ s/P added to a for an even quartic part P(v − σ) = c·v⁴ + b·v² + a (paramtri.c); false, a unchanged, otherwise
+bool  param_trinomial_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
 // c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
 Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
+// e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back) (parampow.c)
+Expr* param_folded(const Expr* e);
 bool  integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // u = (x + s)^n (parampow.c)
 // roots of proportional radicands merged (paramratio.c): f = ratio · rewritten, ratio = Π (sqrt(κ·Q)/sqrt(Q))^e locally
 // constant, rewritten with every such root written as a root of Q

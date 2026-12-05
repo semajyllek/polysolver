@@ -1,0 +1,312 @@
+// ∫ s/P dx for a part that is an even quartic in v = x + σ (σ = 0, else Tschirnhaus's shift): P(v − σ)/c = v⁴ + p·v² + q.
+// s(v − σ)/c = E(v²) + v·O(v²) with E(u) = e2·u + e0 and O(u) = o3·u + o1:
+//   odd part:  ∫ v·O(v²)/(v⁴ + p·v² + q) dv = (1/2)·∫ O(u)/(u² + p·u + q) du, u = v² (the quadratic route),
+//   even part by Δ = p² − 4q, d = sqrt(Δ):
+//     Δ > 0: v⁴ + p·v² + q = (v² − r1)(v² − r2), r1,2 = (−p ± d)/2: (E(r1)·I(r1) − E(r2)·I(r2))/d with
+//            I(r) = ∫ dv/(v² − r) = ln|(v − √r)/(v + √r)|/(2√r) for r > 0, atan(v/√(−r))/√(−r) for r < 0;
+//            the signs of r1 > r2 come from q and p: q < 0 gives r1 > 0 > r2, else both have the sign of −p;
+//     Δ < 0 (then q > 0): m = sqrt(q), t = sqrt(2m − p), k = sqrt(2m + p), v⁴ + p·v² + q = (v² + t·v + m)(v² − t·v + m):
+//            E = A·(v² + m) + B·(v² − m), A, B = (e2 ± e0/m)/2,
+//            ∫ (v² + m)/P = (atan((2v + t)/k) + atan((2v − t)/k))/k,  ∫ (v² − m)/P = ln|(v² − t·v + m)/(v² + t·v + m)|/(2t).
+// The even part depends on the signs of Δ, q and p together: one joint term over those not decided (Δ < 0 with
+// q < 0 is impossible), every square root's radicand positive in its case.
+#include "paramint.h"
+#include "paramexpr.h"
+#include "pfrac.h"
+#include <stdlib.h>
+
+// the quartic: v⁴ + p·v² + q after the shift σ, and the numerator's parts over c
+typedef struct {
+    PFrac shift, p, q, e2, e0, o3, o1;
+} Trinomial;
+
+static void trinomial_free(Trinomial* t) {
+    PFrac* all[] = { &t->shift, &t->p, &t->q, &t->e2, &t->e0, &t->o3, &t->o1 };
+    for (int i = 0; i < 7; i++) pq_free(all[i]);
+}
+
+// the coefficient of v^k of f over c
+static PFrac over_top(const PFrac* f, int k, const PFrac* c) {
+    PFrac x = param_coefficient(f, k), out;
+    pq_div(&x, c, &out);
+    pq_free(&x);
+    return out;
+}
+
+// P(v − σ) and s(v − σ) read as a trinomial (σ taken); false when P(v − σ) has a v³ or v term
+static bool read_trinomial(const MPoly* part, const PFrac* s, PFrac shift, Trinomial* t) {
+    PFrac p = pq_from_mp(mv_copy(part)), moved = param_at_shift(&p, &shift), num = param_at_shift(s, &shift);
+    PFrac c = param_coefficient(&moved, 4), odd3 = param_coefficient(&moved, 3), odd1 = param_coefficient(&moved, 1);
+    bool even = pq_is_zero(&odd3) && pq_is_zero(&odd1);
+    if (even) *t = (Trinomial){ shift, over_top(&moved, 2, &c), over_top(&moved, 0, &c), over_top(&num, 2, &c),
+                                over_top(&num, 0, &c), over_top(&num, 3, &c), over_top(&num, 1, &c) };
+    else pq_free(&shift);
+    pq_free(&p); pq_free(&moved); pq_free(&num); pq_free(&c); pq_free(&odd3); pq_free(&odd1);
+    return even;
+}
+
+// --- expressions ---
+
+static Expr* k_expr(const PFrac* f) { return param_expr(pq_copy(f)); }
+static Expr* root(Expr* e) { return create_function(EXPR_SQRT, e); }
+static Expr* half(Expr* e) { return create_div(e, create_const(2)); }
+
+// whether f is 1
+static bool is_one(const PFrac* f) {
+    PFrac one = pq_const_si(1);
+    bool same = pq_eq(f, &one);
+    pq_free(&one);
+    return same;
+}
+
+// k·e, e alone for k = 1 (e taken)
+static Expr* k_times(const PFrac* k, Expr* e) { return is_one(k) ? e : create_mul(k_expr(k), e); }
+
+// sqrt(f) for f > 0 (f taken): a number when f is the square of a rational (sqrt(1) = 1)
+static Expr* positive_root(PFrac f) {
+    bool number = !pq_has_params(&f) && mv_is_const(&f.num) && mv_is_const(&f.den) && !pq_is_zero(&f);
+    if (number) {
+        Rational q;
+        rat_init(&q);
+        rat_div(&q, &f.num.t[0].c, &f.den.t[0].c);
+        number = !rat_is_negative(&q) && mpz_perfect_square_p(mpq_numref(q.val)) && mpz_perfect_square_p(mpq_denref(q.val));
+        if (number) { mpz_sqrt(mpq_numref(q.val), mpq_numref(q.val)); mpz_sqrt(mpq_denref(q.val), mpq_denref(q.val)); }
+        Expr* out = number ? create_const_rat(&q) : NULL;
+        rat_clear(&q);
+        if (out) { pq_free(&f); return out; }
+    }
+    return root(param_expr(f));
+}
+
+// v = x + σ
+static Expr* v_expr(const Trinomial* t) {
+    return pq_is_zero(&t->shift) ? create_var("x") : create_add(create_var("x"), k_expr(&t->shift));
+}
+
+// E(r) = e2·r + e0 (r taken)
+static Expr* even_at(const Trinomial* t, Expr* r) {
+    if (pq_is_zero(&t->e2)) { free_expr(r); return k_expr(&t->e0); }
+    Expr* times = k_times(&t->e2, r);
+    return pq_is_zero(&t->e0) ? times : create_add(times, k_expr(&t->e0));
+}
+
+static Expr* d_expr(const Trinomial* t);
+
+// ±r_which = (∓p ± d)/2 written directly: r1 = (−p + d)/2, r2 = (−p − d)/2, −r1 = (p − d)/2, −r2 = (p + d)/2
+static Expr* signed_root(const Trinomial* t, int which, int sign) {
+    PFrac zero = pq_const_si(0), p = sign > 0 ? pq_add(&zero, &t->p, -1) : pq_copy(&t->p);
+    pq_free(&zero);
+    Expr* d = d_expr(t);
+    return half(which * sign > 0 ? create_add(param_expr(p), d) : create_sub(param_expr(p), d));
+}
+
+// I(r) = ∫ dv/(v² − r) for r = r_which of the sign
+static Expr* inverse_difference(const Trinomial* t, int which, int sign) {
+    if (sign > 0) {
+        Expr* w = root(signed_root(t, which, 1)), *ratio = create_div(create_sub(v_expr(t), expr_copy(w)), create_add(v_expr(t), expr_copy(w)));
+        return create_div(create_ln(ratio), create_mul(create_const(2), w));
+    }
+    Expr* w = root(signed_root(t, which, -1));
+    return create_div(create_atan(create_div(v_expr(t), expr_copy(w))), w);
+}
+
+// d = sqrt(p² − 4q)
+static Expr* d_expr(const Trinomial* t) {
+    PFrac sq = pq_mul(&t->p, &t->p), four = pq_const_si(4), fq = pq_mul(&four, &t->q), delta = pq_add(&sq, &fq, -1);
+    pq_free(&sq); pq_free(&four); pq_free(&fq);
+    return positive_root(delta);
+}
+
+// E(r)·I(r) for r = r_which: e0·I(r) when e2 = 0, I(r) alone for e0 = 1
+static Expr* weighted(const Trinomial* t, int which, int sign) {
+    if (!pq_is_zero(&t->e2)) return create_mul(even_at(t, signed_root(t, which, 1)), inverse_difference(t, which, sign));
+    return k_times(&t->e0, inverse_difference(t, which, sign));
+}
+
+// the even part for Δ > 0 with r1, r2 of the signs: (E(r1)·I(r1) − E(r2)·I(r2))/d
+static Expr* real_roots(const Trinomial* t, int sign1, int sign2) {
+    Expr* one = weighted(t, 1, sign1), *two = weighted(t, -1, sign2);
+    return create_div(create_sub(one, two), d_expr(t));
+}
+
+// m = sqrt(q) in K when q is the square of a positive number, into *m
+static bool rational_m(const Trinomial* t, PFrac* m) {
+    if (pq_has_params(&t->q)) return false;
+    Expr* e = positive_root(pq_copy(&t->q));
+    bool number = e->type == EXPR_CONST;
+    if (number) *m = pq_from_mp(mv_const(&e->constant));
+    free_expr(e);
+    return number;
+}
+
+// m = sqrt(q), t = sqrt(2m − p) or k = sqrt(2m + p)
+static Expr* m_expr(const Trinomial* t) { return positive_root(pq_copy(&t->q)); }
+static Expr* tk_expr(const Trinomial* t, int sign) {
+    PFrac m;
+    if (rational_m(t, &m)) {                           // 2m ± p in K
+        PFrac two = pq_const_si(2), twice = pq_mul(&two, &m), sum = pq_add(&twice, &t->p, sign);
+        pq_free(&m); pq_free(&two); pq_free(&twice);
+        return positive_root(sum);
+    }
+    Expr* twice = create_mul(create_const(2), m_expr(t));
+    return root(sign < 0 ? create_sub(twice, k_expr(&t->p)) : create_add(twice, k_expr(&t->p)));
+}
+
+// (e2 ± e0/m)/2, NULL when it is 0 (known only for m in K)
+static Expr* a_or_b(const Trinomial* t, int sign) {
+    PFrac m;
+    if (rational_m(t, &m)) {                           // (e2 ± e0/m)/2 in K
+        PFrac ratio, two = pq_const_si(2), sum, out;
+        pq_div(&t->e0, &m, &ratio);
+        sum = pq_add(&t->e2, &ratio, sign);
+        pq_div(&sum, &two, &out);
+        pq_free(&m); pq_free(&ratio); pq_free(&two); pq_free(&sum);
+        if (pq_is_zero(&out)) { pq_free(&out); return NULL; }     // no such term
+        return param_expr(out);
+    }
+    if (pq_is_zero(&t->e0)) return half(k_expr(&t->e2));
+    Expr* ratio = create_div(k_expr(&t->e0), m_expr(t));
+    if (pq_is_zero(&t->e2)) return half(sign > 0 ? ratio : create_neg(ratio));
+    Expr* e2 = k_expr(&t->e2);
+    return half(sign > 0 ? create_add(e2, ratio) : create_sub(e2, ratio));
+}
+
+// v² ± t·v + m
+static Expr* conjugate_factor(const Trinomial* t, int sign) {
+    Expr* sq = create_pow(v_expr(t), create_const(2)), *tv = create_mul(tk_expr(t, -1), v_expr(t));
+    return create_add(sign > 0 ? create_add(sq, tv) : create_sub(sq, tv), m_expr(t));
+}
+
+// atan((2v ± t)/k)
+static Expr* atan_piece(const Trinomial* t, int sign) {
+    Expr* twice = create_mul(create_const(2), v_expr(t)), *shifted = sign > 0 ? create_add(twice, tk_expr(t, -1)) : create_sub(twice, tk_expr(t, -1));
+    return create_atan(create_div(shifted, tk_expr(t, 1)));
+}
+
+// the even part for Δ < 0: A·(atan((2v + t)/k) + atan((2v − t)/k))/k + B·ln|(v² − t·v + m)/(v² + t·v + m)|/(2t)
+static Expr* complex_roots(const Trinomial* t) {
+    Expr* atans = create_div(create_add(atan_piece(t, 1), atan_piece(t, -1)), tk_expr(t, 1));
+    Expr* logs = create_div(create_ln(create_div(conjugate_factor(t, -1), conjugate_factor(t, 1))), create_mul(create_const(2), tk_expr(t, -1)));
+    Expr* a = a_or_b(t, 1), *b = a_or_b(t, -1);
+    Expr* first = a ? create_mul(a, atans) : (free_expr(atans), NULL), *second = b ? create_mul(b, logs) : (free_expr(logs), NULL);
+    return first && second ? create_add(first, second) : first ? first : second;
+}
+
+// the even part for the signs of Δ, q and p; NULL when they are impossible together (Δ < 0 needs q > 0)
+static Expr* even_form(const Trinomial* t, const int signs[3]) {
+    if (signs[0] < 0) return signs[1] > 0 ? complex_roots(t) : NULL;
+    if (signs[1] < 0) return real_roots(t, 1, -1);
+    return real_roots(t, -signs[2], -signs[2]);
+}
+
+// --- the keys Δ, q, p ---
+
+typedef struct {
+    MPoly key[3];
+    int unit[3], decided[3];       // decided: the sign when known, else 0
+} Keys;
+
+// Δ = p² − 4q
+static PFrac delta_of(const Trinomial* t) {
+    PFrac sq = pq_mul(&t->p, &t->p), four = pq_const_si(4), fq = pq_mul(&four, &t->q), delta = pq_add(&sq, &fq, -1);
+    pq_free(&sq); pq_free(&four); pq_free(&fq);
+    return delta;
+}
+
+// each key, its unit and its decided sign (a zero p decided positive: it never matters then, Δ > 0 needs q < 0)
+static Keys keys_of(const ParamAnswer* a, const Trinomial* t) {
+    Keys k;
+    PFrac delta = delta_of(t);
+    const PFrac* values[3] = { &delta, &t->q, &t->p };
+    for (int i = 0; i < 3; i++) {
+        bool strict = false;
+        k.unit[i] = 1;
+        k.key[i] = pq_is_zero(values[i]) ? mv_const_si(1) : param_sign_key(values[i], &k.unit[i]);
+        k.decided[i] = param_sign(&k.key[i], a->assume, &strict) * k.unit[i];
+    }
+    pq_free(&delta);
+    return k;
+}
+
+static void keys_free(Keys* k) { for (int i = 0; i < 3; i++) mv_free(&k->key[i]); }
+
+// the joint term over the undecided keys (taken from k), or the one form when every key is decided (NULL: none)
+static bool add_even(ParamAnswer* a, const Trinomial* t, Keys* k) {
+    JointTerm j = { .n_keys = 0 };
+    int which[3];
+    for (int i = 0; i < 3; i++) if (!k->decided[i]) { which[j.n_keys] = i; j.keys[j.n_keys++] = mv_copy(&k->key[i]); }
+    bool any = false;
+    for (unsigned mask = 0; mask < (1u << j.n_keys); mask++) {
+        int signs[3] = { k->decided[0], k->decided[1], k->decided[2] };
+        for (int b = 0; b < j.n_keys; b++) signs[which[b]] = ((mask >> b) & 1u ? -1 : 1) * k->unit[which[b]];
+        j.forms[mask] = even_form(t, signs);
+        any = any || j.forms[mask];
+    }
+    if (!any) { for (int b = 0; b < j.n_keys; b++) mv_free(&j.keys[b]); return false; }
+    if (j.n_keys) answer_joint(a, j);
+    else answer_add(a, j.forms[0]);
+    return true;
+}
+
+// --- the odd part ---
+
+// e with x replaced by v² in every term of b (common and split)
+static void in_v_squared(ParamAnswer* b, const Trinomial* t) {
+    Expr* u = create_pow(v_expr(t), create_const(2));
+    Expr** all[64];
+    int n = 0;
+    if (b->common) all[n++] = &b->common;
+    for (int i = 0; i < b->n_splits && n < 62; i++) { all[n++] = &b->splits[i].when_positive; all[n++] = &b->splits[i].when_negative; }
+    for (int i = 0; i < n; i++) {
+        Expr* moved = param_subst_x(*all[i], u), *tidy = param_folded(moved);   // (x²)² → x⁴
+        free_expr(*all[i]); free_expr(moved);
+        *all[i] = tidy;
+    }
+    free_expr(u);
+}
+
+// (1/2)·∫ O(u)/(u² + p·u + q) du into a with u = v²; false when it fails
+static bool add_odd(ParamAnswer* a, const Trinomial* t) {
+    if (pq_is_zero(&t->o3) && pq_is_zero(&t->o1)) return true;
+    PFrac x = pq_from_mp(mv_var('x')), x2 = pq_mul(&x, &x), px = pq_mul(&t->p, &x), two = pq_const_si(2);
+    PFrac s1 = pq_add(&x2, &px, 1), quad = pq_add(&s1, &t->q, 1), twice = pq_mul(&two, &quad);
+    PFrac o3x = pq_mul(&t->o3, &x), top = pq_add(&o3x, &t->o1, 1), g;
+    pq_div(&top, &twice, &g);
+    Expr* e = param_expr(pq_copy(&g));
+    ParamAnswer b = { .assume = a->assume };
+    bool ok = !add_rational_integral(&b, &g, e) && b.n_joints == 0;
+    if (ok) { in_v_squared(&b, t); answer_merge(a, &b); }
+    else answer_free(&b);
+    free_expr(e);
+    PFrac* all[] = { &x, &x2, &px, &two, &s1, &quad, &twice, &o3x, &top, &g };
+    for (int i = 0; i < 10; i++) pq_free(all[i]);
+    return ok;
+}
+
+// the odd and even parts into a fresh answer, merged into a when both succeed
+static bool with_trinomial(ParamAnswer* a, const Trinomial* t) {
+    ParamAnswer b = { .assume = a->assume };
+    Keys k = keys_of(a, t);
+    bool ok = add_odd(&b, t) && add_even(&b, t, &k);
+    if (ok) {
+        for (int i = 0; i < 3; i++) if (!mv_is_const(&k.key[i])) answer_nonzero(&b, &k.key[i]);
+        const PFrac* over_c[] = { &t->p, &t->q, &t->e2, &t->e0 };    // c and the numerator's denominators
+        for (int i = 0; i < 4; i++) if (!mv_is_const(&over_c[i]->den)) answer_nonzero(&b, &over_c[i]->den);
+        answer_merge(a, &b);
+    } else answer_free(&b);
+    keys_free(&k);
+    return ok;
+}
+
+bool param_trinomial_part(ParamAnswer* a, const MPoly* part, const PFrac* s) {
+    if (mv_degree(part, 'x') != 4) return false;
+    PFrac p = pq_from_mp(mv_copy(part)), sigma = param_shift_of(&p, 4);
+    pq_free(&p);
+    Trinomial t;
+    bool read = read_trinomial(part, s, pq_const_si(0), &t) || (!pq_is_zero(&sigma) && read_trinomial(part, s, pq_copy(&sigma), &t));
+    pq_free(&sigma);
+    if (!read) return false;
+    bool ok = with_trinomial(a, &t);
+    trinomial_free(&t);
+    return ok;
+}

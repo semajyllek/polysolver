@@ -1484,6 +1484,29 @@ static void test_reg_param_power_substitution(void) {
     printf("  test_reg_param_power_substitution PASSED (3 answers, 1 refused)\n");
 }
 
+// even quartics c·v⁴ + b·v² + a: the odd part by u = v², the even part by the signs of Δ = b² − 4ac, a·c and b·c
+// together (Δ < 0 with a·c < 0 impossible: no such case); a root's line with a parameter below (x = (u²·den − p)/q);
+// a case repeating one sign and contradicting another dropped once (it was freed twice)
+static void test_reg_param_trinomials(void) {
+    char* quartic = param_integral_str("1/(a+b*x^2+c*x^4)", NULL);
+    assert(quartic && strstr(quartic, "if 4*a*c - b^2 > 0 and a*c > 0: ") && strstr(quartic, "if 4*a*c - b^2 < 0 and a*c < 0: "));
+    assert(strstr(quartic, "and b*c > 0: ") && strstr(quartic, "and b*c < 0: ") && !strstr(quartic, "4*a*c - b^2 > 0 and a*c < 0"));
+    free(quartic);
+    char* numeric = param_integral_str("1/(1+a*x^2+x^4)", NULL);             // m = 1: 2m ± p in K
+    assert(numeric && strstr(numeric, "sqrt(2 - a)") && strstr(numeric, "sqrt(a + 2)"));
+    free(numeric);
+    char* odd = param_integral_str("(d+f*x+g*x^2+h*x^3)/(a+b*x^2+c*x^4)", NULL);
+    assert(odd && strstr(odd, "ln(abs(c * x^4 + b * x^2 + a))"));
+    free(odd);
+    char* line = param_integral_str("1/(sqrt(c/b+x)*(1+x^2))", NULL);       // L = (b·x + c)/b
+    assert(line && strstr(line, "sqrt((b^2 + c^2) / b^2)"));
+    free(line);
+    char* clash = param_integral_str("(a+a*sin(c+d*x))^(3/2)/(z*cos(c+d*x))^(3/2)", NULL);
+    assert(clash);
+    free(clash);
+    printf("  test_reg_param_trinomials PASSED (5 answers)\n");
+}
+
 // parts of degree >= 3 scaled to parameter-free ones: x = ρ·w − σ with ρ a monomial in K, or ρ = |c0/c|^(1/n) for a
 // binomial by the sign of c0/c (the root of the whole quotient, real and positive in its case); u = x^n first
 static void test_reg_param_scaled_parts(void) {
@@ -1502,7 +1525,7 @@ static void test_reg_param_scaled_parts(void) {
     char* shifted = param_integral_str("1/(a+b*(c+d*x)^3)", NULL);          // v = x + c/d
     assert(shifted && strstr(shifted, "(x + c / d) / (a / (b*d^3))^(1/3)"));
     free(shifted);
-    assert(!param_integral_str("1/(a+b*x^2+c*x^4)", NULL));                 // a trinomial: no scaling
+    assert(!param_integral_str("1/(a+b*x^3+c*x^6)", NULL));                 // a sextic trinomial: not scaled
     printf("  test_reg_param_scaled_parts PASSED (5 answers, 1 refused)\n");
 }
 
@@ -4812,6 +4835,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_exp_inverse_factors);
     RUN(test_reg_param_power_substitution);
     RUN(test_reg_param_scaled_parts);
+    RUN(test_reg_param_trinomials);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

@@ -693,6 +693,7 @@ static const char* part_integral(ParamAnswer* a, const MPoly* part, const PFrac*
     if (deg == 2) { quadratic_part(a, part, s); return NULL; }
     if (!mv_has_params(part)) return plain_part(a, part, s);
     if (scaling_allowed && param_scaled_part(a, part, s)) return NULL;   // x = ρ·w − σ (paramscale.c)
+    if (scaling_allowed && param_trinomial_part(a, part, s)) return NULL;   // c·v⁴ + b·v² + a (paramtri.c)
     return "the denominator has a factor of degree 3 or more in x that the input does not split (factoring over the parameters is not supported yet)";
 }
 

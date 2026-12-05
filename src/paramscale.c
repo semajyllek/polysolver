@@ -11,17 +11,17 @@
 #include <stdlib.h>
 
 // the coefficient of x^k of p (a polynomial in x over K)
-static PFrac coefficient(const PFrac* p, int k) {
+PFrac param_coefficient(const PFrac* p, int k) {
     PFrac c;
     pq_make(mv_coeff(&p->num, 'x', k), mv_copy(&p->den), &c);
     return c;
 }
 
 // p(x − σ) by Horner's rule
-static PFrac at_shift(const PFrac* p, const PFrac* sigma) {
+PFrac param_at_shift(const PFrac* p, const PFrac* sigma) {
     PFrac x = pq_from_mp(mv_var('x')), minus = pq_add(&x, sigma, -1), out = pq_const_si(0);
     for (int k = mv_degree(&p->num, 'x'); k >= 0; k--) {
-        PFrac times = pq_mul(&out, &minus), c = coefficient(p, k);
+        PFrac times = pq_mul(&out, &minus), c = param_coefficient(p, k);
         pq_free(&out);
         out = pq_add(&times, &c, 1);
         pq_free(&times); pq_free(&c);
@@ -31,8 +31,8 @@ static PFrac at_shift(const PFrac* p, const PFrac* sigma) {
 }
 
 // σ = c_(n−1)/(n·c_n), so that P(v − σ) has no v^(n−1) term
-static PFrac tschirnhaus_shift(const PFrac* p, int n) {
-    PFrac top = coefficient(p, n), next = coefficient(p, n - 1), nn = pq_const_si(n), down = pq_mul(&top, &nn), out;
+PFrac param_shift_of(const PFrac* p, int n) {
+    PFrac top = param_coefficient(p, n), next = param_coefficient(p, n - 1), nn = pq_const_si(n), down = pq_mul(&top, &nn), out;
     if (!pq_div(&next, &down, &out)) out = pq_const_si(0);
     pq_free(&top); pq_free(&next); pq_free(&nn); pq_free(&down);
     return out;
@@ -62,7 +62,7 @@ typedef struct {
 
 // q_k = p_k/c
 static PFrac ratio(const Shifted* sh, int k) {
-    PFrac p = coefficient(&sh->part, k), q;
+    PFrac p = param_coefficient(&sh->part, k), q;
     pq_div(&p, &sh->top, &q);
     pq_free(&p);
     return q;
@@ -148,7 +148,7 @@ static Expr* w_of_x(const Shifted* sh, const Scaling* sc) {
 
 // (s_k/c)·ρ^(k+1−n)·F(w) as a term of b; false when F is not found
 static bool add_power(ParamAnswer* b, const Shifted* sh, const Scaling* sc, int k) {
-    PFrac sk = coefficient(&sh->numerator, k), c;
+    PFrac sk = param_coefficient(&sh->numerator, k), c;
     pq_div(&sk, &sh->top, &c);
     pq_free(&sk);
     Expr* F = univariate(k, sc->q);
@@ -172,7 +172,7 @@ static bool add_power(ParamAnswer* b, const Shifted* sh, const Scaling* sc, int 
 // every power of s(v − σ) integrated into b; false when one fails
 static bool add_powers(ParamAnswer* b, const Shifted* sh, const Scaling* sc) {
     for (int k = 0; k <= mv_degree(&sh->numerator.num, 'x'); k++) {
-        PFrac sk = coefficient(&sh->numerator, k);
+        PFrac sk = param_coefficient(&sh->numerator, k);
         bool zero = pq_is_zero(&sk);
         pq_free(&sk);
         if (!zero && !add_power(b, sh, sc, k)) return false;
@@ -205,7 +205,7 @@ static bool in_k(ParamAnswer* a, const Shifted* sh) {
 // whether every q_k with 0 < k < n is zero
 static bool is_binomial(const Shifted* sh) {
     for (int k = 1; k < sh->n; k++) {
-        PFrac c = coefficient(&sh->part, k);
+        PFrac c = param_coefficient(&sh->part, k);
         bool zero = pq_is_zero(&c);
         pq_free(&c);
         if (!zero) return false;
@@ -213,8 +213,8 @@ static bool is_binomial(const Shifted* sh) {
     return true;
 }
 
-// the sign key of a fraction q = N/D: N·D without even powers of letters, primitive; *unit its sign (q ~ unit·key)
-static MPoly sign_key(const PFrac* q, int* unit) {
+// q ~ unit·key: N·D without even powers of letters, primitive
+MPoly param_sign_key(const PFrac* q, int* unit) {
     MPoly nd = mv_mul(&q->num, &q->den);
     for (char l = 'a'; l <= 'z'; l++) {                 // a letter dividing every term: its even part dropped
         if (l == 'x' || mv_degree(&nd, l) < 2) continue;
@@ -257,7 +257,7 @@ static bool by_sign(const ParamAnswer* a, const Shifted* sh, int sign, ParamAnsw
 static bool binomial_root(ParamAnswer* a, const Shifted* sh) {
     PFrac q0 = ratio(sh, 0);
     int unit = 1;
-    MPoly key = sign_key(&q0, &unit);
+    MPoly key = param_sign_key(&q0, &unit);
     pq_free(&q0);
     bool strict = false;
     int sign = param_sign(&key, a->assume, &strict) * unit;
@@ -283,8 +283,8 @@ static bool binomial_root(ParamAnswer* a, const Shifted* sh) {
 static bool with_shift(ParamAnswer* a, const MPoly* part, const PFrac* s, PFrac shift) {
     int n = mv_degree(part, 'x');
     PFrac p = pq_from_mp(mv_copy(part));
-    Shifted sh = { shift, at_shift(&p, &shift), at_shift(s, &shift), { 0 }, n };
-    sh.top = coefficient(&sh.part, n);
+    Shifted sh = { shift, param_at_shift(&p, &shift), param_at_shift(s, &shift), { 0 }, n };
+    sh.top = param_coefficient(&sh.part, n);
     pq_free(&p);
     bool ok = in_k(a, &sh) || (is_binomial(&sh) && binomial_root(a, &sh));
     pq_free(&sh.shift); pq_free(&sh.part); pq_free(&sh.numerator); pq_free(&sh.top);
@@ -294,7 +294,7 @@ static bool with_shift(ParamAnswer* a, const MPoly* part, const PFrac* s, PFrac 
 bool param_scaled_part(ParamAnswer* a, const MPoly* part, const PFrac* s) {
     int n = mv_degree(part, 'x');
     if (n < 3) return false;
-    PFrac p = pq_from_mp(mv_copy(part)), sigma = tschirnhaus_shift(&p, n);
+    PFrac p = pq_from_mp(mv_copy(part)), sigma = param_shift_of(&p, n);
     pq_free(&p);
     if (with_shift(a, part, s, pq_const_si(0))) { pq_free(&sigma); return true; }    // x³ − 6a·x² + ...: ρ = a as written
     return !pq_is_zero(&sigma) ? with_shift(a, part, s, sigma) : (pq_free(&sigma), false);

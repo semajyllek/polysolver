@@ -104,7 +104,20 @@ void answer_split(ParamAnswer* a, SplitTerm term) {
     a->splits[a->n_splits++] = term;
 }
 
+void answer_joint(ParamAnswer* a, JointTerm term) {
+    a->joints = realloc(a->joints, (size_t)(a->n_joints + 1) * sizeof(JointTerm));
+    a->joints[a->n_joints++] = term;
+}
+
+// a joint term's keys and forms freed
+static void joint_free(JointTerm* j) {
+    for (int k = 0; k < j->n_keys; k++) mv_free(&j->keys[k]);
+    for (int m = 0; m < (1 << j->n_keys); m++) if (j->forms[m]) free_expr(j->forms[m]);
+}
+
 void answer_free(ParamAnswer* a) {
+    for (int i = 0; i < a->n_joints; i++) joint_free(&a->joints[i]);
+    free(a->joints);
     if (a->common) free_expr(a->common);
     for (int i = 0; i < a->n_splits; i++) {
         mv_free(&a->splits[i].key);
@@ -124,14 +137,18 @@ void answer_times(ParamAnswer* a, const Expr* factor) {
         a->splits[i].when_positive = times_factor(a->splits[i].when_positive, factor);
         a->splits[i].when_negative = times_factor(a->splits[i].when_negative, factor);
     }
+    for (int i = 0; i < a->n_joints; i++)
+        for (int m = 0; m < (1 << a->joints[i].n_keys); m++)
+            if (a->joints[i].forms[m]) a->joints[i].forms[m] = times_factor(a->joints[i].forms[m], factor);
 }
 
 void answer_merge(ParamAnswer* a, ParamAnswer* from) {
     if (from->common) answer_add(a, from->common);
     for (int i = 0; i < from->n_splits; i++) answer_split(a, from->splits[i]);
+    for (int i = 0; i < from->n_joints; i++) answer_joint(a, from->joints[i]);
     for (int i = 0; i < from->n_nonzero; i++) answer_nonzero(a, &from->nonzero[i]);
     for (int i = 0; i < from->n_nonzero; i++) mv_free(&from->nonzero[i]);
-    free(from->splits); free(from->nonzero);
+    free(from->splits); free(from->joints); free(from->nonzero);
     *from = (ParamAnswer){ .assume = from->assume };
 }
 
@@ -147,11 +164,25 @@ typedef struct {
     int n;
 } Keys;
 
+// a joint term's form when the keys have the signs of mask (NULL when that combination is impossible)
+static const Expr* joint_form(const JointTerm* j, const Keys* k, unsigned mask) {
+    unsigned local = 0;
+    for (int i = 0; i < j->n_keys; i++) local |= ((mask >> key_index(k->keys, k->n, &j->keys[i])) & 1u) << i;
+    return j->forms[local];
+}
+
+// whether every joint term has a form for mask
+static bool possible(const ParamAnswer* a, const Keys* k, unsigned mask) {
+    for (int i = 0; i < a->n_joints; i++) if (!joint_form(&a->joints[i], k, mask)) return false;
+    return true;
+}
+
 // the answer when the keys have the signs of mask (bit i set: keys[i] < 0)
 static Expr* case_answer(const ParamAnswer* a, const Keys* k, unsigned mask) {
     const MPoly* keys = k->keys;
     int n_keys = k->n;
     Expr* sum = a->common ? expr_copy(a->common) : NULL;
+    for (int i = 0; i < a->n_joints; i++) sum = expr_append_sum(sum, expr_copy(joint_form(&a->joints[i], k, mask)));
     for (int i = 0; i < a->n_splits; i++) {
         int k = key_index(keys, n_keys, &a->splits[i].key);
         const Expr* chosen = (mask >> k) & 1u ? a->splits[i].when_negative : a->splits[i].when_positive;
@@ -170,16 +201,25 @@ static ParamCase make_case(const ParamAnswer* a, const Keys* k, unsigned mask) {
     return c;
 }
 
+// key added to k unless there; false when k is full
+static bool key_added(Keys* k, const MPoly* key) {
+    if (key_index(k->keys, k->n, key) >= 0) return true;
+    if (k->n == MAX_KEYS) return false;
+    k->keys[k->n++] = *key;
+    return true;
+}
+
 bool answer_cases(ParamAnswer* a, ParamIntegral* out) {
     Keys k = { .n = 0 };
-    for (int i = 0; i < a->n_splits; i++) {            // the distinct keys, in order of appearance
-        if (key_index(k.keys, k.n, &a->splits[i].key) >= 0) continue;
-        if (k.n == MAX_KEYS) { out->reason = "the answer depends on the signs of more than 3 expressions in the parameters (use --assume)"; return false; }
-        k.keys[k.n++] = a->splits[i].key;
-    }
-    out->n_cases = 1 << k.n;
-    out->cases = malloc((size_t)out->n_cases * sizeof(ParamCase));
-    for (unsigned mask = 0; mask < (unsigned)out->n_cases; mask++) out->cases[mask] = make_case(a, &k, mask);
+    bool ok = true;
+    for (int i = 0; i < a->n_splits && ok; i++) ok = key_added(&k, &a->splits[i].key);   // in order of appearance
+    for (int i = 0; i < a->n_joints && ok; i++)
+        for (int j = 0; j < a->joints[i].n_keys && ok; j++) ok = key_added(&k, &a->joints[i].keys[j]);
+    if (!ok) { out->reason = "the answer depends on the signs of more than 3 expressions in the parameters (use --assume)"; return false; }
+    out->cases = malloc((size_t)(1 << k.n) * sizeof(ParamCase));
+    out->n_cases = 0;
+    for (unsigned mask = 0; mask < (1u << k.n); mask++)   // impossible sign combinations left out
+        if (possible(a, &k, mask)) out->cases[out->n_cases++] = make_case(a, &k, mask);
     out->nonzero = a->nonzero;
     out->n_nonzero = a->n_nonzero;
     a->nonzero = NULL;
@@ -256,7 +296,11 @@ static bool consistent_signs(ParamCase* c) {
             if (!mv_eq(&c->signs[m].poly, &c->signs[k].poly)) continue;
             if (c->signs[m].sign == c->signs[k].sign) repeat = true; else clash = true;
         }
-        if (clash) return false;
+        if (clash) {                                   // the rest freed, the kept ones left for drop_case
+            for (int m = k; m < c->n_signs; m++) mv_free(&c->signs[m].poly);
+            c->n_signs = kept;
+            return false;
+        }
         if (repeat) { mv_free(&c->signs[k].poly); continue; }
         c->signs[kept++] = c->signs[k];
     }
