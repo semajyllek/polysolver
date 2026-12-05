@@ -458,6 +458,8 @@ static Expr* scaled_over(ParamAnswer* a, Scaled t) {
 
 static Expr* scaled(ParamAnswer* a, PFrac c, Expr* e) { return scaled_over(a, (Scaled){ c, e, NULL }); }
 
+Expr* param_scaled(ParamAnswer* a, PFrac c, Expr* e) { return scaled(a, c, e); }
+
 // ln|p| for a polynomial p in x, its content in x dropped (a constant)
 static Expr* ln_of(const MPoly* p) {
     MPoly content = mv_content(p, 'x'), q = quotient(p, &content);
@@ -678,6 +680,10 @@ static const char* plain_part(ParamAnswer* a, const MPoly* part, const PFrac* s)
     return why;
 }
 
+// whether parts of degree >= 3 with parameters may be scaled to parameter-free ones: only once the direct route and
+// u = (x + s)^n have refused, so that their simpler answers stay
+static int scaling_allowed = 0;
+
 // s/P in closed form, added to the answer; NULL, or why not
 static const char* part_integral(ParamAnswer* a, const MPoly* part, const PFrac* s) {
     int deg = mv_degree(part, 'x');
@@ -686,6 +692,7 @@ static const char* part_integral(ParamAnswer* a, const MPoly* part, const PFrac*
     if (log_derivative_part(a, part, s)) return NULL;
     if (deg == 2) { quadratic_part(a, part, s); return NULL; }
     if (!mv_has_params(part)) return plain_part(a, part, s);
+    if (scaling_allowed && param_scaled_part(a, part, s)) return NULL;   // x = ρ·w − σ (paramscale.c)
     return "the denominator has a factor of degree 3 or more in x that the input does not split (factoring over the parameters is not supported yet)";
 }
 
@@ -916,6 +923,7 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
         const char* why = out->reason;                  // lowers the unsplit factor's degree (parampow.c)
         *out = (ParamIntegral){ 0 };
         ok = integrate_power_substituted(e, level->assume, out);
+        if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; scaling_allowed++; ok = cases_of(&(Integrand){ &f, e }, level->assume, out); scaling_allowed--; }
         if (!ok) out->reason = why;
     }
     pq_free(&f);

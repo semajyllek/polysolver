@@ -664,9 +664,28 @@ MPoly mv_gcd_prs(const MPoly* a, const MPoly* b) {
     return g;
 }
 
+static MPoly single(MTerm t);
+
+// the gcd when a or b is one term: the lowest power of each letter in both (a monomial's divisors are monomials)
+static bool monomial_gcd(const MPoly* a, const MPoly* b, MPoly* out) {
+    if (a->n != 1 && b->n != 1) return false;
+    const MPoly* mono = a->n == 1 ? a : b, *other = a->n == 1 ? b : a;
+    MTerm t = { .c = { { { 0 } } } };
+    rat_init(&t.c);
+    rat_set_si(&t.c, 1, 1);
+    for (int k = 0; k < MP_VARS; k++) {
+        t.e[k] = mono->t[0].e[k];
+        for (int i = 0; i < other->n && t.e[k]; i++) if (other->t[i].e[k] < t.e[k]) t.e[k] = other->t[i].e[k];
+    }
+    *out = single(t);
+    return true;
+}
+
 MPoly mv_gcd(const MPoly* a, const MPoly* b) {
     if (mv_is_zero(a)) return normal(mv_copy(b));
     if (mv_is_zero(b)) return normal(mv_copy(a));
+    MPoly mono;
+    if (monomial_gcd(a, b, &mono)) return mono;
     char v = main_letter(a, b);
     if (!v) return mv_const_si(1);
     MPoly quick;

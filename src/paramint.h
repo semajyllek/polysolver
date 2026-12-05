@@ -135,6 +135,11 @@ bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assum
 // the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason
 bool  integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 bool  param_half_angle_roots(const Expr* e);   // whether every root of e is a half-angle square (paramhalf.c's route)
+// ∫ s/P added to a for a part P of degree >= 3 with parameters that x = ρ·w − σ makes parameter-free (paramscale.c);
+// false, a unchanged, otherwise
+bool  param_scaled_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
+// c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
+Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
 bool  integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // u = (x + s)^n (parampow.c)
 // roots of proportional radicands merged (paramratio.c): f = ratio · rewritten, ratio = Π (sqrt(κ·Q)/sqrt(Q))^e locally
 // constant, rewritten with every such root written as a root of Q

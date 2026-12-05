@@ -323,6 +323,8 @@
 #define param_merge_free psi_param_merge_free
 #define param_merge_onto psi_param_merge_onto
 #define param_merge_roots psi_param_merge_roots
+#define param_scaled psi_param_scaled
+#define param_scaled_part psi_param_scaled_part
 #define param_sign psi_param_sign
 #define param_single_inverse psi_param_single_inverse
 #define param_spare_letter psi_param_spare_letter

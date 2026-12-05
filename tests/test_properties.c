@@ -754,7 +754,7 @@ static void test_reg_param_integrals(void) {
     const char* reason = NULL;
     assert(!ps_integrate_cases(f, "a >= 0", &reason) && reason);
     free_expr(f);
-    const char* refused[] = { "1/(x^3+a)", "sin(a*x)/x", "x^a" };
+    const char* refused[] = { "1/(x^3+a*x+1)", "sin(a*x)/x", "x^a" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     ParamAssumptions assume;
     const char* why = NULL;
@@ -1480,8 +1480,30 @@ static void test_reg_param_power_substitution(void) {
     char* hints = param_integral_str("x^7/((d+z*x^2)*(a+b*x^2+c*x^4))", NULL);   // (d + z·u)(a + b·u + c·u²) split
     assert(hints && strstr(hints, "ln(abs(z * x^2 + d))"));
     free(hints);
-    assert(!param_integral_str("1/(a+c*x^4)", NULL));                       // even: the quartic's factors needed
+    assert(!param_integral_str("1/(a+b*x+c*x^3)", NULL));                   // a general cubic: Cardano's roots needed
     printf("  test_reg_param_power_substitution PASSED (3 answers, 1 refused)\n");
+}
+
+// parts of degree >= 3 scaled to parameter-free ones: x = ρ·w − σ with ρ a monomial in K, or ρ = |c0/c|^(1/n) for a
+// binomial by the sign of c0/c (the root of the whole quotient, real and positive in its case); u = x^n first
+static void test_reg_param_scaled_parts(void) {
+    char* cube = param_integral_str("1/(a*x^3-b)", NULL);
+    assert(cube && strstr(cube, "if a*b > 0: ") && strstr(cube, "(b / a)^(1/3)") && strstr(cube, "(-b / a)^(1/3)"));
+    free(cube);
+    char* homogeneous = param_integral_str("x/(x^3-6*a*x^2+11*a^2*x-6*a^3)", NULL);   // ρ = a, as written
+    assert(homogeneous && strstr(homogeneous, "ln(abs(x / a - 3))") && !strstr(homogeneous, " > 0"));
+    free(homogeneous);
+    char* quartic = param_integral_str("1/(x^4-a^4)", NULL);
+    assert(quartic && strstr(quartic, "atan(x / a)"));
+    free(quartic);
+    char* first = param_integral_str("x/(a+b*x^4)", NULL);                  // u = x² answers first
+    assert(first && strstr(first, "sqrt(a*b)") && !strstr(first, "^(1/4)"));
+    free(first);
+    char* shifted = param_integral_str("1/(a+b*(c+d*x)^3)", NULL);          // v = x + c/d
+    assert(shifted && strstr(shifted, "(x + c / d) / (a / (b*d^3))^(1/3)"));
+    free(shifted);
+    assert(!param_integral_str("1/(a+b*x^2+c*x^4)", NULL));                 // a trinomial: no scaling
+    printf("  test_reg_param_scaled_parts PASSED (5 answers, 1 refused)\n");
 }
 
 // exp of inverse functions: exp(k·atanh(1/(a·x))) with a root of the ratio for odd k; u = atan(L) with f·dx as
@@ -4789,6 +4811,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_half_tangent_roots);
     RUN(test_reg_param_exp_inverse_factors);
     RUN(test_reg_param_power_substitution);
+    RUN(test_reg_param_scaled_parts);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Unsplit denominators scaled to parameter-free ones (parameters):** `1/(a*x^3-b)`, `1/(a+c*x^4)`, `1/(x^4-a^4)`,
+  `x^2/(a+b*(c+d*x)^3)`, `(5*x^2-7*a*x+11*a^2)/(x^3-6*a*x^2+11*a^2*x-6*a^3)`.
+  - **How** (`paramscale.c`): after the direct route and u = (x + s)^n refuse, x = ρ·w − σ makes the part c·ρ^n·Q(w)
+    with Q free of parameters, integrated by the univariate integrator and put back. ρ is a monomial in the parameters
+    when the ratios allow (no cases), else for a binomial (±c0/c)^(1/n) by the sign of c0/c, the root of the whole
+    quotient so that it is real and positive in its case.
+  - **Speed:** gcds with a one-term polynomial are immediate (a special value b·x³ took minutes in nested contents).
+  - **Not yet:** trinomials such as `1/(a+b*x^2+c*x^4)` (factors over sqrt(b^2 - 4ac)), general cubics.
+  - **Rubi with parameters kept (targeted judge, 4,826 rows):** 994 newly solved, 0 wrong, 0 timeouts, earlier
+    answers unchanged.
+
 - **Unsplit denominators by u = (x + s)^n (parameters):** `x^3/(a+b*x^2+c*x^4)^2`, `x^7/((d+z*x^2)*(a+b*x^2+c*x^4))`,
   `1/(x*(a+b*x^4+c*x^8))`, `1/((d+z*x)*(a+b*(d+z*x)^2+c*(d+z*x)^4)^3)`.
   - **How** (`parampow.c`): when a factor of degree >= 3 is unsplit, f(v − s) with v = x + s (s = 0 or Tschirnhaus's
