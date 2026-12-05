@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Unsplit denominators by u = (x + s)^n (parameters):** `x^3/(a+b*x^2+c*x^4)^2`, `x^7/((d+z*x^2)*(a+b*x^2+c*x^4))`,
+  `1/(x*(a+b*x^4+c*x^8))`, `1/((d+z*x)*(a+b*(d+z*x)^2+c*(d+z*x)^4)^3)`.
+  - **How** (`parampow.c`): when a factor of degree >= 3 is unsplit, f(v − s) with v = x + s (s = 0 or Tschirnhaus's
+    shift) is tested for v^(n−1)·G(v^n); then u = v^n lowers the degree n-fold, the input's written factors carried
+    as hints. Even integrands such as `1/(a+c*x^4)` still need factoring over an extension.
+  - **Rubi with parameters kept (targeted judge, 2,526 refused rows, 500 solved):** 449 newly solved, 0 wrong.
+
 - **exp of inverse functions and atan by substitution (parameters):** `exp(atanh(1/(a*x)))/x^2`,
   `exp(n*atan(a*x))/(c+a^2*c*x^2)^3`, `exp(asin(a*x))*x`, `x*atan(a*x)^3/(1+a^2*x^2)^2`.
   - **How:** u = atan(L) joins asin .. acosh: f·dx becomes a polynomial in sin u and cos u (declined when it is not:

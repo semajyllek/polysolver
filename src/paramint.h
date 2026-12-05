@@ -135,6 +135,7 @@ bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assum
 // the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason
 bool  integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 bool  param_half_angle_roots(const Expr* e);   // whether every root of e is a half-angle square (paramhalf.c's route)
+bool  integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // u = (x + s)^n (parampow.c)
 // roots of proportional radicands merged (paramratio.c): f = ratio · rewritten, ratio = Π (sqrt(κ·Q)/sqrt(Q))^e locally
 // constant, rewritten with every such root written as a root of Q
 typedef struct {

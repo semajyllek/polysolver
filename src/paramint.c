@@ -912,6 +912,12 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
     PFrac f;
     if (!param_to_pfrac(e, &f, &out->reason)) return false;
     bool ok = pq_has_params(&f) ? cases_of(&(Integrand){ &f, e }, level->assume, out) : plain_integral(&f, out);
+    if (!ok && pq_has_params(&f) && out->reason && strstr(out->reason, "does not split")) {   // u = (x + s)^n
+        const char* why = out->reason;                  // lowers the unsplit factor's degree (parampow.c)
+        *out = (ParamIntegral){ 0 };
+        ok = integrate_power_substituted(e, level->assume, out);
+        if (!ok) out->reason = why;
+    }
     pq_free(&f);
     return ok;
 }

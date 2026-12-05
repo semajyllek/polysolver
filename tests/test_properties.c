@@ -1468,6 +1468,22 @@ static void test_prop_param_half_angle(void) {
 }
 
 // several square roots normalized to one squarefree radicand of degree <= 2 (their ratio locally constant)
+// u = (x + s)^n for a denominator the input does not split: x^(n−1)·G(x^n), after Tschirnhaus's shift for
+// (d + z·x), the input's written factors kept as hints in u; even quartics without the x refused (they need factors)
+static void test_reg_param_power_substitution(void) {
+    char* odd = param_integral_str("x^3/(a+b*x^2+c*x^4)^2", NULL);          // u = x²: a quadratic in u
+    assert(odd && strstr(odd, "if 4*a*c - b^2 > 0: ") && strstr(odd, "c * x^4 + b * x^2 + a"));
+    free(odd);
+    char* shift = param_integral_str("1/((d+z*x)*(a+b*(d+z*x)^2+c*(d+z*x)^4))", NULL);   // v = x + d/z, u = v²
+    assert(shift && strstr(shift, "(x + d / z)"));
+    free(shift);
+    char* hints = param_integral_str("x^7/((d+z*x^2)*(a+b*x^2+c*x^4))", NULL);   // (d + z·u)(a + b·u + c·u²) split
+    assert(hints && strstr(hints, "ln(abs(z * x^2 + d))"));
+    free(hints);
+    assert(!param_integral_str("1/(a+c*x^4)", NULL));                       // even: the quartic's factors needed
+    printf("  test_reg_param_power_substitution PASSED (3 answers, 1 refused)\n");
+}
+
 // exp of inverse functions: exp(k·atanh(1/(a·x))) with a root of the ratio for odd k; u = atan(L) with f·dx as
 // polynomials in sin u, cos u; exp(c·F(L)) factors with c in K (a letter n too) kept as exp(c·u)
 static void test_reg_param_exp_inverse_factors(void) {
@@ -4772,6 +4788,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_normalized_roots);
     RUN(test_reg_param_half_tangent_roots);
     RUN(test_reg_param_exp_inverse_factors);
+    RUN(test_reg_param_power_substitution);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

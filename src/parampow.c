@@ -1,0 +1,169 @@
+// ∫ f dx for a rational f with parameters whose denominator the input does not split, when a substitution lowers its
+// degree: v = x + s (s = 0, or s = c_(m−1)/(m·c_m) from the denominator's top coefficients, Tschirnhaus's shift), then
+// u = v^n when v·f(v − s) = H(v^n) for some n >= 2 (n the gcd of the exponents of v in v·f's numerator and
+// denominator):
+//   ∫ f dx = ∫ H(u)/(n·u) du,  u = (x + s)^n put back.
+// x³/(a + b·x² + c·x⁴)² is (1/2)·∫ u/(a + b·u + c·u²)² du; 1/((d + z·x)·(a + b·(d + z·x)² + c·(d + z·x)⁴)) shifts to
+// 1/(z·v·(a + b·v² + c·v⁴)) first. Even integrands without that x (1/(a + c·x⁴)) are not of this form: they need the
+// quartic's factors over an extension.
+#include "paramint.h"
+#include "paramexpr.h"
+#include "pfrac.h"
+#include <stdlib.h>
+
+// f with x replaced by x − s (an expression), as a fraction; false when it does not convert
+static bool shifted(const PFrac* f, const PFrac* s, PFrac* out) {
+    Expr* in_x = param_expr(pq_copy(f)), *x_minus = create_sub(create_var("x"), param_expr(pq_copy(s)));
+    Expr* moved = param_subst_x(in_x, x_minus);
+    const char* why = NULL;
+    bool ok = param_to_pfrac(moved, out, &why);
+    free_expr(in_x); free_expr(x_minus); free_expr(moved);
+    return ok;
+}
+
+// the gcd of the nonzero exponents of x in p, folded into *g
+static void exponent_gcd(const MPoly* p, int* g) {
+    for (int k = 1; k <= mv_degree(p, 'x'); k++) {
+        MPoly c = mv_coeff(p, 'x', k);
+        if (!mv_is_zero(&c)) {
+            int a = *g, b = k;
+            while (b) { int t = a % b; a = b; b = t; }
+            *g = a;
+        }
+        mv_free(&c);
+    }
+}
+
+// p(x^(1/n)): x^(k·n) → x^k (every exponent a multiple of n)
+static MPoly deflated(const MPoly* p, int n) {
+    MPoly out = mv_zero();
+    for (int k = 0; k * n <= mv_degree(p, 'x'); k++) {
+        MPoly c = mv_coeff(p, 'x', k * n), term = mv_times_power(&c, 'x', k), sum = mv_add(&out, &term, 1);
+        mv_free(&c); mv_free(&term); mv_free(&out);
+        out = sum;
+    }
+    return out;
+}
+
+// H(u) with v·g(v) = H(v^n), v·g reduced first (v·1/(v·Q(v²)) = 1/Q(v²)), into *out; false when n < 2
+static bool h_of(const PFrac* g, PFrac* out, int* n) {
+    PFrac v = pq_from_mp(mv_var('x')), vg = pq_mul(g, &v);
+    *n = 0;
+    exponent_gcd(&vg.num, n);
+    exponent_gcd(&vg.den, n);
+    bool ok = *n >= 2 && pq_make(deflated(&vg.num, *n), deflated(&vg.den, *n), out);
+    pq_free(&v); pq_free(&vg);
+    return ok;
+}
+
+// H(u)/(n·u) as an expression whose divisors n·u and H's denominator are written apart (the router splits along the
+// factors the input writes)
+static Expr* integrand_in_u(PFrac h, int n) {
+    return create_div(param_expr(h), create_mul(create_const(n), create_var("x")));
+}
+
+// the substitution: the shift s and the power n
+typedef struct {
+    PFrac shift;
+    int n;
+} Change;
+
+// g with the input's written factors P(x) as hints in u, each that becomes P_u(u) with P(v − s) = P_u(v^n): the
+// router splits (d + z·u)·(a + b·u + c·u²) along them
+static Expr* with_hints(Expr* g, const Expr* e, const Change* c) {
+    MPoly* hints;
+    int count = param_hints(e, &hints);
+    for (int i = 0; i < count; i++) {
+        PFrac moved, h = pq_from_mp(hints[i]);
+        int g_n = 0;
+        if (mv_degree(&h.num, 'x') > 0 && shifted(&h, &c->shift, &moved)) {
+            exponent_gcd(&moved.num, &g_n);
+            if (g_n % c->n == 0 && mv_degree(&moved.den, 'x') <= 0) {
+                PFrac in_u = { deflated(&moved.num, c->n), mv_const_si(1) };   // param_with_hint copies it
+                g = param_with_hint(g, &in_u);
+                pq_free(&in_u);
+            }
+            pq_free(&moved);
+        }
+        pq_free(&h);
+    }
+    free(hints);
+    return g;
+}
+
+// the shift s = c_(m−1)/(m·c_m) of the denominator (zero when it has no x^(m−1) term)
+static PFrac tschirnhaus(const PFrac* f) {
+    int m = mv_degree(&f->den, 'x');
+    PFrac shift;
+    MPoly top = mv_coeff(&f->den, 'x', m), next = mv_coeff(&f->den, 'x', m - 1), mm = mv_const_si(m), down = mv_mul(&top, &mm);
+    if (!pq_make(next, down, &shift)) shift = pq_const_si(0);
+    mv_free(&top); mv_free(&mm);
+    return shift;
+}
+
+// an integer exponent of a power node, into *k
+static bool constant_exponent(const Expr* e, long* k) {
+    if (e->type != EXPR_BINOP || e->binop.op != OP_POW || e->binop.right->type != EXPR_CONST) return false;
+    const Rational* r = &e->binop.right->constant;
+    if (mpz_cmp_ui(mpq_denref(r->val), 1) != 0 || !mpz_fits_slong_p(mpq_numref(r->val))) return false;
+    *k = mpz_get_si(mpq_numref(r->val));
+    return true;
+}
+
+// e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back)
+static Expr* folded(const Expr* e) {
+    long outer, inner;
+    if (constant_exponent(e, &outer) && constant_exponent(e->binop.left, &inner))
+        return create_binop_expr(OP_POW, folded(e->binop.left->binop.left), create_const(outer * inner));
+    switch (e->type) {
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, folded(e->binop.left), folded(e->binop.right));
+        case EXPR_NEG: return create_neg(folded(e->operand));
+        case EXPR_LN: return create_ln(folded(e->ln_arg));
+        case EXPR_ATAN: case EXPR_SQRT: return create_function(e->type, folded(e->fn_arg));
+        default: return expr_copy(e);
+    }
+}
+
+// every case's answer in u put back as u = (x + s)^n
+static void put_back(ParamIntegral* out, const PFrac* s, int n) {
+    Expr* u = create_binop_expr(OP_POW, create_add(create_var("x"), param_expr(pq_copy(s))), create_const(n));
+    if (pq_is_zero(s)) { free_expr(u); u = create_binop_expr(OP_POW, create_var("x"), create_const(n)); }
+    for (int i = 0; i < out->n_cases; i++) {
+        Expr* back = param_subst_x(out->cases[i].answer, u), *tidy = folded(back);
+        free_expr(out->cases[i].answer); free_expr(back);
+        out->cases[i].answer = tidy;
+    }
+    free_expr(u);
+}
+
+// one try with the shift c->shift (c->n found here); e for its written factors
+static bool with_shift(const Expr* e, Change* c, const ParamAssumptions* assume, ParamIntegral* out) {
+    PFrac f, g, h;
+    const char* why = NULL;
+    if (!param_to_pfrac(e, &f, &why)) return false;
+    bool ok = shifted(&f, &c->shift, &g);
+    pq_free(&f);
+    if (!ok) return false;
+    ok = h_of(&g, &h, &c->n);
+    pq_free(&g);
+    if (!ok) return false;
+    Expr* integrand = with_hints(integrand_in_u(h, c->n), e, c);
+    ok = integrate_params_generic(integrand, assume, out);
+    free_expr(integrand);
+    if (ok) put_back(out, &c->shift, c->n);
+    return ok;
+}
+
+bool integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    PFrac f;
+    const char* why = NULL;
+    if (!param_to_pfrac(e, &f, &why)) return false;
+    bool high = mv_degree(&f.den, 'x') >= 3;
+    Change c[2] = { { pq_const_si(0), 0 }, { high ? tschirnhaus(&f) : pq_const_si(0), 0 } };
+    pq_free(&f);
+    bool ok = high && with_shift(e, &c[0], assume, out);
+    if (!ok && high && !pq_is_zero(&c[1].shift)) { free_param_integral(out); *out = (ParamIntegral){ 0 }; ok = with_shift(e, &c[1], assume, out); }
+    if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; }
+    pq_free(&c[0].shift); pq_free(&c[1].shift);
+    return ok;
+}
