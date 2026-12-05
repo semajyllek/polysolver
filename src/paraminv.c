@@ -261,20 +261,29 @@ static PFrac atanh_ratio(const PFrac* l) {
     return out;
 }
 
-// exp(k·atanh L): ((1 + L)/(1 − L))^(k/2); for k odd, L a polynomial, the odd half is sqrt(1 − L²)/(1 − L) (1 − L > 0
-// on atanh's domain); NULL otherwise
+// exp(k·atanh L): ((1 + L)/(1 − L))^(k/2). For k odd the odd half is sqrt(1 − L²)/(1 − L) when L is a polynomial
+// (1 − L > 0 on atanh's domain), else sqrt(1 + L)/sqrt(1 − L): exp(atanh L) under principal branches, atanh L =
+// (Log(1 + L) − Log(1 − L))/2, also where L = 1/(a·x) makes atanh complex and the integrand real (sqrt of the ratio
+// is not: the judge caught it); NULL when the power does not form
 static Expr* exp_atanh(const PFrac* l, long k) {
     PFrac ratio = atanh_ratio(l), power;
     long even = k % 2 ? (k > 0 ? k - 1 : k + 1) : k;
     bool ok = pq_pow(&ratio, even / 2, &power);
-    pq_free(&ratio);
-    if (!ok) return NULL;
+    if (!ok) { pq_free(&ratio); return NULL; }
     Expr* out = param_expr(power);
-    if (k % 2 == 0) return out;
-    if (mv_degree(&l->den, 'x') > 0) { free_expr(out); return NULL; }   // L not a polynomial: 1 − L's sign unknown
-    PFrac one = pq_const_si(1), l2 = pq_mul(l, l), q = pq_add(&one, &l2, -1), down = pq_add(&one, l, -1);
-    Expr* half = create_div(create_sqrt(param_expr(q)), param_expr(down));     // sqrt(1 − L²)/(1 − L)
-    pq_free(&one); pq_free(&l2);
+    if (k % 2 == 0) { pq_free(&ratio); return out; }
+    Expr* half;
+    if (mv_degree(&l->den, 'x') > 0) {
+        PFrac one = pq_const_si(1);
+        half = create_div(create_sqrt(param_expr(pq_add(&one, l, 1))), create_sqrt(param_expr(pq_add(&one, l, -1))));
+        pq_free(&one);
+    }
+    else {
+        PFrac one = pq_const_si(1), l2 = pq_mul(l, l), q = pq_add(&one, &l2, -1), down = pq_add(&one, l, -1);
+        half = create_div(create_sqrt(param_expr(q)), param_expr(down));       // sqrt(1 − L²)/(1 − L)
+        pq_free(&one); pq_free(&l2);
+    }
+    pq_free(&ratio);
     return create_mul(out, k > 0 ? half : create_div(create_const(1), half));
 }
 

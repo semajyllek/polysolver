@@ -1,7 +1,9 @@
-// ∫ f dx with parameters by u = F(L), F one of asin, acos, asinh, acosh and L = a + b·x linear, when f is rational in
-// x, F(L) (any integer power) and sqrt(R), R the matching quadratic (1 − L², 1 + L², L² − 1):
-//   L = s(u) with s = sin, cos, sinh, cosh; x = (s(u) − a)/b, dx = s'(u)/b du; sqrt(R) = cos u, sin u, cosh u, sinh u,
-//   each ≥ 0 on F's range (asin's [−π/2, π/2], acos's [0, π], acosh's [0, ∞)); sinh and cosh through exp(±u).
+// ∫ f dx with parameters by u = F(L), F one of asin, acos, asinh, acosh, atan and L = a + b·x linear, when f is rational
+// in x, F(L) (any integer power) and sqrt(R), R the matching quadratic (1 − L², 1 + L², L² − 1, 1 + L²), times
+// exp(c·F(L)) factors (c in K: exp(n·atan(a·x))):
+//   L = s(u) with s = sin, cos, sinh, cosh, tan; x = (s(u) − a)/b, dx = s'(u)/b du; sqrt(R) = cos u, sin u, cosh u,
+//   sinh u, 1/cos u, each > 0 on F's range (asin's [−π/2, π/2], acos's [0, π], acosh's [0, ∞), atan's (−π/2, π/2));
+//   sinh and cosh through exp(±u); for atan dx = R/b du, one more sqrt(R).
 // The integral in u (x reused as u) goes to the router (paramexp.c), then back: u = F(L), sin(k·u) and cos(k·u) from
 // (cos u + i·sin u)^k, exp(k·u) from (L + sqrt(R))^k, each as A + B·sqrt(R) with A, B in K(x).
 #include "paramquad.h"
@@ -23,7 +25,7 @@ static void inverse_free(Inverse* inv) {
     pq_free(&inv->l); pq_free(&inv->a); pq_free(&inv->b); pq_free(&inv->radicand);
 }
 
-static bool circular(const Inverse* inv) { return inv->type == EXPR_ASIN || inv->type == EXPR_ACOS; }
+static bool circular(const Inverse* inv) { return inv->type == EXPR_ASIN || inv->type == EXPR_ACOS || inv->type == EXPR_ATAN; }
 
 // c + sign·L²
 static PFrac shifted_square(long c, const PFrac* l, int sign) {
@@ -35,7 +37,7 @@ static PFrac shifted_square(long c, const PFrac* l, int sign) {
 // the node of e when it is asin .. acosh of a linear L; false otherwise
 static bool inverse_of(const Expr* e, Inverse* inv) {
     const Expr* node = param_single_inverse(e);
-    if (!node || !is_inverse_function(node->type) || node->type == EXPR_ATANH) return false;
+    if (!node || (!is_inverse_function(node->type) && node->type != EXPR_ATAN) || node->type == EXPR_ATANH) return false;
     const char* why = NULL;
     if (!param_to_pfrac(node->fn_arg, &inv->l, &why)) return false;
     bool linear = mv_degree(&inv->l.num, 'x') == 1 && mv_degree(&inv->l.den, 'x') <= 0;
@@ -44,7 +46,8 @@ static bool inverse_of(const Expr* e, Inverse* inv) {
     pq_make(mv_coeff(&inv->l.num, 'x', 1), mv_copy(&inv->l.den), &inv->b);
     inv->type = node->type;
     inv->text = expr_to_string(node);
-    inv->radicand = circular(inv) ? shifted_square(1, &inv->l, -1) : inv->type == EXPR_ASINH ? shifted_square(1, &inv->l, 1) : shifted_square(-1, &inv->l, 1);
+    bool plus = inv->type == EXPR_ASINH || inv->type == EXPR_ATAN;   // 1 + L²
+    inv->radicand = plus ? shifted_square(1, &inv->l, 1) : circular(inv) ? shifted_square(1, &inv->l, -1) : shifted_square(-1, &inv->l, 1);
     return true;
 }
 
@@ -65,16 +68,18 @@ static Expr* s_of_u(const Inverse* inv) {
         case EXPR_ASIN: return create_function(EXPR_SIN, u_var());
         case EXPR_ACOS: return create_function(EXPR_COS, u_var());
         case EXPR_ASINH: return hyperbolic(-1);
+        case EXPR_ATAN: return create_div(create_function(EXPR_SIN, u_var()), create_function(EXPR_COS, u_var()));
         default: return hyperbolic(1);
     }
 }
 
-// sqrt(R) in u: cos u, sin u, cosh u or sinh u
+// sqrt(R) in u: cos u, sin u, cosh u, sinh u or 1/cos u
 static Expr* root_of_u(const Inverse* inv) {
     switch (inv->type) {
         case EXPR_ASIN: return create_function(EXPR_COS, u_var());
         case EXPR_ACOS: return create_function(EXPR_SIN, u_var());
         case EXPR_ASINH: return hyperbolic(1);
+        case EXPR_ATAN: return create_div(create_const(1), create_function(EXPR_COS, u_var()));
         default: return hyperbolic(-1);
     }
 }
@@ -98,21 +103,121 @@ static Expr* fraction_in_u(const PFrac* f, const Expr* x_of, char p) {
     return out;
 }
 
+// c when e is exp(c·F(L)) with c in K (F(L) written as the letter p: c·p); false otherwise, and for acosh: under
+// principal branches exp(acosh L) = L − sqrt(L² − 1) for L ≤ −1, where it is still real, not exp(u) of a real u
+static bool exp_of_f(const Expr* e, const Inverse* inv, char p, PFrac* c) {
+    if (e->type != EXPR_EXP || inv->type == EXPR_ACOSH) return false;
+    char name[2] = { p, 0 };
+    Expr* lettered = param_with_letter(e->fn_arg, inv->text, name);
+    PFrac arg;
+    const char* why = NULL;
+    bool ok = param_to_pfrac(lettered, &arg, &why);
+    free_expr(lettered);
+    if (!ok) return false;
+    MPoly rest = mv_coeff(&arg.num, p, 0);
+    ok = mv_degree(&arg.num, p) == 1 && mv_is_zero(&rest) && mv_degree(&arg.den, p) <= 0 && !pq_has_x(&arg);
+    if (ok) pq_make(mv_coeff(&arg.num, p, 1), mv_copy(&arg.den), c);
+    mv_free(&rest); pq_free(&arg);
+    return ok;
+}
+
+// e without its exp(c·F(L)) factors (products and quotients taken apart), their c summed into *c
+static Expr* without_exps(const Expr* e, const Inverse* inv, char p, PFrac* c, int sign) {
+    PFrac k;
+    if (exp_of_f(e, inv, p, &k)) {
+        PFrac t = pq_add(c, &k, sign);
+        pq_free(c); pq_free(&k);
+        *c = t;
+        return create_const(1);
+    }
+    if (e->type == EXPR_NEG) return create_neg(without_exps(e->operand, inv, p, c, sign));
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV))
+        return create_binop_expr(e->binop.op, without_exps(e->binop.left, inv, p, c, sign),
+                                 without_exps(e->binop.right, inv, p, c, e->binop.op == OP_DIV ? -sign : sign));
+    return expr_copy(e);
+}
+
+// --- atan: f·dx as polynomials in sin u and cos u ---
+
+// F (a fraction in x and p) in L: x = (L − a)/b, L written x
+static PFrac in_l(const PFrac* f, const Inverse* inv) {
+    Expr* l = create_var("x"), *x_of_l = create_div(create_sub(l, param_expr(pq_copy(&inv->a))), param_expr(pq_copy(&inv->b)));
+    Expr* in_x = param_expr(pq_copy(f)), *substituted = param_subst_x(in_x, x_of_l);
+    PFrac out;
+    const char* why = NULL;
+    if (!param_to_pfrac(substituted, &out, &why)) out = pq_const_si(0);   // never: a fraction stays one
+    free_expr(in_x); free_expr(substituted); free_expr(x_of_l);
+    return out;
+}
+
+// sin(u)^k·cos(u)^j
+static Expr* trig_monomial(int k, int j) {
+    Expr* out = create_const(1);
+    if (k > 0) out = create_mul(out, create_binop_expr(OP_POW, create_function(EXPR_SIN, u_var()), create_const(k)));
+    if (j > 0) out = create_mul(out, create_binop_expr(OP_POW, create_function(EXPR_COS, u_var()), create_const(j)));
+    return out;
+}
+
+// F = P(L)/(1 + L²)^m over K[p] divided by cos(u)^less, as Σ P_k(u)·sin^k·cos^(2m − k − less); NULL when the
+// denominator is not a power of 1 + L² or a power of cos would be negative (atan(x)²: polylogarithms)
+static Expr* atan_part(const PFrac* f, const Inverse* inv, char p, int less) {
+    PFrac g = in_l(f, inv);
+    if (pq_is_zero(&g)) { pq_free(&g); return create_const(0); }
+    int m = mv_degree(&g.den, 'x') / 2;
+    MPoly x = mv_var('x'), x2 = mv_mul(&x, &x), one = mv_const_si(1), r = mv_add(&x2, &one, 1), rm = mv_pow(&r, (unsigned)m), q;
+    bool ok = mv_degree(&g.den, p) <= 0 && mv_divexact(&g.den, &rm, &q) && mv_degree(&q, 'x') <= 0 && mv_degree(&g.num, 'x') + less <= 2 * m;
+    mv_free(&x); mv_free(&x2); mv_free(&one); mv_free(&r); mv_free(&rm);
+    Expr* out = NULL;
+    for (int k = 0; ok && k <= mv_degree(&g.num, 'x'); k++) {
+        PFrac c;
+        pq_make(mv_coeff(&g.num, 'x', k), mv_copy(&q), &c);
+        if (pq_is_zero(&c)) { pq_free(&c); continue; }
+        Expr* no_x = create_const(0), *coefficient = fraction_in_u(&c, no_x, p);   // only p left: p = u
+        free_expr(no_x); pq_free(&c);
+        Expr* term = create_mul(coefficient, trig_monomial(k, 2 * m - k - less));
+        out = out ? create_add(out, term) : term;
+    }
+    if (ok) mv_free(&q);
+    pq_free(&g);
+    return ok ? (out ? out : create_const(0)) : NULL;
+}
+
+// f·dx for atan with f·sqrt(R) = A + B·sqrt(R): f·dx = (A·sqrt(R) + B·R)/b du, sqrt(R) = 1/cos u, R = 1/cos² u
+static Expr* atan_integrand(const SqrtPair* f, const Inverse* inv, char p) {
+    PFrac r = pq_copy(&inv->radicand), br = pq_mul(&f->b, &r);
+    Expr* with_root = atan_part(&f->a, inv, p, 1), *rational = with_root ? atan_part(&br, inv, p, 0) : NULL;
+    pq_free(&r); pq_free(&br);
+    if (!rational) { if (with_root) free_expr(with_root); return NULL; }
+    return create_div(create_add(with_root, rational), param_expr(pq_copy(&inv->b)));
+}
+
 // f dx in u: F(L) written as a spare letter p and f·sqrt(R) as A + B·sqrt(R) over K(x, p) (negative powers of the
 // root cancel there), then x = X(u), p = u and sqrt(R) its function of u; dx = ±sqrt(R)/b du (− for acos). NULL when f
 // is not rational in x, F(L) and sqrt(R)
 static Expr* integrand_in_u(const Expr* e, const Inverse* inv, char p) {
     char name[2] = { p, 0 };
-    Expr* lettered = param_with_letter(e, inv->text, name);
+    PFrac c = pq_const_si(0);
+    Expr* rest = p ? without_exps(e, inv, p, &c, 1) : expr_copy(e), *lettered = param_with_letter(rest, inv->text, name);
+    free_expr(rest);
     Expr* full = create_mul(lettered, create_sqrt(param_expr(pq_copy(&inv->radicand))));
     SqrtPair f;
     bool ok = p && sqrt_pair_of(full, &inv->radicand, &f);
     free_expr(full);
-    if (!ok) return NULL;
-    Expr* x_of = x_of_u(inv), *a = fraction_in_u(&f.a, x_of, p), *b = fraction_in_u(&f.b, x_of, p);
-    Expr* sum = create_add(a, create_mul(b, root_of_u(inv))), *scaled = create_div(sum, param_expr(pq_copy(&inv->b)));
-    free_expr(x_of); sqrt_pair_free(&f);
-    return inv->type == EXPR_ACOS ? create_neg(scaled) : scaled;
+    if (!ok) { pq_free(&c); return NULL; }
+    Expr* scaled;
+    if (inv->type == EXPR_ATAN) scaled = atan_integrand(&f, inv, p);
+    else {
+        Expr* x_of = x_of_u(inv), *a = fraction_in_u(&f.a, x_of, p), *b = fraction_in_u(&f.b, x_of, p);
+        Expr* sum = create_add(a, create_mul(b, root_of_u(inv)));
+        scaled = create_div(sum, param_expr(pq_copy(&inv->b)));
+        free_expr(x_of);
+    }
+    sqrt_pair_free(&f);
+    if (!scaled) { pq_free(&c); return NULL; }
+    if (inv->type == EXPR_ACOS) scaled = create_neg(scaled);
+    if (!pq_is_zero(&c)) scaled = create_mul(create_function(EXPR_EXP, create_mul(param_expr(pq_copy(&c)), u_var())), scaled);
+    pq_free(&c);
+    return scaled;
 }
 
 // --- back to x ---
@@ -132,10 +237,25 @@ static Turn turn_mul(const Turn* u, const Turn* v, const PFrac* q) {
     return out;
 }
 
-// cos u + i·sin u: (sqrt(R), L) for asin, (L, sqrt(R)) for acos; the conjugate for sign < 0
+// 1/R as a fraction
+static PFrac reciprocal(const PFrac* r) {
+    PFrac one = pq_const_si(1), out;
+    pq_div(&one, r, &out);
+    pq_free(&one);
+    return out;
+}
+
+// cos u + i·sin u: (sqrt(R), L) for asin, (L, sqrt(R)) for acos, (sqrt(R)/R, L·sqrt(R)/R) for atan; the conjugate for
+// sign < 0
 static Turn unit_turn(const Inverse* inv, int sign) {
     SqrtPair l = sqrt_pair_const(pq_copy(&inv->l)), y = { pq_const_si(0), pq_const_si(1) };
     Turn t = inv->type == EXPR_ASIN ? (Turn){ y, l } : (Turn){ l, y };
+    if (inv->type == EXPR_ATAN) {
+        sqrt_pair_free(&t.re); sqrt_pair_free(&t.im);
+        PFrac over = reciprocal(&inv->radicand);
+        t = (Turn){ { pq_const_si(0), pq_copy(&over) }, { pq_const_si(0), pq_mul(&inv->l, &over) } };
+        pq_free(&over);
+    }
     if (sign < 0) {
         SqrtPair zero = sqrt_pair_const(pq_const_si(0)), negated = sqrt_pair_add(&zero, &t.im, -1);
         sqrt_pair_free(&zero); sqrt_pair_free(&t.im);
@@ -308,10 +428,12 @@ static Expr* function_back(const Expr* e, const Inverse* inv, const Expr* u) {
     return e->type == EXPR_LN ? create_ln(arg) : create_function(e->type, arg);
 }
 
-// an answer in u written in x: u = F(L), its sin, cos and exp multiples as A + B·sqrt(R); NULL when it cannot
+// an answer in u written in x: u = F(L), its sin, cos and exp multiples as A + B·sqrt(R) (exp(c·u) otherwise kept as
+// exp(c·F(L))); NULL when it cannot
 static Expr* back(const Expr* e, const Inverse* inv, const Expr* u) {
     switch (e->type) {
-        case EXPR_SIN: case EXPR_COS: case EXPR_EXP: return function_pair_expr(e, inv);
+        case EXPR_SIN: case EXPR_COS: return function_pair_expr(e, inv);
+        case EXPR_EXP: { Expr* pair = function_pair_expr(e, inv); return pair ? pair : function_back(e, inv, u); }
         case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: return function_back(e, inv, u);
         case EXPR_NEG: { Expr* o = back(e->operand, inv, u); return o ? create_neg(o) : NULL; }
         case EXPR_BINOP: {

@@ -616,9 +616,11 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 - **The integral in u:** it goes to the router, which takes it down the exp/sin/cos path (`paramexp.c`).
 - **Back:** sin(k·u) and cos(k·u) come from (cos u + i·sin u)^k, and exp(k·u) from (L + sqrt(R))^k, where exp(−u) = 1/(L + sqrt(R)). All are pairs over sqrt(R).
 - **The answer collected:** the answer is mapped to a pair over K(x, w), with w standing for u, and printed as Σ_j (A_j + B_j·sqrt(R))·F^j from the highest power down. Answers with ln or atan go back term by term instead.
+- **atan:** L = tan u, R = 1 + L² = 1/cos² u, sqrt(R) = 1/cos u > 0 on (−π/2, π/2), dx = R/b du. With f·sqrt(R) = A + B·sqrt(R), f·dx = (A·sqrt(R) + B·R)/b, each part read in L as P(L)/(1 + L²)^m and written Σ P_k·sin^k u·cos^(2m − k − ε) u (ε = 1 for the root part): a polynomial in sin and cos for the exp path, or declined when a power of cos would be negative (atan(x)² needs polylogarithms). Back, cos u = sqrt(R)/R and sin u = L·sqrt(R)/R.
+- **exp(c·F(L)) factors** (c in K, a letter too: exp(n·atan(a·x))) are taken out of the product, the rest substituted as above, and exp(c·u) multiplied back in u; an exp(c·u) that is not a pair over sqrt(R) goes back as exp(c·F(L)). Not for acosh (below).
 
 **exp of inverse functions and proportional radicands (`paraminv.c`, `paramratio.c`).** exp(k·F(L)) with k an integer is written algebraically before anything else, then routed like any root integrand:
-- **atanh:** ((1 + L)/(1 − L))^(k/2). For odd k and L a polynomial, the odd half is sqrt(1 − L²)/(1 − L), since 1 − L > 0 on the domain.
+- **atanh:** ((1 + L)/(1 − L))^(k/2). For odd k and L a polynomial, the odd half is sqrt(1 − L²)/(1 − L), since 1 − L > 0 on the domain. For other L (1/(a·x)) it is sqrt(1 + L)/sqrt(1 − L), exactly exp(atanh L) under principal branches (atanh L = (Log(1 + L) − Log(1 − L))/2), normalized by `paramsqfree.c`; sqrt((1 + L)/(1 − L)) differs across the cut where the integrand is still real (the judge caught 121 rows).
 - **asinh:** (L + sqrt(L² + 1))^k.
 - **acosh is not rewritten.** With principal branches, exp(acosh L) = L + sqrt(L − 1)·sqrt(L + 1), which equals L − sqrt(L² − 1) for L ≤ −1, where it is still real. The judge caught L + sqrt(L² − 1) wrong there.
 

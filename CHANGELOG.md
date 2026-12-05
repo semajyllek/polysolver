@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **exp of inverse functions and atan by substitution (parameters):** `exp(atanh(1/(a*x)))/x^2`,
+  `exp(n*atan(a*x))/(c+a^2*c*x^2)^3`, `exp(asin(a*x))*x`, `x*atan(a*x)^3/(1+a^2*x^2)^2`.
+  - **How:** u = atan(L) joins asin .. acosh: f·dx becomes a polynomial in sin u and cos u (declined when it is not:
+    atan(x)² needs polylogarithms). exp(c·F(L)) factors, c any constant (a letter n too), are kept as exp(c·u).
+    exp(k·atanh L) for odd k and non-polynomial L is sqrt(1 + L)/sqrt(1 − L), normalized as several roots.
+  - **Branches:** exp(acosh L) is still excluded (L − sqrt(L² − 1) for L ≤ −1), and sqrt((1 + L)/(1 − L)) is not
+    used for atanh (wrong across the cut); the judge caught both in a first version.
+  - **Rubi with parameters kept (targeted judge, 6,948 refused inverse rows, 1,000 solved):** 532 newly solved,
+    0 wrong, earlier answers unchanged.
+
 - **Roots of trig expressions under tan(H/2) (parameters):** `cot(c+d*x)^2/sqrt(a+a*sec(c+d*x))`,
   `cos(x)*sqrt(a+a/cos(x))`, `sqrt(z^2+y^2*sin(x)^2)/sin(x)`, `tan(x)^2/sqrt(a+b*cot(x)^2)`.
   - **How:** under t = tan(H/2) a radicand is a ratio of quadratics, normalized to one root by the several-roots code

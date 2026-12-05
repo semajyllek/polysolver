@@ -1468,6 +1468,23 @@ static void test_prop_param_half_angle(void) {
 }
 
 // several square roots normalized to one squarefree radicand of degree <= 2 (their ratio locally constant)
+// exp of inverse functions: exp(k·atanh(1/(a·x))) with a root of the ratio for odd k; u = atan(L) with f·dx as
+// polynomials in sin u, cos u; exp(c·F(L)) factors with c in K (a letter n too) kept as exp(c·u)
+static void test_reg_param_exp_inverse_factors(void) {
+    char* acoth = param_integral_str("exp(atanh(1/(a*x)))/x^2", NULL);     // sqrt(1 + L)/sqrt(1 − L), L = 1/(a·x)
+    assert(acoth && strstr(acoth, "sqrt((a*x + 1) / (a*x)) * 1/(sqrt((a*x - 1) / (a*x)))"));
+    free(acoth);
+    expect_str(param_integral_str("atan(a*x)^2/(1+a^2*x^2)", NULL), "1/3 / a * atan(a*x)^3\nprovided a != 0");
+    char* symbolic = param_integral_str("exp(n*atan(a*x))*x/(c+a^2*c*x^2)^2", NULL);
+    assert(symbolic && strstr(symbolic, "exp(n * atan(a*x))") && strstr(symbolic, "provided a != 0, c != 0"));
+    free(symbolic);
+    char* asin = param_integral_str("exp(asin(a*x))*x", NULL);              // exp(u) beside sin u: paramexp.c
+    assert(asin && strstr(asin, "exp(asin(a*x))"));
+    free(asin);
+    assert(!param_integral_str("atan(a*x)^2", NULL));                       // u²·sec² u: polylogarithms
+    printf("  test_reg_param_exp_inverse_factors PASSED (4 answers, 1 refused)\n");
+}
+
 // roots under t = tan(H/2): radicands ratios of quadratics normalized to one; a factor written beside a root sharing a
 // factor with its radicand cancelled first; the spare letter for cos H never one inside a root; slow shapes refused
 static void test_reg_param_half_tangent_roots(void) {
@@ -4754,6 +4771,7 @@ void run_property_tests(void) {
     RUN(test_prop_param_half_angle);
     RUN(test_reg_param_normalized_roots);
     RUN(test_reg_param_half_tangent_roots);
+    RUN(test_reg_param_exp_inverse_factors);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
