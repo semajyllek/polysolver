@@ -1484,6 +1484,22 @@ static void test_reg_param_power_substitution(void) {
     printf("  test_reg_param_power_substitution PASSED (3 answers, 1 refused)\n");
 }
 
+// u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
+// quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
+static void test_reg_param_any_power_substitution(void) {
+    char* linear = param_integral_str("1/(x^7*sqrt(a+b*x^3))", NULL);      // u = x³: a linear root
+    assert(linear && strstr(linear, "if a > 0: ") && strstr(linear, "sqrt(b * x^3 + a)"));
+    free(linear);
+    char* quadratic = param_integral_str("x/sqrt(a+b*x^4)", NULL);          // u = x²: a quadratic root
+    assert(quadratic && strstr(quadratic, "asin(sqrt(-b) * x^2 / sqrt(a))"));
+    free(quadratic);
+    char* inverse = param_integral_str("x^3*(a+b*asin(c+d*x^2))", NULL);   // u = x²: asin of a line
+    assert(inverse && strstr(inverse, "asin(d * x^2 + c)") && !strstr(inverse, "if "));
+    free(inverse);
+    assert(!param_integral_str("sqrt(a+b*x^3)", NULL));                     // x·f = x·sqrt(a + b·x³): no n
+    printf("  test_reg_param_any_power_substitution PASSED (3 answers, 1 refused)\n");
+}
+
 // even quartics c·v⁴ + b·v² + a: the odd part by u = v², the even part by the signs of Δ = b² − 4ac, a·c and b·c
 // together (Δ < 0 with a·c < 0 impossible: no such case); a root's line with a parameter below (x = (u²·den − p)/q);
 // a case repeating one sign and contradicting another dropped once (it was freed twice)
@@ -4836,6 +4852,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_power_substitution);
     RUN(test_reg_param_scaled_parts);
     RUN(test_reg_param_trinomials);
+    RUN(test_reg_param_any_power_substitution);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

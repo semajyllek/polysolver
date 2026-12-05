@@ -161,6 +161,8 @@ MPoly param_sign_key(const struct PFrac* q, int* unit);
 bool  param_trinomial_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
 // c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
 Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
+// ∫ f dx by u = x^n when x·f = H(x^n) for any f (roots and functions too), after every route refuses (parampow.c)
+bool  integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back) (parampow.c)
 Expr* param_folded(const Expr* e);
 bool  integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // u = (x + s)^n (parampow.c)

@@ -166,3 +166,92 @@ bool integrate_power_substituted(const Expr* e, const ParamAssumptions* assume, 
     pq_free(&c[0].shift); pq_free(&c[1].shift);
     return ok;
 }
+
+// --- any integrand: u = x^n when f = x^(n−1)·G(x^n), G with roots and functions too ---
+// x^5/((d + z·x²)·sqrt(a + b·x² + c·x⁴)) = x·G(x²): (1/2)·∫ u²/((d + z·u)·sqrt(a + b·u + c·u²)) du; x³·asin(c + d·x²),
+// 1/(x⁷·sqrt(a + b·x³)) likewise. Tried only after every route refuses f, so their answers stay.
+
+// x^k: x itself or x to an integer power
+static bool x_power(const Expr* e, long* k) {
+    if (e->type == EXPR_VAR) { *k = 1; return true; }
+    return e->type == EXPR_BINOP && e->binop.op == OP_POW && e->binop.left->type == EXPR_VAR && constant_exponent(e, k);
+}
+
+// g ← gcd(g, |k|)
+static void fold_gcd(long* g, long k) {
+    long a = *g, b = k < 0 ? -k : k;
+    while (b) { long t = a % b; a = b; b = t; }
+    *g = a;
+}
+
+// the gcd of every exponent of x in e into *g; false for a node it cannot read (a RootSum, a polynomial node)
+static bool tree_gcd(const Expr* e, long* g) {
+    long k;
+    if (x_power(e, &k)) { fold_gcd(g, k); return true; }
+    switch (e->type) {
+        case EXPR_CONST: case EXPR_PARAM: case EXPR_TRIG: return true;
+        case EXPR_PFRAC: { int n = (int)*g; exponent_gcd(&e->pfrac->num, &n); exponent_gcd(&e->pfrac->den, &n); *g = n; return true; }
+        case EXPR_BINOP: return tree_gcd(e->binop.left, g) && tree_gcd(e->binop.right, g);
+        case EXPR_NEG: return tree_gcd(e->operand, g);
+        case EXPR_LN: return tree_gcd(e->ln_arg, g);
+        case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return tree_gcd(e->fn_arg, g);
+        default: return false;
+    }
+}
+
+// the monomial factors x^k of f's top-level product summed into *m (divisors negative), each replaced by 1
+static Expr* without_monomials(const Expr* e, int sign, long* m) {
+    long k;
+    if (x_power(e, &k)) { *m += sign * k; return create_const(1); }
+    if (e->type == EXPR_NEG) return create_neg(without_monomials(e->operand, sign, m));
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) {
+        Expr* l = without_monomials(e->binop.left, sign, m);
+        Expr* r = without_monomials(e->binop.right, e->binop.op == OP_DIV ? -sign : sign, m);
+        return create_binop_expr(e->binop.op, l, r);
+    }
+    return expr_copy(e);
+}
+
+// x^k → x^(k/n) everywhere (every k a multiple of n)
+static Expr* deflated_tree(const Expr* e, long n) {
+    long k;
+    if (x_power(e, &k)) return k == n ? create_var("x") : create_pow(create_var("x"), create_const(k / n));
+    switch (e->type) {
+        case EXPR_PFRAC: {
+            PFrac p;
+            pq_make(deflated(&e->pfrac->num, (int)n), deflated(&e->pfrac->den, (int)n), &p);
+            return param_expr(p);
+        }
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, deflated_tree(e->binop.left, n), deflated_tree(e->binop.right, n));
+        case EXPR_NEG: return create_neg(deflated_tree(e->operand, n));
+        case EXPR_LN: return create_ln(deflated_tree(e->ln_arg, n));
+        case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, deflated_tree(e->fn_arg, n));
+        default: return expr_copy(e);
+    }
+}
+
+// x^k for an integer k (1 for 0)
+static Expr* x_to(long k) {
+    if (!k) return create_const(1);
+    return k == 1 ? create_var("x") : create_pow(create_var("x"), create_const(k));
+}
+
+bool integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    long m = 0, n = 0;
+    Expr* rest = without_monomials(e, 1, &m);
+    fold_gcd(&n, m + 1);                               // x·f = x^(m+1)·rest
+    bool ok = tree_gcd(rest, &n) && n >= 2;
+    if (ok) {
+        Expr* in_u = create_div(create_mul(x_to((m + 1) / n), deflated_tree(rest, n)), create_mul(create_const(n), create_var("x")));
+        ok = integrate_params_generic(in_u, assume, out);
+        free_expr(in_u);
+        PFrac zero = pq_const_si(0);
+        if (ok) put_back(out, &zero, (int)n);
+        pq_free(&zero);
+    }
+    free_expr(rest);
+    if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; }
+    return ok;
+}

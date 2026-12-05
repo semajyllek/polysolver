@@ -569,6 +569,11 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - Even integrands without the x (1/(a + c·x⁴), x²/(a + b·x² + c·x⁴)) are not of this form: they need the quartic's factors over an extension (sqrt(b² − 4ac), a^(1/4)), not done.
 - **Benchmark (targeted judge, 2,526 refused rows, 500 solved):** 449 newly solved, 0 wrong.
 
+**u = x^n for any integrand (`parampow.c`).** When every route has refused a non-rational f, `integrate_at` tries f = x^(n−1)·G(x^n) with G any expression. The monomial factors x^k of f's top-level product give m (divisors negative), and n is the gcd of m + 1 with every exponent of x elsewhere: inside sums, roots, fractional powers and functions, and in PFrac nodes. A node it cannot read (a RootSum) or a bare x inside a sum gives n = 1. Then ∫ f dx = ∫ u^((m+1)/n)·G(u)/(n·u) du through every route, u = x^n put back and nested powers folded.
+- 1/(x⁷·sqrt(a + b·x³)) is a linear root in u = x³; x⁵/((d + z·x²)·sqrt(a + b·x² + c·x⁴)) a quadratic root in u = x²; x³·asin(c + d·x²) asin of a line.
+- Rational f are left to the rational route's own u = (x + s)^n.
+- **Benchmark (targeted judge, all 3,937 rows refused for a non-linear root, 2,000 other refusals, 1,500 solved):** 742 newly solved, 0 wrong, earlier answers unchanged. One new timeout: (a + b·x² + c·x⁴)^(3/2)/(x³·(d + z·x²)) becomes a double and a simple pole beside sqrt(Q) in u, which the reduction declines, and Euler's rational part then spends minutes in gcd(D, D') over six letters.
+
 **Unsplit parts scaled to parameter-free ones (`paramscale.c`).** When the direct route and u = (x + s)^n have both refused, the rational integral is run once more with scaling allowed (a counter in `paramint.c`, so their simpler answers stay: `x/(a + b·x⁴)` keeps u = x²). A part P of degree n >= 3 with numerator s is written in v = x + σ (σ = 0 first, then Tschirnhaus's shift), and x = ρ·w − σ is sought with P(v − σ) = c·ρ^n·Q(w), Q in Q[w]:
 - ∫ s/P dx = Σ_k (s_k·ρ^(k+1−n)/c)·∫ w^k/Q(w) dw, each by the univariate integrator (radicals for binomials and cyclotomic types, a RootSum otherwise), w = (x + σ)/ρ put back.
 - **ρ in K:** a monomial (n − k)-th root of the highest lower ratio q_k = p_k/c, kept when every q_k/ρ^(n−k) is a number. x³ − 6a·x² + 11a²·x − 6a³ and x⁴ − a⁴ have ρ = a, no cases, a ≠ 0 a condition.

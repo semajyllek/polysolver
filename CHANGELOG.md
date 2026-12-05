@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **u = x^n for any integrand (parameters):** `1/(x^7*sqrt(a+b*x^3))`, `x/sqrt(a+b*x^4)`,
+  `x^5/((d+z*x^2)*sqrt(a+b*x^2+c*x^4))`, `x^5/((a+b*x^3)*(c+d*x^3)^(3/2))`, `x^3*(a+b*asin(c+d*x^2))`.
+  - **How** (`parampow.c`): once every route refuses f, f = x^(n−1)·G(x^n) is read off the tree (the top-level
+    monomials x^k and every exponent of x inside roots, powers and functions), and ∫ G(u)/(n·u) du goes back through
+    every route: roots of polynomials in x^n become linear or quadratic roots, asin of a quadratic in x one of a line.
+  - **Rubi with parameters kept (targeted judge, all 3,937 rows refused for a non-linear root, 2,000 other
+    refusals, 1,500 solved):** 742 newly solved, 0 wrong, earlier answers unchanged; one new timeout,
+    `(a+b*x^2+c*x^4)^(3/2)/(x^3*(d+z*x^2))`, whose integral in u (a double and a simple pole beside sqrt(Q)) spends
+    its time in Euler's rational part.
+
 - **Even quartic denominators (parameters):** `1/(a+b*x^2+c*x^4)`, `(d+f*x+g*x^2+h*x^3)/(a+b*x^2+c*x^4)`,
   `1/(1+a*x^2+x^4)`, `1/(a+b*(d+z*x)^2+c*(d+z*x)^4)`.
   - **How** (`paramtri.c`): a part c·v⁴ + b·v² + a (v = x + σ) splits into odd and even parts. The odd part is a

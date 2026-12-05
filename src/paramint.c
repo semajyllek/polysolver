@@ -931,9 +931,25 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
     return ok;
 }
 
+// whether e is a rational function of x over K (u = x^n for those is parampow.c's rational route)
+static bool is_rational(const Expr* e) {
+    PFrac f;
+    const char* why = NULL;
+    if (!param_to_pfrac(e, &f, &why)) return false;
+    pq_free(&f);
+    return true;
+}
+
 static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
     *out = (ParamIntegral){ 0 };
     bool ok = integrate_any(e, level, out);
+    if (!ok && !is_rational(e)) {                      // u = x^n when x·f = H(x^n): the refusal kept when it fails
+        const char* why = out->reason;
+        free_param_integral(out);
+        *out = (ParamIntegral){ 0 };
+        ok = integrate_any_power_substituted(e, level->assume, out);
+        if (!ok) out->reason = why;
+    }
     if (ok) merge_equal_cases(out);                     // b > 0 and b < 0 with one answer: one case
     if (ok && level->depth < MAX_DEPTH) special_values(out, e, level);
     return ok;
