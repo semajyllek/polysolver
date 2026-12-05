@@ -1538,6 +1538,24 @@ static void test_reg_param_inverse_compositions(void) {
     printf("  test_reg_param_inverse_compositions PASSED (3 answers)\n");
 }
 
+// fractional powers: a root whose base has roots in it is kept in u = L^(1/N) (sqrt(a + b·x^(1/3)): sqrt(a + b·u));
+// the derivative dividing with F^(p/q) (w = F^(1/q)), sqrt(F) too, roots proportional to F's radicand merged first
+static void test_reg_param_fractional_powers(void) {
+    char* nested = param_integral_str("sqrt(a+b*x^(1/3))", NULL);
+    assert(nested && strstr(nested, "sqrt(b * x^(1/3) + a)") && !strstr(nested, "(x^(1/3))^3"));
+    free(nested);
+    char* asin = param_integral_str("asin(a*x)^(3/2)/(c-a^2*c*x^2)^(1/2)", NULL);
+    assert(asin && strstr(asin, "2/5 / a * asin(a * x)^(5/2)"));
+    free(asin);
+    char* root = param_integral_str("1/(sqrt(c+a^2*c*x^2)*sqrt(asinh(a*x)))", NULL);
+    assert(root && strstr(root, "2 / a * asinh(a * x)^(1/2)"));
+    free(root);
+    char* atan = param_integral_str("atan(a*x)^(5/2)/(c+a^2*c*x^2)", NULL);
+    assert(atan && strstr(atan, "2/7 / (a*c) * atan(a * x)^(7/2)"));
+    free(atan);
+    printf("  test_reg_param_fractional_powers PASSED (4 answers)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -4912,6 +4930,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_algebraic_parts);
     RUN(test_reg_param_inverse_powers);
     RUN(test_reg_param_inverse_compositions);
+    RUN(test_reg_param_fractional_powers);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

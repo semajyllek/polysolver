@@ -7,8 +7,7 @@
 // linear in G's numerator and denominator). (a + b·asin(c·x))/(d − c²·d·x²)^(3/2) has G = x/(d·sqrt(d − c²·d·x²))
 // and a rest whose roots are proportional, merged by paramratio.c. F is read as a letter; the B_k are read off the
 // tree (sums, products, quotients by letter-free trees, integer powers).
-// Before that, for atan and atanh, "the derivative divides": f = F'(g)·h(F(g)) with h rational is ∫ h(u) du at
-// u = F(g) (1/((1 − a²·x²)·atanh(a·x)²)).
+// Before that, "the derivative divides" (paraminvdiv.c).
 #include "paramint.h"
 #include "paramexpr.h"
 #include "pfrac.h"
@@ -408,37 +407,6 @@ static void conditions_added(ParamIntegral* out, const ParamIntegral* from) {
     }
 }
 
-// --- the derivative divides ---
-
-// f = F'(g)·h(F(g)) for atan or atanh with h rational: ∫ h(u) du, u = F(g) put back; false otherwise
-static bool derivative_divides(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    const Expr* node = param_single_inverse(e);
-    if (!node || (node->type != EXPR_ATAN && node->type != EXPR_ATANH)) return false;
-    char letter = param_spare_letter(e), name[2] = { letter, 0 };
-    PFrac g, h;
-    const char* why = NULL;
-    if (!letter || !param_to_pfrac(node->fn_arg, &g, &why)) return false;
-    char* text = expr_to_string(node);
-    Expr* quotient = create_div(param_with_letter(e, text, name), derivative_expr(node->type, &g));
-    free(text); pq_free(&g);
-    bool ok = param_to_pfrac(quotient, &h, &why);
-    free_expr(quotient);
-    if (!ok) return false;
-    ok = !pq_has_x(&h);                                // h(u) alone
-    MPoly x = mv_var('x');
-    Expr* in_h = param_expr(h), *in_u = ok ? param_substitute(in_h, letter, &x) : NULL;   // h(x)
-    free_expr(in_h);
-    mv_free(&x);
-    ok = ok && integrate_params_generic(in_u, assume, out);
-    if (in_u) free_expr(in_u);
-    for (int i = 0; ok && i < out->n_cases; i++) {
-        Expr* back = param_subst_x(out->cases[i].answer, node);
-        free_expr(out->cases[i].answer);
-        out->cases[i].answer = back;
-    }
-    return ok;
-}
-
 // whether F(g) = 0: g = 0 and F one of atan, atanh, asin, asinh
 static bool vanishing_node(const Parts* p) {
     ExprType t = p->node->type;
@@ -494,7 +462,7 @@ static bool merged_by_powers(const Expr* e, const ParamAssumptions* assume, Para
 }
 
 bool param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    if (derivative_divides(e, assume, out)) return true;
+    if (param_inverse_divides(e, assume, out)) return true;   // the derivative divides (paraminvdiv.c)
     free_param_integral(out);
     *out = (ParamIntegral){ 0 };
     if (by_powers(e, assume, out)) return true;

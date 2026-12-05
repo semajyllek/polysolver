@@ -61,13 +61,16 @@ static bool root_node(const Expr* e, Rational* k) {
 
 static const Expr* root_base(const Expr* e) { return e->type == EXPR_SQRT ? e->fn_arg : e->binop.left; }
 
-// every root collected
+// every root collected: a root whose base has roots in it (sqrt(a + b·x^(1/3))) is an outer root, kept in u, its base
+// searched instead
 static void collect(Roots* R, const Expr* e) {
     if (R->why) return;
     Rational k;
     rat_init(&k);
-    if (root_node(e, &k)) add_root(R, root_base(e), &k);
+    bool root = root_node(e, &k), outer = root && param_has_root(root_base(e));
+    if (root && !outer) add_root(R, root_base(e), &k);
     rat_clear(&k);
+    if (outer) { collect(R, root_base(e)); return; }
     if (R->why) return;
     switch (e->type) {
         case EXPR_BINOP: collect(R, e->binop.left); collect(R, e->binop.right); return;
@@ -113,12 +116,19 @@ static long u_exponent(const InU* s, const Rational* k) {
     return out;
 }
 
+// an outer root rebuilt over its base in u
+static Expr* outer_in_u(const InU* s, const Expr* e) {
+    if (e->type == EXPR_SQRT) return create_sqrt(in_u(s, e->fn_arg));
+    return create_pow(in_u(s, e->binop.left), expr_copy(e->binop.right));
+}
+
 static Expr* in_u(const InU* s, const Expr* e) {
     Rational k;
     rat_init(&k);
-    bool root = root_node(e, &k);
-    long m = root ? u_exponent(s, &k) : 0;
+    bool root = root_node(e, &k), outer = root && param_has_root(root_base(e));
+    long m = root && !outer ? u_exponent(s, &k) : 0;
     rat_clear(&k);
+    if (outer) return outer_in_u(s, e);
     if (root) return u_power(m);
     switch (e->type) {
         case EXPR_VAR: return expr_copy(s->x);
@@ -174,7 +184,7 @@ static Expr* folded(const Roots* R, const Expr* e, const Expr* u) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, folded(R, e->binop.left, u), folded(R, e->binop.right, u));
     if (e->type == EXPR_NEG) return create_neg(folded(R, e->operand, u));
     if (e->type == EXPR_LN) return create_ln(folded(R, e->ln_arg, u));
-    if (e->type == EXPR_ATAN || e->type == EXPR_EXP || e->type == EXPR_SIN || e->type == EXPR_COS) return create_function(e->type, folded(R, e->fn_arg, u));
+    if (e->type == EXPR_ATAN || e->type == EXPR_EXP || e->type == EXPR_SIN || e->type == EXPR_COS || e->type == EXPR_SQRT) return create_function(e->type, folded(R, e->fn_arg, u));
     return expr_copy(e);
 }
 

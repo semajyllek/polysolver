@@ -147,6 +147,8 @@ const Expr* param_single_inverse(const Expr* e);
 bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ A + B·F(g) dx by parts with A and B algebraic (roots allowed), G = ∫ B one algebraic case (paraminvalg.c); false
 // otherwise
+// ∫ f = ∫ h(u) du at u = F(g) when f = F'(g)·h(F(g)), h rational in F^(1/q) (paraminvdiv.c); false otherwise
+bool  param_inverse_divides(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 bool  param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx when every root is B^(k/2) with B a constant times a square (κ·(1 ± cos θ), κ·(1 ± sin θ), κ·(1 − sin² θ)):
 // the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason

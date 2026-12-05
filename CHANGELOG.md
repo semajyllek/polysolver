@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Fractional powers (parameters):** `sqrt(a+b*x^(1/3))`, `x^2*sqrt(b*x^(2/3)+a*x)`,
+  `(a^2+2*a*b*x^(1/3)+b^2*x^(2/3))^(5/2)`, `(c*(a+b*x)^(2/3))^(3/2)`, `asin(a*x)^(3/2)/sqrt(c-a^2*c*x^2)`,
+  `1/((c+a^2*c*x^2)*atan(a*x)^(3/2))`, `1/(sqrt(c+a^2*c*x^2)*sqrt(asinh(a*x)))`.
+  - **How:** `paramroot.c` keeps a root whose base has roots in it as a root in u = L^(1/N) (only the inner roots
+    set L and N). `paraminvdiv.c` integrates f = F'(g)·h(F(g)) with h rational in F^(1/q): F = w^q, the root of
+    F's radicand a letter that must cancel, proportional roots merged first; ∫ h(w^q)·q·w^(q−1) dw, put back as
+    F^(k/q).
+  - **Rubi with parameters kept (full run, 49,287 rows):** 160 newly solved (130 nested roots, 30 inverse
+    functions), 0 wrong, no new timeout, earlier answers unchanged.
+
 - **Inverse functions beside roots and of tanh (parameters):** `(a+b*asin(c*x))*(d-c^2*d*x^2)^(3/2)/x^4`,
   `(d+c^2*d*x^2)^(3/2)*(a+b*asinh(c*x))/x^2`, `(d-c^2*d*x^2)^(3/2)*(a+b*acosh(c*x))/x^2`,
   `atanh(tanh(a+b*x))^(5/2)*x^2` (tanh written with exp, as Rubi's ArcTanh[Tanh[a + b x]] reads).
