@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Modular gcd for small dense cases:** Brown's modular gcd now also runs from main degree 6 when the dense images
+  are at most 1,000 points. A gcd of degree 8 in x over a, b and one root letter (after Euler's substitution, from
+  `cot(c+d*x)/(a+b*sec(c+d*x))^(3/2)`) spent minutes in the PRS's nested contents; it now takes milliseconds. Three
+  Rubi rows that timed out after the several-roots change refuse at once again.
+- **Benchmark:** Rubi with parameters kept: 23,169 of 49,287 solved (was 17,434 at the modular-gcd commit), 0 wrong.
+
 - **Several square roots, normalized to one (parameters):** `sqrt(a+b*x)*(c+d*x)^(5/2)`,
   `1/((a+a*x)^(7/2)*(c-c*x)^(7/2))`, `x^(3/2)*sqrt(b*x+c*x^2)`, `x^2*(a+b/x)^(5/2)`, `sqrt(2-b*x)/x^(5/2)`,
   `sqrt(b*x^2)`.

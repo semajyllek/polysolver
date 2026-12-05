@@ -294,6 +294,7 @@
 #define mv_is_const psi_mv_is_const
 #define mv_is_letter psi_mv_is_letter
 #define mv_is_zero psi_mv_is_zero
+#define mv_modular_cheap psi_mv_modular_cheap
 #define mv_modular_gcd psi_mv_modular_gcd
 #define mv_mul psi_mv_mul
 #define mv_pow psi_mv_pow

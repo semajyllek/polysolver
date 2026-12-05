@@ -48,6 +48,7 @@ MPoly mv_gcd(const MPoly* a, const MPoly* b);
 MPoly mv_gcd_prs(const MPoly* a, const MPoly* b);       // the same without the modular gcd (a test's reference)
 // the gcd by Brown's dense modular algorithm, certified by exact division (mpolymod.c); false when it gives up
 bool  mv_modular_gcd(const MPoly* a, const MPoly* b, MPoly* out);
+bool  mv_modular_cheap(const MPoly* a, const MPoly* b);   // whether the dense images are few (<= 1,000 points)
 // the gcd of the coefficients of the powers of letter, normalized like mv_gcd
 MPoly mv_content(const MPoly* a, char letter);
 // r with r² = a (r's leading coefficient positive); false when a is not a square over Q

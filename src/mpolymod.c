@@ -23,6 +23,9 @@ enum { MAX_VARS = 24, MAX_PRIMES = 40, MAX_DEGREE = 400 };
 // Between EASY_POINTS and MAX_POINTS it runs only when the main letter's degree (the PRS's steps) is at least
 // STEEP_DEGREE: 44,000 points at degree 10 cost 0.9 s a call where the PRS took milliseconds
 enum { EASY_POINTS = 20000, MAX_POINTS = 60000, STEEP_DEGREE = 20, MAX_LETTERS = 6 };
+// FEW_POINTS: below MODULAR_DEGREE the PRS's integers can still swell (degree 8 in x over a, b, z: minutes, as FFT-size
+// coefficients in the nested contents) while a dense image count this small costs milliseconds
+enum { FEW_POINTS = 1000 };
 
 static const char ORDER[] = "xabcdfghjklmnopqrstuvwyz";   // mpoly's lex order
 
@@ -412,6 +415,17 @@ static bool dense_enough(const MPoly* a, const MPoly* b, const char* vars, int k
     }
     int da = mv_degree(a, vars[0]), db = mv_degree(b, vars[0]), low = da < db ? da : db;
     return k <= MAX_LETTERS && (points <= EASY_POINTS || (points <= MAX_POINTS && low >= STEEP_DEGREE));
+}
+
+bool mv_modular_cheap(const MPoly* a, const MPoly* b) {
+    char vars[MAX_VARS];
+    int k = letters_of(a, b, vars);
+    long points = 1;
+    for (int v = 1; v < k && points <= FEW_POINTS; v++) {
+        int da = mv_degree(a, vars[v]), db = mv_degree(b, vars[v]);
+        points *= (da < db ? da : db) + 1;
+    }
+    return k >= 1 && k <= MAX_LETTERS && points <= FEW_POINTS;
 }
 
 bool mv_modular_gcd(const MPoly* a0, const MPoly* b0, MPoly* out) {

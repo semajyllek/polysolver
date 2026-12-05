@@ -15,7 +15,7 @@ bool mv_is_letter(char letter) { return letter >= 'a' && letter <= 'z' && letter
 
 static int slot(char letter) { return letter - 'a'; }
 
-enum { MODULAR_DEGREE = 10 };                           // the main letter's degree from which the modular gcd runs
+enum { MODULAR_DEGREE = 10, CHEAP_MODULAR_DEGREE = 6 };                           // the main letter's degree from which the modular gcd runs
 
 static _Thread_local bool prs_only;                     // the modular gcd skipped (the differential test's reference)
 
@@ -426,7 +426,8 @@ static MPoly primitive_gcd(const MPoly* a, const MPoly* b, char v) {
     }
     MPoly modular;                                      // Brown's modular gcd (mpolymod.c) where the PRS swells:
     int low = mv_degree(a, v) < mv_degree(b, v) ? mv_degree(a, v) : mv_degree(b, v);   // every PRS over 0.1 s in
-    if (!prs_only && low >= MODULAR_DEGREE && mv_modular_gcd(a, b, &modular)) return modular;   // Rubi's timeouts had degree >= 10
+    bool worth = low >= MODULAR_DEGREE || (low >= CHEAP_MODULAR_DEGREE && mv_modular_cheap(a, b));   // Rubi's timeouts had
+    if (!prs_only && worth && mv_modular_gcd(a, b, &modular)) return modular;   // degree >= 10, or few dense points
     bool before = prs_only;                             // the PRS's own contents stay on the PRS: modular gcds there,
     prs_only = true;                                    // thousands of them, cost 1.8 s → 10 s on one integrand
     MPoly g = prs_gcd(a, b, v);

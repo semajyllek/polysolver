@@ -1484,7 +1484,8 @@ static void test_reg_param_normalized_roots(void) {
     expect_str(param_integral_str("sqrt(b/x^2)", NULL),                     // x / ((1) / (x)) parenthesized, never x / (1) / (x)
                "sqrt(b / x^2) / ((1) / (x)) * ln(abs(x))");
     assert(!param_integral_str("1/((d+z*x)^(3/2)*sqrt(f+g*x)*(a+c*x^2))", NULL));   // Euler's quartic: refused at once
-    printf("  test_reg_param_normalized_roots PASSED (5 answers, 1 refused)\n");
+    assert(!param_integral_str("(cos(c+d*x)/sin(c+d*x))/(a+b/cos(c+d*x))^(3/2)", NULL));   // gcd(D, D') of degree 8 over a, b, z:
+    printf("  test_reg_param_normalized_roots PASSED (5 answers, 2 refused)\n");          // modular (few points), not minutes of PRS
 }
 
 // a random product of square roots of two linear expressions, or of x and a quadratic
