@@ -1105,7 +1105,61 @@ static bool by_reduction(const Expr* e, const Radicand* R, const ParamAssumption
     return ok;
 }
 
+// whether a root-free factor written in e (a product, quotient or integer power of them) has a denominator sharing a
+// factor with q's numerator
+static bool writes_shared_divisor(const Expr* e, const PFrac* q) {
+    PFrac f;
+    const char* why = NULL;
+    long k;
+    if (quad_half_power(e, &k)) return false;          // the root itself, not a factor beside it
+    if (!param_has_root(e) && param_to_pfrac(e, &f, &why)) {
+        bool shared = false;
+        for (int side = 0; side < 2 && !shared; side++) {   // in a quotient's divisor the numerator is the denominator
+            MPoly g = mv_gcd(side ? &f.num : &f.den, &q->num);
+            shared = mv_degree(&g, 'x') > 0;
+            mv_free(&g);
+        }
+        pq_free(&f);
+        return shared;
+    }
+    if (e->type == EXPR_NEG) return writes_shared_divisor(e->operand, q);
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV || e->binop.op == OP_POW))
+        return writes_shared_divisor(e->binop.left, q) || (e->binop.op != OP_POW && writes_shared_divisor(e->binop.right, q));
+    return false;
+}
+
+// e with b·sqrt(q) written (b·q)/sqrt(q) when a factor written beside the root shares a factor with q, so it cancels in
+// K(x) before any substitution (sqrt(b − b·x²)/(1 − x²) = b/sqrt(b − b·x²): under Euler the factor met a quartic);
+// NULL otherwise (q's own powers, (a + b·x + c·x²)^(5/2), are not rewritten: that would merge the written divisors)
+static Expr* cancelled_divisor(const Expr* e, const PFrac* q) {
+    SqrtPair p;
+    if (!writes_shared_divisor(e, q) || !sqrt_pair_of(e, q, &p)) return NULL;
+    MPoly g = mv_gcd(&p.b.den, &q->num);
+    bool shared = mv_degree(&g, 'x') > 0;
+    mv_free(&g);
+    Expr* out = NULL;
+    if (shared) {
+        out = create_div(param_expr(pq_mul(&p.b, q)), create_sqrt(param_expr(pq_copy(q))));
+        if (!pq_is_zero(&p.a)) out = create_add(param_expr(pq_copy(&p.a)), out);
+    }
+    sqrt_pair_free(&p);
+    return out;
+}
+
+static bool quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+
 bool integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    Radicand R = { .has_q = false, .why = NULL };
+    collect(&R, e);
+    Expr* simpler = R.why || !R.has_q ? NULL : cancelled_divisor(e, &R.q);
+    radicand_free(&R);
+    if (!simpler) return quadratic_root(e, assume, out);
+    bool ok = quadratic_root(simpler, assume, out);   // the same pair a + b·y, its tree without the shared factor
+    free_expr(simpler);
+    return ok;
+}
+
+static bool quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Radicand R = { .has_q = false, .why = NULL };
     collect(&R, e);
     if (R.why || !R.has_q) { out->reason = R.why ? R.why : "no square root of a quadratic"; radicand_free(&R); return false; }

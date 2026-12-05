@@ -311,6 +311,7 @@
 #define numeric_power psi_numeric_power
 #define param_expr psi_param_expr
 #define param_fraction_expr psi_param_fraction_expr
+#define param_half_angle_roots psi_param_half_angle_roots
 #define param_has_root psi_param_has_root
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
@@ -372,6 +373,7 @@
 #define polynomial_degree ps_poly_degree
 #define pq_add psi_pq_add
 #define pq_const_si psi_pq_const_si
+#define pq_coprime psi_pq_coprime
 #define pq_copy psi_pq_copy
 #define pq_derivative psi_pq_derivative
 #define pq_div psi_pq_div

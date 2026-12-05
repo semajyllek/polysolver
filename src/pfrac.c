@@ -36,6 +36,8 @@ bool pq_make(MPoly num, MPoly den, PFrac* out) {
     return true;
 }
 
+PFrac pq_coprime(MPoly num, MPoly den) { return normalized(num, den); }
+
 PFrac pq_const_si(long c) { return pq_from_mp(mv_const_si(c)); }
 PFrac pq_copy(const PFrac* a) { return (PFrac){ mv_copy(&a->num), mv_copy(&a->den) }; }
 void pq_free(PFrac* a) { mv_free(&a->num); mv_free(&a->den); }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Roots of trig expressions under tan(H/2) (parameters):** `cot(c+d*x)^2/sqrt(a+a*sec(c+d*x))`,
+  `cos(x)*sqrt(a+a/cos(x))`, `sqrt(z^2+y^2*sin(x)^2)/sin(x)`, `tan(x)^2/sqrt(a+b*cot(x)^2)`.
+  - **How:** under t = tan(H/2) a radicand is a ratio of quadratics, normalized to one root by the several-roots code
+    (a + a·sec H = 2a/(1 − t²)). Roots that are all half-angle squares still go to the half-angle route.
+  - **Also:** a factor written beside a root that shares a factor with the radicand is cancelled first
+    (`sqrt(b-b*x^2)/(1-x^2)` = b/sqrt(b − b·x²)); the several-roots rational part is built over coprime bases (no gcd
+    of large powers); its Euler-quartic guard also counts 1 + t² from dx/dt.
+  - **Fixed:** the spare letter for cos H could be a parameter used only inside a root (z in sqrt(z² + ...) was lost).
+  - **Rubi with parameters kept (targeted judge, 8,294 affected rows):** 1,683 newly solved, 0 wrong, no solve lost; 4
+    timeouts refuse at once, 1 secant row is a new timeout.
+
 - **Modular gcd for small dense cases:** Brown's modular gcd now also runs from main degree 6 when the dense images
   are at most 1,000 points. A gcd of degree 8 in x over a, b and one root letter (after Euler's substitution, from
   `cot(c+d*x)/(a+b*sec(c+d*x))^(3/2)`) spent minutes in the PRS's nested contents; it now takes milliseconds. Three

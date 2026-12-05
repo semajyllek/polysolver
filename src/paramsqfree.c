@@ -114,33 +114,98 @@ typedef struct {
     MPoly radicand;             // r_T
 } Replacement;
 
-// p^k as a fraction (k may be negative)
-static PFrac power_of(const MPoly* p, long k) {
-    PFrac f = pq_from_mp(mv_copy(p)), out;
-    if (!pq_pow(&f, k, &out)) out = pq_const_si(1);
-    pq_free(&f);
+// --- the rational part as a product over pairwise coprime bases (no gcd of the large powers) ---
+
+typedef struct {
+    MPoly* base;
+    long* exponent;
+    int n, cap;
+    PFrac constant;             // the numbers, apart
+} Bases;
+
+static void bases_append(Bases* B, MPoly p, long k) {
+    if (B->n == B->cap) {
+        B->cap = B->cap ? 2 * B->cap : 8;
+        B->base = realloc(B->base, (size_t)B->cap * sizeof(MPoly));
+        B->exponent = realloc(B->exponent, (size_t)B->cap * sizeof(long));
+    }
+    B->base[B->n] = p;
+    B->exponent[B->n++] = k;
+}
+
+// B ← B·p^k (p taken), keeping the bases pairwise coprime: a common factor g with a base q^j splits it into
+// g^(j + k), (q/g)^j and (p/g)^k, each added again
+static void bases_add(Bases* B, MPoly p, long k) {
+    if (k == 0 || mv_is_zero(&p)) { mv_free(&p); return; }
+    if (mv_is_const(&p)) {                              // a number: into the constant
+        PFrac c = pq_from_mp(p), ck, t;
+        if (pq_pow(&c, k, &ck)) { t = pq_mul(&B->constant, &ck); pq_free(&B->constant); B->constant = t; pq_free(&ck); }
+        pq_free(&c);
+        return;
+    }
+    for (int i = 0; i < B->n; i++) {
+        MPoly g = mv_gcd(&p, &B->base[i]);
+        if (mv_is_const(&g)) { mv_free(&g); continue; }
+        MPoly q = B->base[i];
+        long j = B->exponent[i];
+        B->base[i] = B->base[--B->n];                   // q leaves the list
+        B->exponent[i] = B->exponent[B->n];
+        MPoly q_rest = quotient(&q, &g), p_rest = quotient(&p, &g);
+        mv_free(&q); mv_free(&p);
+        bases_add(B, g, j + k);
+        bases_add(B, q_rest, j);
+        bases_add(B, p_rest, k);
+        return;
+    }
+    bases_append(B, p, k);
+}
+
+// Π base^exponent as a fraction: numerator and denominator coprime by construction
+static PFrac bases_product(Bases* B) {
+    MPoly num = mv_const_si(1), den = mv_const_si(1);
+    for (int i = 0; i < B->n; i++) {
+        MPoly power = mv_pow(&B->base[i], (unsigned)labs(B->exponent[i])), *side = B->exponent[i] > 0 ? &num : &den;
+        MPoly t = mv_mul(side, &power);
+        mv_free(side); mv_free(&power); mv_free(&B->base[i]);
+        *side = t;
+    }
+    free(B->base); free(B->exponent);
+    PFrac product = pq_coprime(num, den), out = pq_mul(&product, &B->constant);
+    pq_free(&product); pq_free(&B->constant);
     return out;
 }
 
-static void times(PFrac* acc, PFrac f) { PFrac t = pq_mul(acc, &f); pq_free(acc); pq_free(&f); *acc = t; }
-
-static Replacement replacement_of(const RootFactors* R) {
-    Replacement out = { pq_const_si(1), mv_const_si(1) };
+// T = Π r_i over the odd exponents, split as s_T²·r_T: the radicand left, computed before any rational arithmetic
+static void odd_product(const RootFactors* R, MPoly* square, MPoly* radicand) {
     MPoly total = mv_const_si(1);
     for (int i = 0; i < R->n; i++) {
-        const RootFactor* f = &R->f[i];
-        long e = f->exponent, odd = e % 2 != 0, half = (e - (odd ? 1 : 0)) / 2;
-        times(&out.rational, power_of(&f->square, e));
-        times(&out.rational, power_of(&f->den, -e));
-        times(&out.rational, power_of(&f->free, half));
-        if (odd) { MPoly t = mv_mul(&total, &f->free); mv_free(&total); total = t; }
+        if (R->f[i].exponent % 2 == 0) continue;
+        MPoly t = mv_mul(&total, &R->f[i].free);
+        mv_free(&total);
+        total = t;
     }
-    MPoly square;
-    mv_free(&out.radicand);
-    split_square(&total, &square, &out.radicand);
-    times(&out.rational, pq_from_mp(square));
+    split_square(&total, square, radicand);
     mv_free(&total);
-    return out;
+}
+
+// the replacement, when its radicand has degree at most 2 in x (false otherwise: the rational part is not built for
+// nothing). The rational part s_T·Π s^e·D^(−e)·r^((e − ε)/2) over coprime bases: (c + d·sin)^(−9/2) under tan(H/2)
+// made powers of quartics in four letters whose gcds took minutes
+static bool replacement_of(const RootFactors* R, Replacement* out) {
+    MPoly square;
+    odd_product(R, &square, &out->radicand);
+    if (mv_degree(&out->radicand, 'x') > 2) { mv_free(&square); mv_free(&out->radicand); return false; }
+    Bases B = { NULL, NULL, 0, 0, pq_const_si(1) };
+    bases_add(&B, square, 1);
+    for (int i = 0; i < R->n; i++) {
+        const RootFactor* f = &R->f[i];
+        long e = f->exponent, half = (e - (e % 2 != 0 ? 1 : 0)) / 2;
+        bases_add(&B, mv_copy(&f->square), e);
+        bases_add(&B, mv_copy(&f->den), -e);
+        bases_add(&B, mv_copy(&f->free), half);
+    }
+    out->rational = bases_product(&B);
+    return true;
 }
 
 // whether the rewriting changes anything: several roots, a square part, a denominator, or content taken out
@@ -178,31 +243,46 @@ static Expr* ratio_expr(const RootFactors* R, const Replacement* r) {
     return create_div(roots, replacement_expr(r));
 }
 
-// whether e writes, as a factor in a denominator (negative power), a polynomial of degree >= 2 in x with parameters
-static bool written_quadratic_divisor(const Expr* e, long power) {
+// whether p's squarefree part has degree >= 2 in x (x^k and (d + e·x)^k do not)
+static bool squarefree_quadratic(const MPoly* p) {
+    MPoly square, free_part;
+    split_square(p, &square, &free_part);
+    bool found = mv_degree(&free_part, 'x') >= 2;
+    mv_free(&square); mv_free(&free_part);
+    return found;
+}
+
+// whether e's root-free factors have a quadratic divisor: one written with parameters (a + c·x² in a denominator), or a
+// fraction's parameter-free denominator (dx/dt = 2/(1 + t²); with parameters it is a product of the written factors,
+// x·(1 + a·x) after exp(2·atanh(a·x)) is rewritten, which split)
+static bool quadratic_divisor(const Expr* e, long power) {
     PFrac p;
     const char* why = NULL;
     long n;
     if (!param_has_root(e) && param_to_pfrac(e, &p, &why)) {
-        bool found = power < 0 && mv_degree(&p.den, 'x') <= 0 && mv_degree(&p.num, 'x') >= 2 && pq_has_params(&p);
+        bool written = power < 0 && mv_degree(&p.den, 'x') <= 0 && mv_has_params(&p.num) && squarefree_quadratic(&p.num);
+        const MPoly* below = power < 0 ? &p.num : &p.den;
+        MPoly content = mv_content(below, 'x'), primitive = quotient(below, &content);   // 2/((1 + t²)·f): 1 + t²
+        bool fraction = mv_degree(&primitive, 'x') >= 2 && !mv_has_params(&primitive) && squarefree_quadratic(&primitive);
+        mv_free(&content); mv_free(&primitive);
         pq_free(&p);
-        return found;
+        return written || fraction;
     }
-    if (e->type == EXPR_NEG) return written_quadratic_divisor(e->operand, power);
-    if (integer_power(e, &n)) return written_quadratic_divisor(e->binop.left, power * n);
+    if (e->type == EXPR_NEG) return quadratic_divisor(e->operand, power);
+    if (integer_power(e, &n)) return quadratic_divisor(e->binop.left, power * n);
     if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV))
-        return written_quadratic_divisor(e->binop.left, power) || written_quadratic_divisor(e->binop.right, e->binop.op == OP_DIV ? -power : power);
+        return quadratic_divisor(e->binop.left, power) || quadratic_divisor(e->binop.right, e->binop.op == OP_DIV ? -power : power);
     return false;
 }
 
-// a radicand with an x term beside a written quadratic divisor with parameters: after the shift the divisor is not even
-// and Euler's substitution meets a quartic it does not split, through slow gcds (these were refused at once before)
+// a radicand with parameters and an x term beside a quadratic divisor: after the shift the divisor is not even and
+// Euler's substitution meets a quartic it does not split, through slow gcds (these were refused at once before)
 static bool euler_quartic(const Expr* e, const MPoly* radicand) {
-    if (mv_degree(radicand, 'x') != 2) return false;
+    if (mv_degree(radicand, 'x') != 2 || !mv_has_params(radicand)) return false;
     MPoly mid = mv_coeff(radicand, 'x', 1);
     bool odd = !mv_is_zero(&mid);
     mv_free(&mid);
-    return odd && written_quadratic_divisor(e, 1);
+    return odd && quadratic_divisor(e, 1);
 }
 
 bool integrate_normalized_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
@@ -210,7 +290,8 @@ bool integrate_normalized_roots(const Expr* e, const ParamAssumptions* assume, P
     collect(e, 1, &R);
     bool ok = !R.failed && R.n > 0;
     Replacement r = { { 0 }, { 0 } };
-    if (ok) { r = replacement_of(&R); ok = mv_degree(&r.radicand, 'x') <= 2 && changes(&R, &r) && !euler_quartic(e, &r.radicand); }
+    bool built = ok && replacement_of(&R, &r);
+    ok = built && changes(&R, &r) && !euler_quartic(e, &r.radicand);
     if (ok) {
         Expr* g = create_mul(without_roots(e, &R), replacement_expr(&r));
         ok = integrate_params_generic(g, assume, out);
@@ -221,7 +302,7 @@ bool integrate_normalized_roots(const Expr* e, const ParamAssumptions* assume, P
             free_expr(ratio);
         }
     }
-    if (R.n > 0 && !R.failed) { pq_free(&r.rational); mv_free(&r.radicand); }
+    if (built) { pq_free(&r.rational); mv_free(&r.radicand); }
     factors_free(&R);
     if (!ok && !out->reason) out->reason = "roots that do not reduce to one square root of degree 2 or less (with parameters)";
     return ok;

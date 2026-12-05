@@ -10,8 +10,9 @@
 // With roots, an integrand odd in sin H takes u = cos H and one odd in cos H takes u = sin H (z, the other function, with
 // z² = 1 − u², eliminated from the product of the rational factors and dx: cos(x)^5/(a + b·sin(x))^(3/2)).
 // Roots of expressions in the functions (sqrt(a + b·tan(H)), (a + b·tan(H)²)^(3/2), sqrt(a + b·exp(H))) are kept as
-// roots of their images in t under t = tan(H) or exp(H), and the algebraic integral in t goes to paramroot.c (a linear
-// radicand) or paramquad.c (a quadratic one).
+// roots of their images in t under t = tan(H), exp(H) or tan(H/2), and the algebraic integral in t goes to paramroot.c
+// (a linear radicand), paramquad.c (a quadratic one) or paramsqfree.c (ratios of quadratics under tan(H/2):
+// a + a·sec(H) = 2a/(1 − t²)); roots that are all half-angle squares are left to paramhalf.c.
 #include "paramint.h"
 #include "paramexpr.h"
 #include "pfrac.h"
@@ -383,32 +384,6 @@ static void put_back(ParamIntegral* r, const Expr* t) {
 
 // --- the substitution ---
 
-// the letters of p marked in used
-static void letters_of_poly(const MPoly* p, bool* used) {
-    for (int i = 0; i < p->n; i++)
-        for (int k = 0; k < MP_VARS; k++) if (p->t[i].e[k]) used[k] = true;
-}
-
-// the parameters of e marked in used
-static void letters_in(const Expr* e, bool* used) {
-    switch (e->type) {
-        case EXPR_PARAM: used[e->var_name[0] - 'a'] = true; return;
-        case EXPR_PFRAC: letters_of_poly(&e->pfrac->num, used); letters_of_poly(&e->pfrac->den, used); return;
-        case EXPR_BINOP: letters_in(e->binop.left, used); letters_in(e->binop.right, used); return;
-        case EXPR_NEG: letters_in(e->operand, used); return;
-        case EXPR_EXP: case EXPR_SIN: case EXPR_COS: letters_in(e->fn_arg, used); return;
-        default: return;
-    }
-}
-
-// a letter that occurs nowhere in e (for cos H in the tan route); 0 when all are taken
-static char spare_letter(const Expr* e) {
-    bool used[MP_VARS] = { false };
-    letters_in(e, used);
-    for (const char* l = "zywvutsrqponmlkjhgfdcba"; *l; l++) if (!used[*l - 'a']) return *l;
-    return 0;
-}
-
 // f·dx/dt in t for the substitution, false when some part does not convert (or f is not even for tan(H))
 static bool integrand_in_t(const Substitution* S, const Expr* e, PFrac* out) {
     PFrac f, g, d;
@@ -607,7 +582,8 @@ static bool substituted_roots(const Substitution* S, const Problem* pr, ParamInt
         if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
         return ok;
     }
-    Expr* f = S->kind == SUB_HALF ? NULL : expr_in_t(S, pr->e);       // tan(H/2) makes radicands ratios of quadratics
+    if (S->kind == SUB_HALF && param_half_angle_roots(pr->e)) { out->reason = "roots of half-angle squares (their own route)"; return false; }
+    Expr* f = expr_in_t(S, pr->e);                      // tan(H/2): radicands ratios of quadratics, normalized by paramsqfree.c
     if (!f) { out->reason = "a root of an expression in exp, sin and cos that t = exp(H) or tan(H) does not make algebraic"; return false; }
     Expr* integrand = create_mul(f, param_expr(dx_dt(S)));
     bool ok = integrate_params_generic(integrand, pr->assume, out);
@@ -636,7 +612,7 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
     collect(&A, e);
     bool ok = false;
     if (!A.why && A.has_line && !(A.has_exp && A.has_trig)) {
-        Substitution S = { &A, A.has_exp ? SUB_EXP : SUB_TAN, spare_letter(e) };
+        Substitution S = { &A, A.has_exp ? SUB_EXP : SUB_TAN, param_spare_letter(e) };
         Problem pr = { e, assume };
         if (S.kind == SUB_TAN && S.z) ok = substituted(&S, &pr, out);
         bool roots = param_has_root(e);                   // with roots: u = cos H, then u = sin H (odd integrands)

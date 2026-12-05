@@ -1468,6 +1468,25 @@ static void test_prop_param_half_angle(void) {
 }
 
 // several square roots normalized to one squarefree radicand of degree <= 2 (their ratio locally constant)
+// roots under t = tan(H/2): radicands ratios of quadratics normalized to one; a factor written beside a root sharing a
+// factor with its radicand cancelled first; the spare letter for cos H never one inside a root; slow shapes refused
+static void test_reg_param_half_tangent_roots(void) {
+    char* sec = param_integral_str("(cos(c+d*x)/sin(c+d*x))^2/sqrt(a+a/cos(c+d*x))", NULL);   // a + a·sec = 2a/(1 − t²)
+    assert(sec && strstr(sec, "if a > 0: ") && strstr(sec, "if a < 0: ") && strstr(sec, "tan(1/2*d*x + 1/2*c)"));
+    free(sec);
+    expect_str(param_integral_str("sqrt(b-b*x^2)/(1-x^2)", NULL),           // = b/sqrt(b − b·x²)
+               "if b < 0: b * ln(abs(sqrt(-b*x^2 + b) + sqrt(-b) * x)) / sqrt(-b)\n"
+               "if b > 0: b * asin(sqrt(b) * x / sqrt(b)) / sqrt(b)\n"
+               "provided b != 0");
+    char* letter = param_integral_str("sqrt(z^2+y^2*sin(x)^2)/sin(x)", NULL); // z is a parameter, not cos H
+    assert(letter && strstr(letter, "1/2*z * ln(") && strstr(letter, "provided z != 0"));
+    free(letter);
+    assert(!param_integral_str("(a+a*sin(z+f*x))^(3/2)*(c+d*sin(z+f*x))^(3/2)", NULL));   // Euler's quartic beside 1 + t²
+    assert(!param_integral_str("(a+b*tan(z+f*x))^(7/2)/(c+d*tan(z+f*x))^(5/2)", NULL));   // a quartic radicand, found first
+    assert(!param_integral_str("(a+a*sin(z+f*x))^(3/2)/(c+d*sin(z+f*x))^(9/2)", NULL));   // powers too large to build
+    printf("  test_reg_param_half_tangent_roots PASSED (3 answers, 3 refused at once)\n");
+}
+
 static void test_reg_param_normalized_roots(void) {
     char* two = param_integral_str("sqrt(a+a*x)*sqrt(c-c*x)", NULL);       // sqrt(a·c·(1 − x²)), the sign kept inside
     assert(two && strstr(two, "if a*c > 0: ") && strstr(two, "if a*c < 0: ") && !strstr(two, "a*c > 0 and a*c"));
@@ -4734,6 +4753,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_half_angle);
     RUN(test_prop_param_half_angle);
     RUN(test_reg_param_normalized_roots);
+    RUN(test_reg_param_half_tangent_roots);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

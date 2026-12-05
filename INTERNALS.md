@@ -669,9 +669,18 @@ The first version took the node's own k, so 1/sqrt(B) came out as twice its inte
 
 Both integrals are rational, and their denominators are even quadratics where Euler's substitution produced quartics. The images of the other factor, and 1 − α·w², are passed as hints so the rational integrator splits along them. The two parts are joined when one of them is a single case. This route runs before the reduction. A linear factor with parameters is left to the reduction, because taking it here cost two solves to timeouts.
 
-**Roots under t = tan(H) and t = exp(H) (`paramsubst.c`).** A root of an expression in the functions is kept as a root of its image in t, and the algebraic integral in t goes to the router. tan(H/2) is not used here, because it makes radicands ratios of quadratics.
+**Roots under t = tan(H), exp(H) and tan(H/2) (`paramsubst.c`).** A root of an expression in the functions is kept as a root of its image in t, and the algebraic integral in t goes to the router.
+
+- **tan(H/2):** it makes radicands ratios of quadratics, which `paramsqfree.c` normalizes to one root: a + a·sec H = 2a/(1 − t²) gives sqrt(2a·(1 − t²))/(1 − t²). A radicand left of degree 4 (sqrt(a + b·cos H), elliptic) is declined.
+- **Half-angle squares** (every root κ·(1 ± cos), κ·(1 ± sin), ...) are left to `paramhalf.c`, which answers them without Euler's substitution: under tan(H/2), (a + a·sin)^(5/2)/(c + d·sin) swelled there.
+- **The spare letter** z for cos H is chosen by `param_spare_letter`, which looks inside roots: the old copy did not, and sqrt(z² + y²·sin² x)/sin x lost its z.
+- **Benchmark:** 1,683 newly solved of the refused root rows, 0 wrong; one secant row, 1/((a + a·sec)^(5/2)·(c + d·sec)³), now times out in the reduction (its algebraic integral in t is slow typed directly too).
 
 On the tan route, a radicand with parameters that is not an even quadratic, with 1 + t² left in the rational part's denominator, is refused at once. The root paths would meet quartics they cannot split: sqrt(a + b·tan) needs sqrt(a ± i·b). That turned 13 slow refusals into instant ones. The guard is limited to radicands with parameters. Without parameters, such as sqrt(tan x), the quartics split over Q, and a broader guard cost 134 solves in one run.
+
+**In `paramsqfree.c`** the same quartic is declined when the normalized radicand has parameters and an x term beside a quadratic divisor: a written factor with parameters whose squarefree part has degree 2 (a + c·x²; not x² or (d + e·x)²), or a fraction's parameter-free primitive denominator (dx/dt = 2/((1 + t²)·f)). Counting every fraction's denominator cost 269 solves (x·(1 + a·x) after exp(2·atanh(a·x)) is rewritten splits). The rational part is built over pairwise coprime bases (a common factor g of p^k and q^j splits them into g^(j+k), (q/g)^j, (p/g)^k), so no gcd of the large powers is taken: (c + d·sin)^(−9/2) under tan(H/2) made powers of quartics in four letters whose gcds took minutes; a size bound in its place cost 670 solves.
+
+**A divisor sharing a factor with Q (`paramquad.c`).** When a root-free factor written beside the root shares a factor with Q, b·y is written (b·Q)/y first, so the factor cancels in K(x): sqrt(b − b·x²)/(1 − x²) = b/sqrt(b − b·x²). Under Euler the factor met a quartic. Q's own powers ((a + b·x + c·x²)^(5/2)) are not rewritten, which would merge the written divisors into one fraction and lose their hints.
 
 **The reduction to simple poles first (`paramquadred.c`).** Euler's substitution turns a pole of order k at a linear factor into a fraction in t of degree about 2k. With 5 or 6 letters, the multivariate gcds of that fraction took more than 10 s. So the integrand is first written a + b·y, y = sqrt(Q), and b·Q = N/D over K. Then D splits as D⁻·D*:
 - **D\*:** the squarefree part of D away from Q's factors.

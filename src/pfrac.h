@@ -13,6 +13,7 @@ typedef struct PFrac {
 
 PFrac pq_from_mp(MPoly num);                            // num/1, num taken
 bool  pq_make(MPoly num, MPoly den, PFrac* out);        // num/den reduced, both taken; false when den = 0
+PFrac pq_coprime(MPoly num, MPoly den);               // num/den known coprime, den ≠ 0: normalized, no gcd
 PFrac pq_const_si(long c);
 PFrac pq_copy(const PFrac* a);
 void  pq_free(PFrac* a);

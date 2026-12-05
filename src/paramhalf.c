@@ -206,6 +206,15 @@ static Expr* constant_ratio(const HalfRoots* R) {
     return out;
 }
 
+bool param_half_angle_roots(const Expr* e) {
+    char tau = param_spare_letter(e);
+    HalfRoots R = { .n = 0, .failed = false };
+    if (tau) collect_roots(e, 1, tau, &R);
+    bool all = tau && !R.failed && R.n > 0;
+    roots_free(&R);
+    return all;
+}
+
 bool integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     char tau = param_spare_letter(e);
     HalfRoots R = { .n = 0, .failed = false };
