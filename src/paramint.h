@@ -143,6 +143,9 @@ const Expr* param_single_inverse(const Expr* e);
 // ∫ f dx by u = F(L) for asin, acos, asinh or acosh of a linear L, f rational in x, F(L) and the matching square root
 // (paraminvsub.c); false with out->reason
 bool  param_inverse_by_substitution(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// ∫ A + B·F(g) dx by parts with A and B algebraic (roots allowed), G = ∫ B one algebraic case (paraminvalg.c); false
+// otherwise
+bool  param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx when every root is B^(k/2) with B a constant times a square (κ·(1 ± cos θ), κ·(1 ± sin θ), κ·(1 − sin² θ)):
 // the roots written w^k, the integral times Π B^(k/2)/w^k (paramhalf.c); false with out->reason
 bool  integrate_half_angle(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
@@ -161,6 +164,8 @@ MPoly param_sign_key(const struct PFrac* q, int* unit);
 bool  param_trinomial_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
 // c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
 Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
+// ∫ a sum term by term (2 to 8 terms), the cases the cross product of the terms' (paramsum.c); false otherwise
+bool  integrate_sum_termwise(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx by u = x^n when x·f = H(x^n) for any f (roots and functions too), after every route refuses (parampow.c)
 bool  integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back) (parampow.c)

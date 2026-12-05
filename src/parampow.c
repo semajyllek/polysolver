@@ -184,13 +184,29 @@ static void fold_gcd(long* g, long k) {
     *g = a;
 }
 
-// the gcd of every exponent of x in e into *g; false for a node it cannot read (a RootSum, a polynomial node)
+// a polynomial or rational-function node (numbers only) as a fraction
+static bool numeric_fraction(const Expr* e, PFrac* out) {
+    const char* why = NULL;
+    return (e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN) && param_to_pfrac(e, out, &why);
+}
+
+// the gcd of every exponent of x in the fraction into *g
+static void fraction_gcd(const PFrac* f, long* g) {
+    int n = (int)*g;
+    exponent_gcd(&f->num, &n);
+    exponent_gcd(&f->den, &n);
+    *g = n;
+}
+
+// the gcd of every exponent of x in e into *g; false for a node it cannot read (a RootSum)
 static bool tree_gcd(const Expr* e, long* g) {
     long k;
+    PFrac f;
     if (x_power(e, &k)) { fold_gcd(g, k); return true; }
+    if (numeric_fraction(e, &f)) { fraction_gcd(&f, g); pq_free(&f); return true; }
     switch (e->type) {
         case EXPR_CONST: case EXPR_PARAM: case EXPR_TRIG: return true;
-        case EXPR_PFRAC: { int n = (int)*g; exponent_gcd(&e->pfrac->num, &n); exponent_gcd(&e->pfrac->den, &n); *g = n; return true; }
+        case EXPR_PFRAC: fraction_gcd(e->pfrac, g); return true;
         case EXPR_BINOP: return tree_gcd(e->binop.left, g) && tree_gcd(e->binop.right, g);
         case EXPR_NEG: return tree_gcd(e->operand, g);
         case EXPR_LN: return tree_gcd(e->ln_arg, g);
@@ -200,10 +216,36 @@ static bool tree_gcd(const Expr* e, long* g) {
     }
 }
 
+// the lowest power of x in every term of p
+static int lowest_x(const MPoly* p) {
+    int k = p->n ? p->t[0].e['x' - 'a'] : 0;
+    for (int i = 1; i < p->n; i++) if (p->t[i].e['x' - 'a'] < k) k = p->t[i].e['x' - 'a'];
+    return k;
+}
+
+// p / x^k (every term divisible)
+static MPoly x_divided(const MPoly* p, int k) {
+    MPoly out = mv_copy(p);
+    for (int i = 0; i < out.n; i++) out.t[i].e['x' - 'a'] -= k;
+    return out;
+}
+
+// a fraction x^j·N/(x^i·D) as N/D, j − i into *m with the sign
+static Expr* fraction_without_x(const PFrac* f, int sign, long* m) {
+    int j = lowest_x(&f->num), i = lowest_x(&f->den);
+    *m += sign * (j - i);
+    PFrac out;
+    pq_make(x_divided(&f->num, j), x_divided(&f->den, i), &out);
+    return param_expr(out);
+}
+
 // the monomial factors x^k of f's top-level product summed into *m (divisors negative), each replaced by 1
 static Expr* without_monomials(const Expr* e, int sign, long* m) {
     long k;
     if (x_power(e, &k)) { *m += sign * k; return create_const(1); }
+    if (e->type == EXPR_PFRAC) return fraction_without_x(e->pfrac, sign, m);   // x/(c·d·x² + c²)
+    PFrac f;
+    if (numeric_fraction(e, &f)) { Expr* out = fraction_without_x(&f, sign, m); pq_free(&f); return out; }   // x as a polynomial node
     if (e->type == EXPR_NEG) return create_neg(without_monomials(e->operand, sign, m));
     if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) {
         Expr* l = without_monomials(e->binop.left, sign, m);
@@ -213,16 +255,21 @@ static Expr* without_monomials(const Expr* e, int sign, long* m) {
     return expr_copy(e);
 }
 
+// a fraction with x^k → x^(k/n)
+static Expr* deflated_fraction(const PFrac* f, long n) {
+    PFrac p;
+    pq_make(deflated(&f->num, (int)n), deflated(&f->den, (int)n), &p);
+    return param_expr(p);
+}
+
 // x^k → x^(k/n) everywhere (every k a multiple of n)
 static Expr* deflated_tree(const Expr* e, long n) {
     long k;
+    PFrac f;
     if (x_power(e, &k)) return k == n ? create_var("x") : create_pow(create_var("x"), create_const(k / n));
+    if (numeric_fraction(e, &f)) { Expr* out = deflated_fraction(&f, n); pq_free(&f); return out; }
     switch (e->type) {
-        case EXPR_PFRAC: {
-            PFrac p;
-            pq_make(deflated(&e->pfrac->num, (int)n), deflated(&e->pfrac->den, (int)n), &p);
-            return param_expr(p);
-        }
+        case EXPR_PFRAC: return deflated_fraction(e->pfrac, n);
         case EXPR_BINOP: return create_binop_expr(e->binop.op, deflated_tree(e->binop.left, n), deflated_tree(e->binop.right, n));
         case EXPR_NEG: return create_neg(deflated_tree(e->operand, n));
         case EXPR_LN: return create_ln(deflated_tree(e->ln_arg, n));

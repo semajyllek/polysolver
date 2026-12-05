@@ -569,6 +569,13 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - Even integrands without the x (1/(a + c·x⁴), x²/(a + b·x² + c·x⁴)) are not of this form: they need the quartic's factors over an extension (sqrt(b² − 4ac), a^(1/4)), not done.
 - **Benchmark (targeted judge, 2,526 refused rows, 500 solved):** 449 newly solved, 0 wrong.
 
+**Inverse functions beside roots by parts (`paraminvalg.c`) and sums term by term (`paramsum.c`).** When the rational split and u = F(L) refuse f = A + B·F(g), F is replaced by a spare letter that must occur linearly: not in a denominator, a root, a power or a function. B is its coefficient and A the free part, both read off the tree, and g must be rational. G = ∫ B must be one case with no ln, atan, inverse function, exp, sin or cos. Then ∫ f = G·F(g) + ∫ (A − G·F'(g)), the rest through every route with G's conditions added.
+- (a + b·asin(c·x))/(d − c²·d·x²)^(3/2): G = x/(d·sqrt(d − c²·d·x²)), and G·F' has proportional roots that paramratio.c merges. acos(a·x)/(c + d·x²)^(3/2): G·F' is x·sqrt(c + d·x²)/sqrt(1 − a²x²) over a quadratic, a quadratic root in u = x².
+- A rest A − G·F' is a sum, which the router may refuse whole. `integrate_at` then integrates a non-rational sum of 2 to 8 terms term by term (after u = x^n). The cases are the cross product of the terms' cases with their signs joined; `merge_equal_cases` drops contradictory ones and joins equal answers. This can exceed 3 keys, unlike one answer's own splits.
+- u = x^n takes x^k out of PFrac, polynomial and rational-function nodes as well (an answer's x/(c·d·x² + c²)).
+- G with asin (∫ (d − c²·d·x²)^(5/2)/x²) is refused: the answer needs asin².
+- **Benchmark (targeted judge, the 7,458 rows of the last section and the 601 with fractional exponents and elementary answers):** 362 newly solved, 0 wrong, no new timeout, earlier answers unchanged apart from added special-value lines.
+
 **u = x^n for any integrand (`parampow.c`).** When every route has refused a non-rational f, `integrate_at` tries f = x^(n−1)·G(x^n) with G any expression. The monomial factors x^k of f's top-level product give m (divisors negative), and n is the gcd of m + 1 with every exponent of x elsewhere: inside sums, roots, fractional powers and functions, and in PFrac nodes. A node it cannot read (a RootSum) or a bare x inside a sum gives n = 1. Then ∫ f dx = ∫ u^((m+1)/n)·G(u)/(n·u) du through every route, u = x^n put back and nested powers folded.
 - 1/(x⁷·sqrt(a + b·x³)) is a linear root in u = x³; x⁵/((d + z·x²)·sqrt(a + b·x² + c·x⁴)) a quadratic root in u = x²; x³·asin(c + d·x²) asin of a line.
 - Rational f are left to the rational route's own u = (x + s)^n.

@@ -344,6 +344,8 @@ bool integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, Par
     *out = (ParamIntegral){ 0 };
     if (param_inverse_by_substitution(e, assume, out)) return true;
     *out = (ParamIntegral){ 0 };
+    if (param_inverse_algebraic_parts(e, assume, out)) return true;   // A and B with roots (paraminvalg.c)
+    *out = (ParamIntegral){ 0 };
     out->reason = why;
     return false;
 }

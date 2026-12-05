@@ -1484,6 +1484,22 @@ static void test_reg_param_power_substitution(void) {
     printf("  test_reg_param_power_substitution PASSED (3 answers, 1 refused)\n");
 }
 
+// by parts with algebraic A and B: G = ∫ B one algebraic case, the rest A − G·F' through every route, a sum term by
+// term when the router refuses it whole (the cases the cross product); x^k pulled out of fraction nodes for u = x^n
+static void test_reg_param_algebraic_parts(void) {
+    char* asin = param_integral_str("(a+b*asin(c*x))/(d-c^2*d*x^2)^(3/2)", NULL);
+    assert(asin && strstr(asin, "asin(c * x)") && strstr(asin, "provided "));
+    free(asin);
+    char* acos = param_integral_str("acos(a*x)/(c+d*x^2)^(3/2)", NULL);     // the rest rational in u = x²
+    assert(acos && strstr(acos, "acos(a * x)") && strstr(acos, "if a^2*d < 0: "));
+    free(acos);
+    char* special = param_integral_str("(a+b*x^2)^(1/3)/x", NULL);          // a = 0: (b·x²)^(1/3)/x, u = x²
+    assert(special && strstr(special, "if a = 0 and b != 0: 3/2 * (b * x^2)^(1/3)"));
+    free(special);
+    assert(!param_integral_str("(a+b*asin(c*x))*(d-c^2*d*x^2)^(5/2)/x^2", NULL));   // G with asin: asin² needed
+    printf("  test_reg_param_algebraic_parts PASSED (3 answers, 1 refused)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -1597,8 +1613,10 @@ static void test_reg_param_normalized_roots(void) {
     expect_str(param_integral_str("sqrt(b/x^2)", NULL),                     // x / ((1) / (x)) parenthesized, never x / (1) / (x)
                "sqrt(b / x^2) / ((1) / (x)) * ln(abs(x))");
     assert(!param_integral_str("1/((d+z*x)^(3/2)*sqrt(f+g*x)*(a+c*x^2))", NULL));   // Euler's quartic: refused at once
-    assert(!param_integral_str("(cos(c+d*x)/sin(c+d*x))/(a+b/cos(c+d*x))^(3/2)", NULL));   // gcd(D, D') of degree 8 over a, b, z:
-    printf("  test_reg_param_normalized_roots PASSED (5 answers, 2 refused)\n");          // modular (few points), not minutes of PRS
+    char* secant = param_integral_str("(cos(c+d*x)/sin(c+d*x))/(a+b/cos(c+d*x))^(3/2)", NULL);   // gcd(D, D') of degree 8:
+    assert(secant && strstr(secant, "tan(1/2*d*x + 1/2*c)"));                // modular (few points); now answered term by term
+    free(secant);
+    printf("  test_reg_param_normalized_roots PASSED (6 answers, 1 refused)\n");
 }
 
 // a random product of square roots of two linear expressions, or of x and a quadratic
@@ -4853,6 +4871,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_scaled_parts);
     RUN(test_reg_param_trinomials);
     RUN(test_reg_param_any_power_substitution);
+    RUN(test_reg_param_algebraic_parts);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

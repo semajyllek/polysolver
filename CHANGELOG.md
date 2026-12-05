@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Inverse functions beside roots by parts, and sums term by term (parameters):**
+  `(a+b*asin(c*x))/(d-c^2*d*x^2)^(3/2)`, `acos(a*x)/(c+d*x^2)^(3/2)`, `x*(a+b*acosh(c*x))/(d-c^2*d*x^2)^(3/2)`,
+  `(a+b*asin(c*x))/(d+z*x^2)^(7/2)`.
+  - **How** (`paraminvalg.c`): f = A + B·F(g) with A and B algebraic (roots allowed), F read as a letter that must
+    occur linearly; G = ∫ B one algebraic case, then G·F(g) + ∫ (A − G·F'(g)) through every route. Last among the
+    inverse-function routes.
+  - **Sums term by term** (`paramsum.c`): a sum the router refuses whole is integrated term by term, the cases the
+    cross product of the terms' (contradictory ones dropped). u = x^n now also takes x^k out of fraction and
+    polynomial nodes, so special values such as `(b*x^2)^(1/3)/x` at a = 0 integrate too.
+  - **Rubi with parameters kept (targeted judge, 8,059 rows):** 362 newly solved, 0 wrong, no new timeout; earlier
+    answers unchanged apart from added special-value lines.
+
 - **u = x^n for any integrand (parameters):** `1/(x^7*sqrt(a+b*x^3))`, `x/sqrt(a+b*x^4)`,
   `x^5/((d+z*x^2)*sqrt(a+b*x^2+c*x^4))`, `x^5/((a+b*x^3)*(c+d*x^3)^(3/2))`, `x^3*(a+b*asin(c+d*x^2))`.
   - **How** (`parampow.c`): once every route refuses f, f = x^(n−1)·G(x^n) is read off the tree (the top-level

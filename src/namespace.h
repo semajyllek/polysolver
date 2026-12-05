@@ -184,6 +184,7 @@
 #define integrate_sqrt_shifted psi_integrate_sqrt_shifted
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_substituted psi_integrate_substituted
+#define integrate_sum_termwise psi_integrate_sum_termwise
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
 #define is_inverse_function psi_is_inverse_function
@@ -321,6 +322,7 @@
 #define param_has_root psi_param_has_root
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
+#define param_inverse_algebraic_parts psi_param_inverse_algebraic_parts
 #define param_inverse_by_substitution psi_param_inverse_by_substitution
 #define param_join psi_param_join
 #define param_lines psi_param_lines

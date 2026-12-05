@@ -948,6 +948,7 @@ static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) 
         free_param_integral(out);
         *out = (ParamIntegral){ 0 };
         ok = integrate_any_power_substituted(e, level->assume, out);
+        if (!ok) { *out = (ParamIntegral){ 0 }; ok = integrate_sum_termwise(e, level->assume, out); }   // linearity
         if (!ok) out->reason = why;
     }
     if (ok) merge_equal_cases(out);                     // b > 0 and b < 0 with one answer: one case
