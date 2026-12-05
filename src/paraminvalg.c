@@ -130,12 +130,28 @@ static bool coeffs_of(const Expr* e, char letter, Coeffs* out) {
     return e->type == EXPR_BINOP && coeffs_binop(e, letter, out);
 }
 
+// c + sign·g²
+static PFrac shifted_square(long c, const PFrac* g, int sign) {
+    PFrac g2 = pq_mul(g, g), k = pq_const_si(c), out = pq_add(&k, &g2, sign);
+    pq_free(&g2); pq_free(&k);
+    return out;
+}
+
 // --- G = ∫ B_n ---
 
 // whether e is algebraic: no ln, atan, inverse function, exp, sin or cos
 static bool algebraic(const Expr* e) {
     return !expr_has_ln(e) && !expr_has_atan(e) && !expr_has_inverse(e) && !expr_has_exp(e) && !expr_has_trig(e);
 }
+
+// the pieces of f = Σ B_k·F(g)^k
+typedef struct {
+    Coeffs b;
+    PFrac g;
+    const Expr* node;
+} Parts;
+
+static void parts_free(Parts* p) { coeffs_free(&p->b); pq_free(&p->g); }
 
 // G = ∫ B_n, its conditions, and for atan and atanh with B_n = G' + κ·F' the extra term κ·F^(n+1)/(n+1)
 typedef struct {
@@ -151,12 +167,74 @@ static void cofactor_free(Cofactor* c) {
     free_param_integral(&c->conditions);
 }
 
-// G = ∫ B as one algebraic case; false otherwise
-static bool cofactor(const Expr* b, const ParamAssumptions* assume, Cofactor* c) {
-    if (!integrate_params_generic(b, assume, &c->conditions)) return false;
-    bool ok = c->conditions.n_cases == 1 && c->conditions.cases[0].n_signs == 0 && algebraic(c->conditions.cases[0].answer);
-    if (ok) c->G = expr_copy(c->conditions.cases[0].answer);
+// whether e reads as the fraction p
+static bool reads_as(const Expr* e, const PFrac* p) {
+    PFrac q;
+    const char* why = NULL;
+    if (!param_to_pfrac(e, &q, &why)) return false;
+    bool same = pq_eq(&q, p);
+    pq_free(&q);
+    return same;
+}
+
+// whether e is ln|sqrt(g² ± 1) + g|: asinh(g) (+), and acosh(g) (−) wherever acosh(g) is real (g ≥ 1)
+static bool log_form_of(const Expr* e, const Expr* node, const PFrac* g) {
+    if (e->type != EXPR_LN || (node->type != EXPR_ASINH && node->type != EXPR_ACOSH)) return false;
+    const Expr* sum = e->ln_arg;
+    if (sum->type != EXPR_BINOP || sum->binop.op != OP_ADD) return false;
+    const Expr* root = sum->binop.left->type == EXPR_SQRT ? sum->binop.left : sum->binop.right;
+    const Expr* other = root == sum->binop.left ? sum->binop.right : sum->binop.left;
+    PFrac r = shifted_square(node->type == EXPR_ASINH ? 1 : -1, g, 1);
+    bool ok = root->type == EXPR_SQRT && reads_as(root->fn_arg, &r) && reads_as(other, g);
+    pq_free(&r);
     return ok;
+}
+
+// e with every F(g) of the given type and argument (read as a fraction), or its log form, replaced by the letter
+static Expr* node_lettered(const Expr* e, const Expr* node, const PFrac* g, char letter) {
+    if ((e->type == node->type && reads_as(e->fn_arg, g)) || log_form_of(e, node, g)) {
+        char name[2] = { letter, 0 };
+        return create_var(name);
+    }
+    switch (e->type) {
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, node_lettered(e->binop.left, node, g, letter), node_lettered(e->binop.right, node, g, letter));
+        case EXPR_NEG: return create_neg(node_lettered(e->operand, node, g, letter));
+        default: return expr_copy(e);
+    }
+}
+
+// the answer A of ∫ B_n as G0 + κ·F(g), G0 algebraic and κ in K: c->G = G0, c->extra = κ·F^(n+1)/(n+1); false otherwise
+static bool split_on_node(const Expr* answer, const Parts* p, Cofactor* c) {
+    char letter = param_spare_letter(answer);
+    if (!letter) return false;
+    Expr* lettered = node_lettered(answer, p->node, &p->g, letter);
+    Coeffs k;
+    bool ok = algebraic(lettered) && coeffs_of(lettered, letter, &k);
+    free_expr(lettered);
+    if (!ok) return false;
+    PFrac kappa;
+    const char* why = NULL;
+    ok = k.degree == 1 && k.c[1] && param_to_pfrac(k.c[1], &kappa, &why);
+    if (ok && pq_has_x(&kappa)) { pq_free(&kappa); ok = false; }
+    if (ok) {
+        PFrac top = pq_const_si(p->b.degree + 1), scaled;
+        pq_div(&kappa, &top, &scaled);
+        pq_free(&top); pq_free(&kappa);
+        c->G = k.c[0] ? expr_copy(k.c[0]) : create_const(0);
+        c->extra = create_mul(param_expr(scaled), create_pow(expr_copy(p->node), create_const(p->b.degree + 1)));
+    }
+    coeffs_free(&k);
+    return ok;
+}
+
+// G = ∫ B_n as one case: algebraic, or G0 + κ·F(g) (∫ sqrt(1 − c²x²)/x² beside asin(c·x)); false otherwise
+static bool cofactor(const Parts* p, const ParamAssumptions* assume, Cofactor* c) {
+    if (!integrate_params_generic(p->b.c[p->b.degree], assume, &c->conditions)) return false;
+    if (c->conditions.n_cases != 1 || c->conditions.cases[0].n_signs != 0) return false;
+    const Expr* answer = c->conditions.cases[0].answer;
+    if (algebraic(answer)) { c->G = expr_copy(answer); return true; }
+    ExprType t = p->node->type;                        // atan, atanh: limited integration instead (one form)
+    return t != EXPR_ATAN && t != EXPR_ATANH && split_on_node(answer, p, c);
 }
 
 // the parameter content of p's denominator as conditions (letters split off, radical: answer_nonzero's form)
@@ -172,12 +250,6 @@ static void denominator_condition(ParamIntegral* conditions, const PFrac* p) {
     mv_free(&content);
 }
 
-// c + sign·g²
-static PFrac shifted_square(long c, const PFrac* g, int sign) {
-    PFrac g2 = pq_mul(g, g), k = pq_const_si(c), out = pq_add(&k, &g2, sign);
-    pq_free(&g2); pq_free(&k);
-    return out;
-}
 
 // lc(d)^m·a mod d in x, m = top − deg d + 1 whatever a is (so linear in a); a polynomial of degree <= top
 static MPoly pseudo_remainder(const MPoly* a, const MPoly* d, int top) {
@@ -272,14 +344,6 @@ static bool limited_cofactor(const Expr* b, ExprType type, const PFrac* g, int n
     return true;
 }
 
-// the pieces of f = Σ B_k·F(g)^k
-typedef struct {
-    Coeffs b;
-    PFrac g;
-    const Expr* node;
-} Parts;
-
-static void parts_free(Parts* p) { coeffs_free(&p->b); pq_free(&p->g); }
 
 // F(g)^k (a copy of the node), NULL for k = 0
 static Expr* node_power(const Expr* node, int k) {
@@ -381,10 +445,8 @@ static bool vanishing_node(const Parts* p) {
     return pq_is_zero(&p->g) && (t == EXPR_ATAN || t == EXPR_ATANH || t == EXPR_ASIN || t == EXPR_ASINH);
 }
 
-bool param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    if (derivative_divides(e, assume, out)) return true;
-    free_param_integral(out);
-    *out = (ParamIntegral){ 0 };
+// ∫ f by parts, one power at a time
+static bool by_powers(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Parts p;
     if (!parts_of(e, &p)) return false;
     if (vanishing_node(&p)) {                          // F(0) = 0 (a special value): f = B_0
@@ -395,9 +457,8 @@ bool param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume
         return done;
     }
     Cofactor c = { NULL, NULL, { 0 }, p.node };
-    const Expr* b = p.b.c[p.b.degree];
-    bool ok = cofactor(b, assume, &c);                 // ∫ B_n algebraic, else B_n = G' + κ·F'
-    if (!ok) { cofactor_free(&c); c = (Cofactor){ NULL, NULL, { 0 }, p.node }; ok = limited_cofactor(b, p.node->type, &p.g, p.b.degree, &c); }
+    bool ok = cofactor(&p, assume, &c);                // ∫ B_n algebraic (or G0 + κ·F), else B_n = G' + κ·F'
+    if (!ok) { cofactor_free(&c); c = (Cofactor){ NULL, NULL, { 0 }, p.node }; ok = limited_cofactor(p.b.c[p.b.degree], p.node->type, &p.g, p.b.degree, &c); }
     if (ok) with_constant(&c.G, p.node->type, &p.g);
     ok = ok && assembled(&p, &c, assume, out);
     if (ok) conditions_added(out, &c.conditions);
@@ -405,4 +466,39 @@ bool param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume
     if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; }
     parts_free(&p);
     return ok;
+}
+
+// F's radicand R (1 − g², 1 + g², g² − 1) for asin, acos, asinh, acosh; false for atan and atanh
+static bool radicand_of(const Expr* node, PFrac* r) {
+    PFrac g;
+    const char* why = NULL;
+    ExprType t = node->type;
+    if (t == EXPR_ATAN || t == EXPR_ATANH || !param_to_pfrac(node->fn_arg, &g, &why)) return false;
+    *r = t == EXPR_ASINH ? shifted_square(1, &g, 1) : t == EXPR_ACOSH ? shifted_square(-1, &g, 1) : shifted_square(1, &g, -1);
+    pq_free(&g);
+    return true;
+}
+
+// ∫ f with roots proportional to F's radicand merged onto it ((d − c²·d·x²)^(3/2) beside asin(c·x)), by parts
+static bool merged_by_powers(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    const Expr* node = param_single_inverse(e);
+    PFrac r;
+    if (!node || !radicand_of(node, &r)) return false;
+    ParamMerge m = { NULL, NULL };
+    bool ok = param_merge_onto(e, &r, &m);
+    pq_free(&r);
+    ok = ok && by_powers(m.rewritten, assume, out);
+    if (ok) param_merge_apply(&m, out);
+    param_merge_free(&m);
+    return ok;
+}
+
+bool param_inverse_algebraic_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    if (derivative_divides(e, assume, out)) return true;
+    free_param_integral(out);
+    *out = (ParamIntegral){ 0 };
+    if (by_powers(e, assume, out)) return true;
+    free_param_integral(out);
+    *out = (ParamIntegral){ 0 };
+    return merged_by_powers(e, assume, out);
 }

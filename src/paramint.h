@@ -135,6 +135,8 @@ bool  integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, Pa
 char  param_spare_letter(const Expr* e);
 // ∫ A + B·F(g) dx for one inverse function F (asin .. atanh, atan) with parameters, by parts (paraminv.c); false with
 // out->reason
+// e with every atanh(tanh(H)) (tanh written with exp) replaced by H; *changed set when one was
+Expr* param_inverse_compositions(const Expr* e, bool* changed);
 bool  integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // e with every inverse-function node printing as text replaced by the letter named (paraminv.c)
 Expr* param_with_letter(const Expr* e, const char* text, const char* letter);

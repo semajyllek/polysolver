@@ -961,5 +961,9 @@ bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, Par
 }
 
 bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    return integrate_at(e, &(Level){ assume, 0 }, out);
+    bool changed = false;
+    Expr* plain = param_inverse_compositions(e, &changed);   // atanh(tanh(H)) = H first
+    bool ok = integrate_at(changed ? plain : e, &(Level){ assume, 0 }, out);
+    free_expr(plain);
+    return ok;
 }

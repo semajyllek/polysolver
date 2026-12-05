@@ -334,6 +334,51 @@ static bool exp_of_inverse(const Expr* e, const ParamAssumptions* assume, ParamI
     return ok;
 }
 
+// --- atanh(tanh(H)) = H ---
+
+// whether e is exp(A) (*arg = A)
+static bool exp_of(const Expr* e, const Expr** arg) {
+    if (e->type != EXPR_EXP) return false;
+    *arg = e->fn_arg;
+    return true;
+}
+
+// whether e prints like −A
+static bool negation_of(const Expr* e, const Expr* a) {
+    Expr* minus = create_neg(expr_copy(a));
+    char* text = expr_to_string(minus);
+    bool same = same_text(e, text);
+    free(text); free_expr(minus);
+    return same;
+}
+
+// H when e is tanh(H) written (exp(H) − exp(−H))/(exp(H) + exp(−H)), NULL otherwise
+static const Expr* tanh_argument(const Expr* e) {
+    if (e->type != EXPR_BINOP || e->binop.op != OP_DIV) return NULL;
+    const Expr* up = e->binop.left, *down = e->binop.right, *a, *b, *c, *d;
+    if (up->type != EXPR_BINOP || up->binop.op != OP_SUB || down->type != EXPR_BINOP || down->binop.op != OP_ADD) return NULL;
+    if (!exp_of(up->binop.left, &a) || !exp_of(up->binop.right, &b) || !exp_of(down->binop.left, &c) || !exp_of(down->binop.right, &d)) return NULL;
+    char* ta = expr_to_string(a), *tb = expr_to_string(b);
+    bool same = same_text(c, ta) && same_text(d, tb) && negation_of(b, a);
+    free(ta); free(tb);
+    return same ? a : NULL;
+}
+
+Expr* param_inverse_compositions(const Expr* e, bool* changed) {
+    if (e->type == EXPR_ATANH) {                        // atanh(tanh(H)) = H for every real H
+        const Expr* h = tanh_argument(e->fn_arg);
+        if (h) { *changed = true; return expr_copy(h); }
+    }
+    switch (e->type) {
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, param_inverse_compositions(e->binop.left, changed), param_inverse_compositions(e->binop.right, changed));
+        case EXPR_NEG: return create_neg(param_inverse_compositions(e->operand, changed));
+        case EXPR_LN: return create_ln(param_inverse_compositions(e->ln_arg, changed));
+        case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, param_inverse_compositions(e->fn_arg, changed));
+        default: return expr_copy(e);
+    }
+}
+
 bool integrate_inverse_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     if (expr_has_exp(e)) {                              // exp(2·atanh(a·x)) = (1 + a·x)/(1 − a·x), ...
         if (exp_of_inverse(e, assume, out)) return true;

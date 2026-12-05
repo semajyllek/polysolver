@@ -324,6 +324,7 @@
 #define param_integral_to_string psi_param_integral_to_string
 #define param_inverse_algebraic_parts psi_param_inverse_algebraic_parts
 #define param_inverse_by_substitution psi_param_inverse_by_substitution
+#define param_inverse_compositions psi_param_inverse_compositions
 #define param_join psi_param_join
 #define param_lines psi_param_lines
 #define param_merge_apply psi_param_merge_apply

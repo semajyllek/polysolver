@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Inverse functions beside roots and of tanh (parameters):** `(a+b*asin(c*x))*(d-c^2*d*x^2)^(3/2)/x^4`,
+  `(d+c^2*d*x^2)^(3/2)*(a+b*asinh(c*x))/x^2`, `(d-c^2*d*x^2)^(3/2)*(a+b*acosh(c*x))/x^2`,
+  `atanh(tanh(a+b*x))^(5/2)*x^2` (tanh written with exp, as Rubi's ArcTanh[Tanh[a + b x]] reads).
+  - **How** (`paraminvalg.c`, `paraminv.c`): ∫ B_n = G0 + κ·F(g) (κ in K, F matched also through its log form
+    ln|sqrt(g² ± 1) + g|) adds κ·F^(n+1)/(n+1) to the parts; roots proportional to F's radicand are merged onto it
+    first (`param_merge_onto`); atanh(tanh(H)) = H before routing.
+  - **Rubi with parameters kept (targeted judge, 9,799 rows):** 245 newly solved (223 atanh(tanh), 22 beside roots),
+    0 wrong, no timeout, earlier answers unchanged.
+
 - **Inverse functions to powers (parameters):** `x*(a+b*atan(c*x))^2`, `x^5*(a+b*atanh(c*x))^2`,
   `x*atanh(a*x)^2/(1-a^2*x^2)^2`, `1/((1-a^2*x^2)*atanh(a*x)^2)`, `asin(a*x)^2/x^3`, `(a+b*acosh(1/(c*x)))^3/x^3`.
   - **How** (`paraminvalg.c`): f = Σ B_k·F(g)^k read off the tree; the top power by parts, G·F^n − n·∫ G·F'·F^(n−1),
