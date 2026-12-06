@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters symbolic
 
-polysolver 0.1.0 (636823f) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic --simplify`.
+polysolver 0.1.0 (e97a858) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic --simplify`.
 
 This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* counts the distinct integrands left. An answer is judged at two specializations (all parameters positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must differentiate back to the specialized integrand at 30 digits.
 
@@ -20,17 +20,17 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 | 0 Independent test suites / Timofeev Problems | 705 | 105 | 87 | 0 | 0 | 17 | 0 | 0 | 0 | 0 | 1 | 0 | 83 | 0.4 |
 | 0 Independent test suites / Welz Problems | 99 | 30 | 4 | 0 | 0 | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 13 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 17507 | 13950 | 0 | 0 | 3513 | 0 | 29 | 0 | 0 | 14 | 1 | 80 | 497.1 |
-| 2 Exponentials | 965 | 234 | 63 | 0 | 0 | 171 | 0 | 0 | 0 | 0 | 0 | 0 | 27 | 0.9 |
-| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 3.2 |
-| 4 Trig functions | 22634 | 17653 | 10310 | 0 | 0 | 7245 | 0 | 4 | 0 | 0 | 94 | 0 | 58 | 206.9 |
-| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 17.8 |
-| 6 Hyperbolic functions | 5079 | 3760 | 2159 | 0 | 0 | 1595 | 0 | 0 | 0 | 0 | 6 | 0 | 57 | 30.5 |
-| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 28.8 |
+| 1 Algebraic functions | 25876 | 17507 | 13950 | 0 | 0 | 3513 | 0 | 29 | 0 | 0 | 14 | 1 | 80 | 498.4 |
+| 2 Exponentials | 965 | 234 | 63 | 0 | 0 | 171 | 0 | 0 | 0 | 0 | 0 | 0 | 27 | 0.8 |
+| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 3.1 |
+| 4 Trig functions | 22634 | 17653 | 10310 | 0 | 0 | 7245 | 0 | 4 | 0 | 0 | 94 | 0 | 58 | 203.0 |
+| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 17.7 |
+| 6 Hyperbolic functions | 5079 | 3760 | 2159 | 0 | 0 | 1595 | 0 | 0 | 0 | 0 | 6 | 0 | 57 | 30.3 |
+| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 29.0 |
 | 8 Special functions | 1949 | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 49287 | 30822 | 0 | 0 | 18183 | 9 | 33 | 0 | 0 | 239 | 1 | 63 | 786.1 |
+| **all** | 72678 | 49287 | 30822 | 0 | 0 | 18183 | 9 | 33 | 0 | 0 | 239 | 1 | 63 | 783.2 |
 
-Answer size (leaf count beside Rubi's, 30770 solved answers where both read): 25865 within 2 times Rubi's (84%), 4905 larger; median ratio 1.19. A case split counts its largest case.
+Answer size (leaf count beside Rubi's, 30770 solved answers where both read): 25936 within 2 times Rubi's (84%), 4834 larger; median ratio 1.18. A case split counts its largest case.
 
 Most common refusals:
 
