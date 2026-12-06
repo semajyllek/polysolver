@@ -286,15 +286,31 @@ static bool merged_pair(ParamIntegral* r, int i, int j) {
     return true;
 }
 
+// +1 when p equals q, −1 when p equals −q, 0 otherwise
+static int same_key(const MPoly* p, const MPoly* q) {
+    if (mv_eq(p, q)) return 1;
+    MPoly sum = mv_add(p, q, 1);
+    bool opposite = mv_is_zero(&sum);
+    mv_free(&sum);
+    return opposite ? -1 : 0;
+}
+
 // a case's repeated signs dropped; false when it asks for one key both positive and negative (it never holds: the
-// quadratic path, recursing on a product key such as b·d it cannot assume, splits on it again)
+// quadratic path, recursing on a product key such as b·d it cannot assume, splits on it again), also written as
+// b > 0 and −b > 0 (keys substituted at a special value), or a number with the wrong sign
 static bool consistent_signs(ParamCase* c) {
     int kept = 0;
     for (int k = 0; k < c->n_signs; k++) {
         bool repeat = false, clash = false;
+        const MPoly* p = &c->signs[k].poly;
+        if (mv_is_const(p)) {                           // a number: true (dropped) or false (the case is impossible)
+            int s = mv_is_zero(p) ? 0 : rat_is_negative(&p->t[0].c) ? -1 : 1;
+            if (s == c->signs[k].sign) repeat = true; else clash = true;
+        }
         for (int m = 0; m < kept; m++) {
-            if (!mv_eq(&c->signs[m].poly, &c->signs[k].poly)) continue;
-            if (c->signs[m].sign == c->signs[k].sign) repeat = true; else clash = true;
+            int same = same_key(&c->signs[m].poly, p);
+            if (!same) continue;
+            if (c->signs[m].sign == same * c->signs[k].sign) repeat = true; else clash = true;
         }
         if (clash) {                                   // the rest freed, the kept ones left for drop_case
             for (int m = k; m < c->n_signs; m++) mv_free(&c->signs[m].poly);

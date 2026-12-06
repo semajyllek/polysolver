@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **`--simplify` without parameters; impossible cases dropped.**
+  - **`--simplify`** now also rewrites answers without parameters (the rational, square-root and exp/ln/sin/cos
+    integrators), against the integrand as written: `1/cos(x)*(1-2/cos(x)^2)` gives `-sin(x) / (cos(x)^2)`,
+    `(1+2*x)*(3+5*x)^3` gives `1/500 * (40x + 19) * (5x + 3)^4`. Full run without parameters: 5,854 of 6,539
+    answers within twice Rubi's size (90%, was 88%), every verdict unchanged, 0 wrong, CPU 42 s -> 45 s; with
+    parameters 25,936 (84%), median ratio 1.18. A rewrite is now checked as printed (read back by the parser), and
+    the printer parenthesizes a negated divisor: `x / -2 * y` read back as (x/(−2))·y, which the first run caught as
+    one wrong answer.
+  - **Cases no values satisfy** are dropped: a key and its negative both positive (`b > 0 and -b > 0`, keys
+    substituted at a special value), or a number with the wrong sign. Full symbolic run: 66 answers lose such a case
+    (`if a > 0 and -a > 0` gone, `if a > 0 and -a < 0` now `if a > 0`), nothing else changed, 0 wrong.
+
 - **`--simplify`: shorter answers, in Rubi's forms (parameters).** `integrate "<f>" --simplify` rewrites every answer
   with a set of rules and keeps a rewrite when it is shorter by the benchmark's own count and passes a numeric check:
   `(a+b*x^2)^(9/2)/x^12` gives `-1/11 / (a*x^11) * (b*x^2 + a)^(11/2)`, `sec(f*x)*(1-2*sec(f*x)^2)` gives

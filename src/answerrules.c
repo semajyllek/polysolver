@@ -352,8 +352,18 @@ Expr* answer_in_powers(const PFrac* f, const PFrac* base) {
         pq_make(ck, den, &coeff);
         long j = k - m;                                 // L^j, j < 0 below
         Expr* power = j == 0 ? NULL : labs(j) == 1 ? param_expr(pq_copy(base)) : create_pow(param_expr(pq_copy(base)), create_const(labs(j)));
-        Expr* ce = coefficient_expr(coeff);
-        Expr* term = !power ? ce : j > 0 ? create_mul(ce, power) : create_div(ce, power);
+        PFrac one = pq_const_si(1), minus = pq_const_si(-1);
+        int unit = !power ? 0 : pq_eq(&coeff, &one) ? 1 : pq_eq(&coeff, &minus) ? -1 : 0;   // ±1·L^j: no coefficient
+        pq_free(&one); pq_free(&minus);
+        Expr* term;
+        if (unit) {
+            pq_free(&coeff);
+            term = j > 0 ? power : create_div(create_const(1), power);
+            if (unit < 0) term = create_neg(term);
+        } else {
+            Expr* ce = coefficient_expr(coeff);
+            term = !power ? ce : j > 0 ? create_mul(ce, power) : create_div(ce, power);
+        }
         out = out ? create_add(out, term) : term;
     }
     mv_free(&kappa); mv_free(&q); mv_free(&r); mv_free(&one); mv_free(&y); mv_free(&shifted); mv_free(&rd); mv_free(&sum);
@@ -362,16 +372,20 @@ Expr* answer_in_powers(const PFrac* f, const PFrac* base) {
 
 // a polynomial part (degree >= 2 in x, a denominator free of x) in powers of the base that prints shortest
 static Expr* polynomial_node(const Expr* e, const RuleContext* c) {
-    if (e->type != EXPR_PFRAC || mv_degree(&e->pfrac->den, 'x') > 0 || mv_degree(&e->pfrac->num, 'x') < 2) return NULL;
+    PFrac f;                                            // a fraction node with parameters, or a POLY / RATIONAL_FN without
+    bool node = e->type == EXPR_PFRAC || e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN;
+    if (!node || !rational_of(e, &f)) return NULL;
+    if (mv_degree(&f.num, 'x') < 2) { pq_free(&f); return NULL; }
     Expr* best = NULL;
     int cost = answer_cost(e);
     for (int i = 0; i < c->n_bases; i++) {
-        Expr* t = answer_in_powers(e->pfrac, &c->bases[i]);
+        Expr* t = answer_in_powers(&f, &c->bases[i]);
         if (!t) continue;
         int n = answer_cost(t);
         if (n < cost) { if (best) free_expr(best); best = t; cost = n; }
         else free_expr(t);
     }
+    pq_free(&f);
     return best;
 }
 

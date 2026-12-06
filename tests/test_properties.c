@@ -1733,7 +1733,20 @@ static void test_reg_answer_simplify(void) {
     char* logs = simplified_integral_str("sqrt(c + d*x)/sqrt(a + b*x)");           // the root ratio into the log
     assert(logs && strstr(logs, "ln(abs(sqrt(d*x + c) * sqrt(b*x + a) + "));
     free(logs);
-    printf("  test_reg_answer_simplify PASSED (5 answers)\n");
+    Expr* half = parse_input("(-2 * tan(1/2x)^3 - 2 * tan(1/2x)) / (tan(1/2x)^4 - 2 * tan(1/2x)^2 + 1)");   // no parameters
+    SimplifyDomain none = { NULL, 0, NULL, 0 };
+    Expr* plain = simplify_antiderivative(half, &none, NULL);
+    char* text = expr_to_string(plain);
+    assert(strcmp(text, "-sin(x) / (cos(x)^2)") == 0);
+    free(text); free_expr(plain); free_expr(half);
+    char* impossible = param_integral_str("(cos(c + d*x)/sin(c + d*x))^3*sqrt(a + a*(1/cos(c + d*x)))", NULL);
+    assert(impossible && strstr(impossible, "if a > 0: ") && !strstr(impossible, "a > 0 and -a"));   // a > 0 and −a > 0: no case
+    free(impossible);
+    Expr* negated = create_div(create_var("x"), create_neg(create_mul(create_const(2), create_var("x"))));
+    char* shown = expr_to_string(negated);                                        // a negated divisor in parentheses
+    assert(strstr(shown, " / (-"));
+    free(shown); free_expr(negated);
+    printf("  test_reg_answer_simplify PASSED (7 answers)\n");
 }
 
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over

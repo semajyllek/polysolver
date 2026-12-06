@@ -128,8 +128,12 @@ Expr* answer_factored(const PFrac* f) {
 // a fraction node written factored when that is shorter
 static Expr* factored_node(const Expr* e, const RuleContext* c) {
     (void)c;
-    if (e->type != EXPR_PFRAC) return NULL;
-    Expr* f = answer_factored(e->pfrac);
+    PFrac r;
+    const char* why = NULL;
+    bool node = e->type == EXPR_PFRAC || e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN;
+    if (!node || !param_to_pfrac(e, &r, &why)) return NULL;
+    Expr* f = answer_factored(&r);
+    pq_free(&r);
     if (f && answer_cost(f) >= answer_cost(e)) { free_expr(f); f = NULL; }
     return f;
 }

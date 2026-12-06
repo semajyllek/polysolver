@@ -82,15 +82,16 @@ static int count(const Expr* e) {
     }
 }
 
-// text with "abs(" dropped (one node each, counted in *abs) and "tan(" read as a one-argument function
-static char* countable_text(const char* text, int* abs) {
+// text with "abs(" dropped (one node each, counted in *abs; ln(u) means ln|u| to the parser) and, when counting,
+// "tan(" read as a one-argument function and "pi" as a letter
+static char* countable_text(const char* text, int* abs, bool counting) {
     StrBuf sb = sb_new();
     *abs = 0;
     for (const char* p = text; *p; ) {
         if (strncmp(p, "abs(", 4) == 0) { (*abs)++; sb_append(&sb, "("); p += 4; continue; }
-        bool tan = strncmp(p, "tan(", 4) == 0 && (p == text || p[-1] != 'a');
+        bool tan = counting && strncmp(p, "tan(", 4) == 0 && (p == text || p[-1] != 'a');
         if (tan) { sb_append(&sb, "exp("); p += 4; continue; }   // exp(u): one node and its argument, like tan(u)
-        bool pi = strncmp(p, "pi", 2) == 0 && (p == text || !isalpha((unsigned char)p[-1])) && !isalpha((unsigned char)p[2]);
+        bool pi = counting && strncmp(p, "pi", 2) == 0 && (p == text || !isalpha((unsigned char)p[-1])) && !isalpha((unsigned char)p[2]);
         if (pi) { sb_append(&sb, "p"); p += 2; continue; }      // π: one node, like a letter
         char one[2] = { *p, 0 };
         sb_append(&sb, one);
@@ -99,9 +100,22 @@ static char* countable_text(const char* text, int* abs) {
     return sb_finish(&sb);
 }
 
+Expr* answer_read_back(const Expr* e) {
+    char* text = expr_to_string(e);
+    int abs;
+    char* readable = countable_text(text, &abs, false);
+    free(text);
+    const char* p = readable;
+    Expr* tree = parse_expression(&p);
+    bool whole = tree && *p == '\0';
+    free(readable);
+    if (!whole && tree) { free_expr(tree); tree = NULL; }
+    return tree;
+}
+
 int answer_cost_text(const char* text) {
     int abs;
-    char* readable = countable_text(text, &abs);
+    char* readable = countable_text(text, &abs, true);
     const char* p = readable;
     Expr* tree = parse_expression(&p);                  // quietly: no message for an answer it cannot read
     bool whole = tree && *p == '\0';

@@ -33,7 +33,10 @@ Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr
             Expr* candidate = RULES[i](best, &c);
             if (!candidate) continue;
             int n = answer_cost(candidate);
-            if (n < cost && same_antiderivative(best, candidate, d)) { free_expr(best); best = candidate; cost = n; changed = true; }
+            Expr* printed = n < cost ? answer_read_back(candidate) : NULL;   // checked as printed: no printer ambiguity
+            bool same = printed && same_antiderivative(best, printed, d);
+            if (printed) free_expr(printed);
+            if (same) { free_expr(best); best = candidate; cost = n; changed = true; }
             else free_expr(candidate);
         }
         if (!changed) break;

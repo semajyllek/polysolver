@@ -132,9 +132,18 @@ static int print_and_free(Expr* e) {
     return 0;
 }
 
+// an antiderivative written shorter with --simplify (no parameters: the domain has no conditions), else as it is
+static Expr* simplified(Expr* answer, const Expr* integrand) {
+    if (!simplify_answers || !answer) return answer;
+    SimplifyDomain d = { NULL, 0, NULL, 0 };
+    Expr* s = simplify_antiderivative(answer, &d, integrand);
+    free_expr(answer);
+    return s;
+}
+
 // an antiderivative, a proof that there is none (not an error), or why it was not found; the exit code
-static int print_risch(RischResult r) {
-    if (r.status == RISCH_OK) return print_and_free(r.result);
+static int print_risch(RischResult r, const Expr* integrand) {
+    if (r.status == RISCH_OK) return print_and_free(simplified(r.result, integrand));
     if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }
     char* t = expr_to_string(r.result);
     printf("no elementary antiderivative: the part %s %s\n", t, r.reason + strlen("has no elementary antiderivative "));
@@ -149,7 +158,7 @@ static int handle_exp(const char* action, Expr* raw) {
     Expr* out = NULL;
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
-        rc = print_risch(integrate_exp(raw));
+        rc = print_risch(integrate_exp(raw), raw);
     } else if (expr_has_inverse(raw) || expr_has_atan(raw)) {
         fprintf(stderr, "Error: inverse trig and hyperbolic functions are supported by integrate only, for now.\n");
     } else if (expr_has_numeric_power(raw)) {
@@ -170,7 +179,7 @@ static int handle_sqrt(const char* action, Expr* raw) {
     const char* why = NULL;
     int rc = 1;
     if (strcmp(action, "integrate") == 0) {
-        rc = print_risch(integrate_sqrt(raw));
+        rc = print_risch(integrate_sqrt(raw), raw);
     } else if (strcmp(action, "differentiate") == 0 || strcmp(action, "simplify") == 0) {
         Expr* out = action[0] == 'd' ? differentiate_sqrt(raw, &why) : simplify_sqrt(raw, &why);
         if (out) rc = print_and_free(out);
@@ -302,6 +311,13 @@ int main(int argc, char* argv[]) {
     if (raw && (expr_has_exp(raw) || expr_has_ln(raw) || expr_has_trig(raw) || expr_has_numeric_power(raw) ||
                 expr_has_inverse(raw) || expr_has_atan(raw))) return handle_exp(action, raw);
     Expr* expr = raw ? simplify(raw) : NULL;
+    if (raw && expr && strcmp(action, "integrate") == 0 && simplify_answers) {   // the integrand as written: its factors
+        Expr* integral = simplified(integrate(expr, "x"), raw);
+        free_expr(raw);
+        free_expr(expr);
+        if (!integral) { fprintf(stderr, "Error: could not integrate expression: %s.\n", integrate_error()); return 1; }
+        return print_and_free(integral);
+    }
     free_expr(raw);
     if (expr == NULL) {
         fprintf(stderr, "Error: not a polynomial or rational function "

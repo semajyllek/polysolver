@@ -17,6 +17,8 @@ typedef struct {
 // the size of an answer as the benchmark counts it (SymPy's nodes of the printed answer read back)
 int answer_cost(const Expr* e);
 int answer_cost_text(const char* text);
+// the answer as printed, read back by the parser (NULL when it does not read): what the user sees, for the check
+Expr* answer_read_back(const Expr* e);
 
 // whether new and old differ by a constant on the domain, by d/dx(new − old) at sample points (answercheck.c)
 bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d);

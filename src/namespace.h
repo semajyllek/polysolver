@@ -39,6 +39,7 @@
 #define answer_map psi_answer_map
 #define answer_merge psi_answer_merge
 #define answer_nonzero psi_answer_nonzero
+#define answer_read_back psi_answer_read_back
 #define answer_split psi_answer_split
 #define answer_times psi_answer_times
 #define approx_complex_roots psi_approx_complex_roots
