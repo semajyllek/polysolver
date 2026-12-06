@@ -1625,6 +1625,19 @@ static void test_reg_param_chebyshev(void) {
     printf("  test_reg_param_chebyshev PASSED (3 answers, 1 refused)\n");
 }
 
+// no roots, a denominator of degree >= 3 in t = tan: u = cos H or sin H for integrands odd in the other function, the
+// divisors' images in u as hints (a binomial or an even quartic in u)
+static void test_reg_param_odd_in_u(void) {
+    char* quartic = param_integral_str("sin(x)^5/(a - b*sin(x)^4)", NULL);          // u = cos: an even quartic
+    assert(quartic && strstr(quartic, "1 / b * cos(x)") && strstr(quartic, "sqrt(4*a / b)"));
+    free(quartic);
+    char* cubic = param_integral_str("1/(cos(x)*(a + b*sin(x)^3))", NULL);          // u = sin, split along a + b·u³
+    assert(cubic && strstr(cubic, "ln(abs(sin(x) + 1))") && strstr(cubic, "(a / b)^(1/3)"));
+    free(cubic);
+    assert(!param_integral_str("1/(a + b*cos(x)^6)", NULL));                         // even: degree 6 in tan
+    printf("  test_reg_param_odd_in_u PASSED (2 answers, 1 refused)\n");
+}
+
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
 // K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
 static void test_reg_param_tan_roots(void) {
@@ -5039,6 +5052,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_tan_roots);
     RUN(test_reg_param_hyperbolic_roots);
     RUN(test_reg_param_chebyshev);
+    RUN(test_reg_param_odd_in_u);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

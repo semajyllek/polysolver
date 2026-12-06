@@ -660,6 +660,34 @@ static void product_in_u(const Substitution* S, const Expr* e, long power, Produ
     product_in_u(S, e->binop.right, e->binop.op == OP_DIV ? -power : power, p);
 }
 
+// a divisor's image in u as hints on f: its factors one by one (products and integer powers split), those even in z
+static Expr* divisor_hints(const Substitution* S, const Expr* d, Expr* f) {
+    long k;
+    if (d->type == EXPR_BINOP && (d->binop.op == OP_MUL || d->binop.op == OP_DIV))
+        return divisor_hints(S, d->binop.right, divisor_hints(S, d->binop.left, f));
+    if (integer_power(d, &k)) return divisor_hints(S, d->binop.left, f);
+    PFrac with_z, p;
+    if (param_has_root(d) || !in_t(S, d, &with_z)) return f;
+    if (without_z_square(S, &with_z, &p)) {
+        f = with_hint(f, pq_from_mp(mv_copy(&p.num)));
+        f = with_hint(f, pq_from_mp(mv_copy(&p.den)));
+        pq_free(&p);
+    }
+    pq_free(&with_z);
+    return f;
+}
+
+// the images in u of the quotients' divisors and the powers' bases of e, as hints on f
+// (csc/(a − b·sin⁴) splits along a − b·(1 − u²)²)
+static Expr* hinted_in_u(const Substitution* S, const Expr* e, Expr* f) {
+    if (e->type == EXPR_NEG) return hinted_in_u(S, e->operand, f);
+    if (e->type != EXPR_BINOP) return f;
+    const Expr* divisor = e->binop.op == OP_DIV ? e->binop.right : e->binop.op == OP_POW ? e->binop.left : NULL;
+    if (divisor) f = divisor_hints(S, divisor, f);
+    f = hinted_in_u(S, e->binop.left, f);
+    return e->binop.op == OP_POW ? f : hinted_in_u(S, e->binop.right, f);
+}
+
 // f·dx/du for u = cos H or sin H as rational(u)·Π roots; NULL when f is not such a product
 static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
     Product p = { pq_const_si(1), NULL, false };
@@ -668,21 +696,27 @@ static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
     bool ok = !p.failed && without_z_square(S, &times, &r);    // the whole rational part even in z
     pq_free(&d); pq_free(&times); pq_free(&p.rational);
     if (!ok) { if (p.roots) free_expr(p.roots); return NULL; }
-    Expr* rational = param_expr(r);
+    Expr* rational = hinted_in_u(S, e, param_expr(r));
     return p.roots ? create_mul(rational, p.roots) : rational;
+}
+
+// whether the substitution is u = cos H, sin H, cosh H or sinh H
+static bool u_kind(const Substitution* S) { return S->kind == SUB_COS || S->kind == SUB_SIN || is_hyperbolic(S); }
+
+// u = cos H .. sinh H: the integrand built with dx, odd in the other function
+static bool substituted_in_u(const Substitution* S, const Problem* pr, ParamIntegral* out) {
+    Expr* g = integrand_in_u(S, pr->e);
+    if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }
+    bool ok = integrate_params_generic(g, pr->assume, out);
+    free_expr(g);
+    if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+    return ok;
 }
 
 // with roots: f(t)·dx/dt as an expression, integrated by the router (a root of a linear or quadratic fraction in t)
 static bool substituted_roots(const Substitution* S, const Problem* pr, ParamIntegral* out) {
     if (hopeless(S, pr->e)) { out->reason = "a root of a general quadratic in tan, or over a denominator of degree 3 or more, with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
-    if (S->kind == SUB_COS || S->kind == SUB_SIN || is_hyperbolic(S)) {   // u = cos H .. sinh H: the integrand built with dx
-        Expr* g = integrand_in_u(S, pr->e);
-        if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }
-        bool ok = integrate_params_generic(g, pr->assume, out);
-        free_expr(g);
-        if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
-        return ok;
-    }
+    if (u_kind(S)) return substituted_in_u(S, pr, out);
     if (S->kind == SUB_HALF && param_half_angle_roots(pr->e)) { out->reason = "roots of half-angle squares (their own route)"; return false; }
     Expr* f = expr_in_t(S, pr->e);                      // tan(H/2): radicands ratios of quadratics, normalized by paramsqfree.c
     if (!f) { out->reason = "a root of an expression in exp, sin and cos that t = exp(H) or tan(H) does not make algebraic"; return false; }
@@ -696,6 +730,7 @@ static bool substituted_roots(const Substitution* S, const Problem* pr, ParamInt
 static bool substituted(const Substitution* S, const Problem* pr, ParamIntegral* out) {
     const Expr* e = pr->e;
     const ParamAssumptions* assume = pr->assume;
+    if (u_kind(S) && !param_has_root(e)) return substituted_in_u(S, pr, out);
     if (param_has_root(e)) return substituted_roots(S, pr, out);
     PFrac* f = malloc(sizeof(PFrac));
     if (!integrand_in_t(S, e, f)) { free(f); out->reason = "the substitution does not apply"; return false; }
@@ -704,6 +739,23 @@ static bool substituted(const Substitution* S, const Problem* pr, ParamIntegral*
     bool ok = integrate_params_generic(rational, assume, out);
     free_expr(rational);
     if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+    return ok;
+}
+
+// without roots, after t = tan(H), tan(H/2) or exp(H) refuse: u = cos H, sin H (or cosh H, sinh H) for an integrand odd
+// in the other function, where the denominator in t has degree >= 3 but one in u is a binomial or an even quartic
+// (sin^5/(a − b·sin^4) is −(1 − u²)²/(a − b·(1 − u²)²) du); the first route's reason kept
+static bool rational_in_u(Substitution* S, const Problem* pr, ParamIntegral* out) {
+    const char* why = out->reason;
+    bool ok = false;
+    SubKind first = S->A->has_trig ? SUB_COS : SUB_COSH, last = S->A->has_trig ? SUB_SIN : SUB_SINH;
+    for (SubKind k = first; !ok && k <= last; k++) {
+        free_param_integral(out);
+        *out = (ParamIntegral){ 0 };
+        S->kind = k;
+        ok = substituted(S, pr, out);
+    }
+    if (!ok) out->reason = why;
     return ok;
 }
 
@@ -728,6 +780,7 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
             ok = substituted(&S, &pr, out);
             if (!ok) out->reason = why;                   // the exp route's reason kept
         }
+        if (!ok && !roots && S.z) ok = rational_in_u(&S, &pr, out);   // last: odd rational integrands in u = cos H ..
     } else out->reason = A.why ? A.why : "exp mixed with sin or cos";
     if (A.has_line) pq_free(&A.line);
     rat_clear(&A.step);

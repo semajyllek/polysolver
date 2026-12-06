@@ -738,6 +738,11 @@ The first version took the node's own k, so 1/sqrt(B) came out as twice its inte
 - **Back:** u = (exp(H) ± exp(−H))/2. The exp route's reason is kept when both refuse.
 - **Benchmark (targeted judge, 878 refused rows with exp and a root):** 116 solved, 0 wrong, the slowest 0.05 s.
 
+**u = cos H or sin H without roots (`paramsubst.c`).** When t = tan(H), tan(H/2) or exp(H) refuses a rational integrand in sin and cos (or exp), usually over a denominator of degree >= 3 in t, the u routes are tried last (`rational_in_u`): u = cos H, then u = sin H (u = cosh H, sinh H for exp), for integrands odd in the other function. sin⁵/(a − b·sin⁴) is −(1 − u²)²/(a − b·(1 − u²)²) du, an even quartic for `paramtri.c`; cos⁵/(a + b·sin³) is (1 − u²)²/(a + b·u³), a binomial for `paramscale.c`.
+- **Hints:** each factor of the input's divisors that is even in z is a hint in u (`hinted_in_u`, `divisor_hints`), so csc/(a − b·sin⁴) splits into 1 − u² and a − b·(1 − u²)². This also applies to the u routes with roots.
+- **Reason:** when every u route refuses, the first route's reason is kept.
+- **Benchmark (targeted judge, 4,923 refused rows with exp, sin or cos and no roots):** 68 solved, 0 wrong, the slowest 0.10 s.
+
 **Chebyshev's second case (`paramcheb.c`).** For C·x^m·(a + b·x^n)^p with p = j/N not an integer, n >= 2, and (m + 1)/n + p = k an integer while (m + 1)/n is not (that is the first case, u = x^n in `parampow.c`). Tried in `integrate_any`'s root branch after the square-root routes:
 - **Reading:** the integrand's products, quotients and constant powers are split into a coefficient free of x, powers of x, roots (c·x)^r of one monomial c·x, and powers of one binomial B (`read_factors`); anything else declines. Integrands that u = x^g (g = gcd(n, m + 1)) brings to a linear or quadratic root are left to that route (`power_route`), which answers them more simply.
 - **Scale:** with roots (c·x)^r, w = c·x first: B(w/c) = a + (b/c^n)·w^n, and powers of x a whole number of times c (the factor c^(−m−1) taken out).

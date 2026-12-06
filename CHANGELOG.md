@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Odd trig and hyperbolic integrands over high-degree denominators (parameters):** `sin(c+d*x)^5/(a-b*sin(c+d*x)^4)`,
+  `csc(c+d*x)^3/(a-b*sin(c+d*x)^4)`, `cos(c+d*x)^5/(a+b*sin(c+d*x)^3)`, `tan(x)^3/(a+b*cos(x)^3)`, and the sinh/cosh
+  versions.
+  - **How** (`paramsubst.c`): after t = tan(H), tan(H/2) and exp(H) refuse a rational integrand, u = cos H or sin H
+    (cosh H or sinh H) for integrands odd in the other function, where the denominator in u is a binomial or an even
+    quartic; the input's divisors that are even in z go along as hints in u.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 68 newly solved, 0 wrong, no new timeout, the slowest
+    0.10 s, earlier answers unchanged.
+
 - **Chebyshev's second case (parameters):** `(a+b*x^3)^(2/3)/x^6`, `1/(x^16*(a+b*x^4)^(1/4))`,
   `(a+b*x^2)^(1/3)/(c*x)^(11/3)`, `x^4*(a+b*x^3)^(1/3)`: x^m·(a + b·x^n)^p with (m + 1)/n + p an integer.
   - **How** (new `paramcheb.c`): t = ((a + b·x^n)/x^n)^(1/N) makes the integrand rational in t; the answer's fractions
