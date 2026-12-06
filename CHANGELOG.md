@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Symbolic bases (parameters):** `a^x`, `a^x*b^x*c^x`, `x^2*a^(3*x)`, `z^x/(a+b*z^x)`, `f^x/(a+b*f^(2*x))^2`,
+  `1/(a*f^x+b*f^(-x))^3`, `sqrt(f^x)*(a+b*x)^2`, `d^x*sin(x)`, `1/sqrt(a^(2*x)-1)`.
+  - **How** (`paramexpbase.c`): B^V = exp(V·L) with L a spare letter for ln B, integrated by the exp routes, put
+    back as B^V and ln(B). Conditions Σ k·ln Bᵢ ≠ 0 become Π Bᵢ^k ≠ 1 (a − 1 != 0, a*b − 1 != 0), the special value
+    ln b = 0 becomes b = 1, and each case states B > 0.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 31 newly solved, 0 wrong, no new timeout, earlier
+    answers unchanged.
+
 - **Fractional powers (parameters):** `sqrt(a+b*x^(1/3))`, `x^2*sqrt(b*x^(2/3)+a*x)`,
   `(a^2+2*a*b*x^(1/3)+b^2*x^(2/3))^(5/2)`, `(c*(a+b*x)^(2/3))^(3/2)`, `asin(a*x)^(3/2)/sqrt(c-a^2*c*x^2)`,
   `1/((c+a^2*c*x^2)*atan(a*x)^(3/2))`, `1/(sqrt(c+a^2*c*x^2)*sqrt(asinh(a*x)))`.

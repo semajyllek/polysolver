@@ -119,6 +119,12 @@ typedef struct {
 const char* limited_integral(const LimitedProblem* in, struct PFrac* rational, struct PFrac* d);
 // ∫ f dx with no special values computed (the caller does that on its own integrand)
 bool  integrate_params_generic(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// the same with special values (as integrate_params, without its rewrites)
+bool  integrate_params_top(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// whether e has a power B^V with B in the parameters (no x) and x in V (paramexpbase.c)
+bool  param_has_symbolic_bases(const Expr* e);
+// such an e integrated as exp(V·L), L a spare letter for ln B, and put back; false with out->reason otherwise
+bool  integrate_symbolic_bases(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx by t = exp(H), tan(H) or tan(H/2) when every exp, sin and cos argument is a multiple of one linear H and x is
 // nowhere else (paramsubst.c); false with out->reason
 bool  integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
@@ -133,6 +139,7 @@ bool  integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegr
 bool  integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // a letter that occurs nowhere in e (z, y, w, ... first), 0 when all are taken (paramquad.c)
 char  param_spare_letter(const Expr* e);
+void  param_letters_in(const Expr* e, bool* used);   // the parameters of e marked in used (index letter − 'a')
 // ∫ A + B·F(g) dx for one inverse function F (asin .. atanh, atan) with parameters, by parts (paraminv.c); false with
 // out->reason
 // e with every atanh(tanh(H)) (tanh written with exp) replaced by H; *changed set when one was

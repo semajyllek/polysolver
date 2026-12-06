@@ -173,6 +173,7 @@
 #define integrate_numeric_base psi_integrate_numeric_base
 #define integrate_params psi_integrate_params
 #define integrate_params_generic psi_integrate_params_generic
+#define integrate_params_top psi_integrate_params_top
 #define integrate_poly psi_integrate_poly
 #define integrate_power_substituted psi_integrate_power_substituted
 #define integrate_quadratic_root psi_integrate_quadratic_root
@@ -185,6 +186,7 @@
 #define integrate_sqrt_substituted psi_integrate_sqrt_substituted
 #define integrate_substituted psi_integrate_substituted
 #define integrate_sum_termwise psi_integrate_sum_termwise
+#define integrate_symbolic_bases psi_integrate_symbolic_bases
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
 #define is_inverse_function psi_is_inverse_function
@@ -320,6 +322,7 @@
 #define param_fraction_expr psi_param_fraction_expr
 #define param_half_angle_roots psi_param_half_angle_roots
 #define param_has_root psi_param_has_root
+#define param_has_symbolic_bases psi_param_has_symbolic_bases
 #define param_hints psi_param_hints
 #define param_integral_to_string psi_param_integral_to_string
 #define param_inverse_algebraic_parts psi_param_inverse_algebraic_parts
@@ -327,6 +330,7 @@
 #define param_inverse_compositions psi_param_inverse_compositions
 #define param_inverse_divides psi_param_inverse_divides
 #define param_join psi_param_join
+#define param_letters_in psi_param_letters_in
 #define param_lines psi_param_lines
 #define param_merge_apply psi_param_merge_apply
 #define param_merge_free psi_param_merge_free

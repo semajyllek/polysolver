@@ -828,21 +828,21 @@ static void letters_of_poly(const MPoly* p, bool* used) {
 }
 
 // the parameters of e marked in used
-static void letters_in(const Expr* e, bool* used) {
+void param_letters_in(const Expr* e, bool* used) {
     switch (e->type) {
         case EXPR_PARAM: used[e->var_name[0] - 'a'] = true; return;
         case EXPR_PFRAC: letters_of_poly(&e->pfrac->num, used); letters_of_poly(&e->pfrac->den, used); return;
-        case EXPR_BINOP: letters_in(e->binop.left, used); letters_in(e->binop.right, used); return;
-        case EXPR_NEG: letters_in(e->operand, used); return;
-        case EXPR_LN: letters_in(e->ln_arg, used); return;
-        case EXPR_SQRT: case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: letters_in(e->fn_arg, used); return;
-        default: if (is_inverse_function(e->type)) letters_in(e->fn_arg, used); return;
+        case EXPR_BINOP: param_letters_in(e->binop.left, used); param_letters_in(e->binop.right, used); return;
+        case EXPR_NEG: param_letters_in(e->operand, used); return;
+        case EXPR_LN: param_letters_in(e->ln_arg, used); return;
+        case EXPR_SQRT: case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: param_letters_in(e->fn_arg, used); return;
+        default: if (is_inverse_function(e->type)) param_letters_in(e->fn_arg, used); return;
     }
 }
 
 char param_spare_letter(const Expr* e) {
     bool used[MP_VARS] = { false };
-    letters_in(e, used);
+    param_letters_in(e, used);
     for (const char* l = "zywvutsrqponmlkjhgfdcba"; *l; l++) if (!used[*l - 'a']) return *l;
     return 0;
 }

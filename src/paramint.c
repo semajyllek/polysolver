@@ -960,10 +960,16 @@ bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, Par
     return integrate_at(e, &(Level){ assume, MAX_DEPTH }, out);
 }
 
+bool integrate_params_top(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
+    return integrate_at(e, &(Level){ assume, 0 }, out);
+}
+
 bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     bool changed = false;
     Expr* plain = param_inverse_compositions(e, &changed);   // atanh(tanh(H)) = H first
-    bool ok = integrate_at(changed ? plain : e, &(Level){ assume, 0 }, out);
+    const Expr* f = changed ? plain : e;
+    bool ok = param_has_symbolic_bases(f) ? integrate_symbolic_bases(f, assume, out)   // B^V = exp(V·ln B)
+                                          : integrate_params_top(f, assume, out);
     free_expr(plain);
     return ok;
 }

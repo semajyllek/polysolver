@@ -1556,6 +1556,26 @@ static void test_reg_param_fractional_powers(void) {
     printf("  test_reg_param_fractional_powers PASSED (4 answers)\n");
 }
 
+// powers B^V with a base in the parameters and x in the exponent: exp(V·ln B) with ln B a letter, put back as B^V and
+// ln(B); conditions Σ k·ln Bᵢ ≠ 0 as Π Bᵢ^k ≠ 1, the special value ln b = 0 as b = 1, each case for B > 0; a base
+// assumed negative refused
+static void test_reg_param_symbolic_bases(void) {
+    char* one = param_integral_str("a^x", NULL);
+    assert(one && strstr(one, "if a > 0: 1 / ln(abs(a)) * a^(x)") && strstr(one, "provided a - 1 != 0") && strstr(one, "if a = 1: x"));
+    free(one);
+    char* two = param_integral_str("a^x*b^x", NULL);                        // ln a + ln b ≠ 0: a·b ≠ 1
+    assert(two && strstr(two, "a > 0 and b > 0") && strstr(two, "provided a*b - 1 != 0") && !strstr(two, "if a = "));
+    free(two);
+    char* half = param_integral_str("sqrt(f^x)*(a+b*x)^2", NULL);           // sqrt(f^x) = f^(x/2)
+    assert(half && strstr(half, "f^(1/2x)") && strstr(half, "16*b^2"));
+    free(half);
+    char* trig = param_integral_str("d^x*sin(x)", NULL);
+    assert(trig && strstr(trig, "1 + ln(abs(d))^2"));
+    free(trig);
+    assert(!param_integral_str("a^x", "a < 0"));                             // not real
+    printf("  test_reg_param_symbolic_bases PASSED (4 answers, 1 refused)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -4931,6 +4951,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_inverse_powers);
     RUN(test_reg_param_inverse_compositions);
     RUN(test_reg_param_fractional_powers);
+    RUN(test_reg_param_symbolic_bases);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
