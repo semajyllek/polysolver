@@ -30,6 +30,7 @@
 #include "paramexpr.h"
 #include "paramint.h"
 #include "answersimp.h"
+#include "groebner.h"
 #include "pfrac.h"
 #include "strbuf.h"
 #include <complex.h>
@@ -644,6 +645,112 @@ static void test_prop_mpoly_gcd(void) {
     }
     rng_state = outer;
     printf("  test_prop_mpoly_gcd PASSED (%d nontrivial gcds of %d)\n", nontrivial, TRIALS);
+}
+
+// --- Gröbner bases ---
+
+// the basis of a text in an order, as text; NULL when refused
+static char* basis_str(const char* text, MonoOrder order) {
+    GRing r;
+    GPoly* polys = NULL;
+    int n = 0;
+    const char* why = NULL;
+    assert(gb_parse(text, order, &r, &polys, &n, &why));
+    GBasis g;
+    char* s = groebner_basis(&r, polys, n, &g) ? gb_basis_to_string(&r, &g) : NULL;
+    if (s) free_basis(&g);
+    for (int k = 0; k < n; k++) gp_free(&polys[k]);
+    free(polys);
+    return s;
+}
+
+// the orders tell x·z from y² (x > y > z): lex and grlex put x·z first, grevlex y²; known bases; the unit ideal
+static void test_reg_groebner(void) {
+    GRing r = { 3, { 'x', 'y', 'z' }, ORDER_LEX };
+    int xz[GB_MAX_VARS] = { 1, 0, 1 }, y2[GB_MAX_VARS] = { 0, 2, 0 };
+    assert(gp_mono_cmp(&r, xz, y2) > 0);
+    r.order = ORDER_GRLEX;
+    assert(gp_mono_cmp(&r, xz, y2) > 0);
+    r.order = ORDER_GREVLEX;
+    assert(gp_mono_cmp(&r, xz, y2) < 0);
+    expect_str(basis_str("x^3 - 2*x*y, x^2*y - 2*y^2 + x", ORDER_GRLEX), "[x^2, x*y, 2*y^2 - x]");   // Cox, Little, O'Shea
+    expect_str(basis_str("x+y+z, x*y+y*z+z*x, x*y*z-1", ORDER_LEX), "[x + y + z, y^2 + y*z + z^2, z^3 - 1]");   // cyclic-3
+    expect_str(basis_str("x^2-1, x^3-1", ORDER_LEX), "[x - 1]");                 // one variable: the gcd
+    expect_str(basis_str("x*y - 1, x, y", ORDER_GREVLEX), "[1]");                // the unit ideal
+    expect_str(basis_str("[2*x + 4*y - 2, x - y + 1/2]", ORDER_LEX), "[x, 2*y - 1]");   // linear: x = 0, y = 1/2 (RREF), denominators cleared
+    printf("  test_reg_groebner PASSED (5 bases)\n");
+}
+
+// a random polynomial in x, y (and z), small degree and coefficients, as text
+static void random_poly_text(StrBuf* sb, int vars) {
+    static const char* V = "xyz";
+    int terms = (int)rnd(1, 4);
+    for (int t = 0; t < terms; t++) {
+        sb_appendf(sb, "%s%ld", t ? " + " : "", rnd(-3, 3));
+        for (int v = 0; v < vars; v++) { long e = rnd(0, 2); if (e) sb_appendf(sb, "*%c^%ld", V[v], e); }
+    }
+}
+
+// the monomials under the staircase of the leading monomials (−1 when infinite or past 2,000)
+static long staircase(const GRing* r, const GBasis* g) {
+    int bound[GB_MAX_VARS];
+    for (int v = 0; v < r->nvars; v++) {                // a pure power of each variable must lead
+        bound[v] = -1;
+        for (int k = 0; k < g->n; k++) {
+            const int* e = g->polys[k].t[0].e;
+            bool pure = e[v] > 0;
+            for (int w = 0; w < r->nvars && pure; w++) if (w != v && e[w]) pure = false;
+            if (pure && (bound[v] < 0 || e[v] < bound[v])) bound[v] = e[v];
+        }
+        if (bound[v] < 0) return -1;
+    }
+    long count = 0, total = 1;
+    for (int v = 0; v < r->nvars; v++) total *= bound[v];
+    if (total > 2000) return -1;
+    for (long i = 0; i < total; i++) {                  // every monomial in the box, under no leading monomial
+        int e[GB_MAX_VARS] = { 0 };
+        long rest = i;
+        for (int v = 0; v < r->nvars; v++) { e[v] = (int)(rest % bound[v]); rest /= bound[v]; }
+        bool under = true;
+        for (int k = 0; k < g->n && under; k++) if (gp_divides(r, g->polys[k].t[0].e, e)) under = false;
+        count += under;
+    }
+    return count;
+}
+
+// random systems: each basis certified the slow way (every input and S-pair reduces to 0, reduced), in all three
+// orders; for zero-dimensional ones lex and grevlex have the same number of monomials under the staircase
+static void test_prop_groebner(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x9e3779b97f4a7c15ULL;
+    int bases = 0, zero_dim = 0;
+    for (int i = 0; i < TRIALS; i++) {
+        StrBuf sb = sb_new();
+        int vars = (int)rnd(2, 3), polys = (int)rnd(2, 3);
+        for (int p = 0; p < polys; p++) { if (p) sb_append(&sb, ", "); random_poly_text(&sb, vars); }
+        char* text = sb_finish(&sb);
+        long count[3] = { -2, -2, -2 };
+        for (MonoOrder o = ORDER_LEX; o <= ORDER_GREVLEX; o++) {
+            GRing r;
+            GPoly* in = NULL;
+            int n = 0;
+            const char* why = NULL;
+            if (!gb_parse(text, o, &r, &in, &n, &why)) break;
+            GBasis g;
+            if (groebner_basis(&r, in, n, &g)) {
+                assert(groebner_certified(&r, in, n, &g));
+                count[o] = staircase(&r, &g);
+                bases++;
+                free_basis(&g);
+            }
+            for (int k = 0; k < n; k++) gp_free(&in[k]);
+            free(in);
+        }
+        if (count[ORDER_LEX] >= 0 && count[ORDER_GREVLEX] >= 0) { assert(count[ORDER_LEX] == count[ORDER_GREVLEX]); zero_dim++; }
+        free(text);
+    }
+    rng_state = outer;
+    printf("  test_prop_groebner PASSED (%d bases certified, %d zero-dimensional pairs)\n", bases, zero_dim);
 }
 
 // a random polynomial in x and 3 .. 5 more letters (past the heuristic gcd's 3), small degrees
@@ -5125,6 +5232,7 @@ void run_property_tests(void) {
     RUN(test_reg_params);
     RUN(test_prop_params);
     RUN(test_prop_mpoly_gcd);
+    RUN(test_prop_groebner);
     RUN(test_prop_mpoly_gcd_modular);
     RUN(test_reg_param_integrals);
     RUN(test_prop_param_integrals);
@@ -5169,6 +5277,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_undefined_specials);
     RUN(test_reg_answer_cost_and_check);
     RUN(test_reg_answer_simplify);
+    RUN(test_reg_groebner);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

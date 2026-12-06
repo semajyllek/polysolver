@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Gröbner bases:** `groebner "f1, f2, ..." [--order lex|grlex|grevlex]` gives the reduced Gröbner basis over Q,
+  the first step toward solving polynomial systems.
+  - **How** (new `groebner.h`, `gpoly.c`, `groebner.c`, `gbio.c`): Buchberger's algorithm over Q with monic
+    polynomials, sugar selection in degree orders and the normal strategy in lex, Gebauer–Möller's criteria, a final
+    interreduction, and a deterministic budget that refuses rather than return a partial basis.
+  - **Checks:** a slow certificate (every input and every S-pair reduces to 0, no criterion, and the basis is
+    reduced) on about 180 random bases per seed in all three orders, equal staircase counts in lex and grevlex, and
+    known bases (Cox, Little and O'Shea's grlex example, Cyclic-3, gcds, the unit ideal, linear systems).
+  - **Beside SymPy** (`tools/bench_groebner.py`, `bench/GROEBNER.md`): 53 of 54 bases the same as SymPy's, exactly
+    (Katsura-2..6, Cyclic-3..6, 20 random systems, grevlex and lex), none different; Katsura-7 (2.6 s) is past
+    SymPy's 60 s, and its staircase has the expected 2^7 = 128 monomials. Katsura-6: 0.21 s against 11.3 s;
+    Cyclic-6: 4.7 s against 46.7 s. Cyclic-7 is past the budget (it needs F4 or modular methods).
+
 - **`--simplify` without parameters; impossible cases dropped.**
   - **`--simplify`** now also rewrites answers without parameters (the rational, square-root and exp/ln/sin/cos
     integrators), against the integrand as written: `1/cos(x)*(1-2/cos(x)^2)` gives `-sin(x) / (cos(x)^2)`,

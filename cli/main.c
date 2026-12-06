@@ -15,6 +15,7 @@
 #include "paramexpr.h"
 #include "paramint.h"
 #include "answersimp.h"
+#include "groebner.h"
 
 static bool simplify_answers;   // --simplify: answers rewritten shorter (answersimp.c)
 
@@ -29,6 +30,8 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "                  the answers shorter, as Rubi would)\n");
     fprintf(stderr, "  solve         - Solve polynomial equation (= 0)\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
+    fprintf(stderr, "  groebner      - Reduced Groebner basis: groebner \"f1, f2, ...\" [--order lex|grlex|grevlex]\n");
+    fprintf(stderr, "                  (every letter a variable, x first, then a .. z; lex by default)\n");
     fprintf(stderr, "  det           - Determinant of a matrix\n");
     fprintf(stderr, "  inverse       - Inverse of a matrix\n");
     fprintf(stderr, "  rank          - Rank of a matrix\n");
@@ -243,6 +246,41 @@ static int without_simplify_flag(int argc, char* argv[]) {
     return kept;
 }
 
+// the order named on the command line; false for an unknown name
+static bool order_named(const char* name, MonoOrder* order) {
+    if (strcmp(name, "lex") == 0) *order = ORDER_LEX;
+    else if (strcmp(name, "grlex") == 0) *order = ORDER_GRLEX;
+    else if (strcmp(name, "grevlex") == 0) *order = ORDER_GREVLEX;
+    else return false;
+    return true;
+}
+
+// groebner "f1, f2, ..." [--order o]: the reduced basis, or why not
+static int handle_groebner(int argc, char* argv[]) {
+    MonoOrder order = ORDER_LEX;
+    bool usage = argc != 3 && !(argc == 5 && strcmp(argv[3], "--order") == 0);
+    if (usage || (argc == 5 && !order_named(argv[4], &order))) {
+        fprintf(stderr, "Usage: %s groebner \"f1, f2, ...\" [--order lex|grlex|grevlex]\n", argv[0]);
+        return 1;
+    }
+    GRing r;
+    GPoly* polys = NULL;
+    int n = 0;
+    const char* why = NULL;
+    if (!gb_parse(argv[2], order, &r, &polys, &n, &why)) { fprintf(stderr, "Error: %s.\n", why); return 1; }
+    GBasis g;
+    int rc = 0;
+    if (groebner_basis(&r, polys, n, &g)) {
+        char* s = gb_basis_to_string(&r, &g);
+        printf("%s\n", s);
+        free(s);
+        free_basis(&g);
+    } else { fprintf(stderr, "Error: could not compute the basis: %s.\n", g.reason); rc = 1; }
+    for (int k = 0; k < n; k++) gp_free(&polys[k]);
+    free(polys);
+    return rc;
+}
+
 int main(int argc, char* argv[]) {
     argc = without_simplify_flag(argc, argv);
     if (argc < 2) {
@@ -251,6 +289,9 @@ int main(int argc, char* argv[]) {
     }
 
     const char* action = argv[1];
+
+    // groebner "f1, f2, ..." [--order lex|grlex|grevlex]
+    if (strcmp(action, "groebner") == 0) return handle_groebner(argc, argv);
 
     // solve_system needs 4 args: program action matrix vector
     if (strcmp(action, "solve_system") == 0) {

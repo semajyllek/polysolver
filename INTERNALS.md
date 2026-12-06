@@ -16,7 +16,7 @@ A comprehensive guide to how every algorithm, data structure, and module in poly
 8. [Canonicalization](#8-canonicalization)
 9. [Polynomial Factoring](#9-polynomial-factoring)
 10. [Equation Solving](#10-equation-solving)
-11. [Symbolic Calculus](#11-symbolic-calculus)
+11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4)
 12. [CLI Pipeline](#12-cli-pipeline)
 
 ---
@@ -1222,6 +1222,19 @@ The method is Vincent–Collins–Akritas bisection driven by Descartes' rule of
 - Isolation can return an interval whose endpoint is a neighbouring exact root (`(0, 4)` beside `[0, 0]` for `x(x-1)(x+1)`). `refine_root` then takes the sign just right of `lo` from `f'(lo)`, which is nonzero because `f` is square-free.
 
 For compatibility, `Solutions` still exposes `irrational_roots` (doubles from the certified intervals) and `irreducible_factors` (factors that have non-real roots).
+
+### 10.4 Gröbner bases (`groebner.h`, `gpoly.c`, `groebner.c`, `gbio.c`)
+
+`groebner "f1, f2, ..." [--order lex|grlex|grevlex]` gives the reduced Gröbner basis over Q. This is the first step of solving polynomial systems; turning a lex basis into solutions is the next.
+
+- **Terms (`gpoly.c`).** `GTerm` is an `mpq` coefficient with an exponent vector over the variables in use (at most 24) and its total degree. `GPoly` keeps its terms in descending order. `MPoly`, with its 26 slots and fixed lex order, is used only to parse the input.
+- **Orders.** For x > y > z, lex compares exponents from the first variable; grlex compares total degree first; grevlex compares total degree, then the last variable that differs, the smaller exponent being larger. The test tells them apart on x·z against y²: lex and grlex put x·z first, grevlex y².
+- **Buchberger (`groebner.c`).** Polynomials are kept monic over Q, so S-polynomials are m_i·f_i − m_j·f_j and reductions are f − c·m·g. A first version stayed fraction-free over Z, scaling f by the reducer's leading coefficient at every step; in lex its coefficients reached 237,000 bits where SymPy's basis has 190. Each new polynomial is fully reduced before joining the basis.
+- **Pairs.** Pairs are taken by sugar, then the least lcm, in the degree orders, and by the least lcm (the normal strategy) in lex, where sugar picked pairs whose reductions swelled past the budget while SymPy finished in 0.1 s. Gebauer–Möller's update keeps a new pair only if no other new pair's lcm properly divides its own (the first of equal lcms is kept) and the leading monomials are not coprime. It drops an old pair (i, j) when lt(h) divides its lcm and the lcms with h differ from it (the chain criterion), and retires basis elements whose leading monomial lt(h) divides. At the end the basis is interreduced and sorted.
+- **Budget.** Deterministic counts: 20,000 S-pairs, 20,000 terms and 200,000 coefficient bits. Past them the answer is a refusal with the reason, never a partial basis.
+- **Text (`gbio.c`).** Each piece is read by the usual parser into a fraction over Q; a variable in a denominator is refused, and a number below is cleared. Every letter is a variable, ordered x first, then a to z (e and i are reserved by the parser). Output polynomials are primitive over Z with a positive leading coefficient, their terms in the chosen order.
+- **Certificate (`groebner_certified`).** Every input reduces to 0, every S-pair of the result reduces to 0 with no criterion, and no term of one basis polynomial is divisible by another's leading monomial. The property test certifies about 180 random bases per seed in all three orders. For systems with finitely many solutions, it also checks that the number of monomials under the staircase is the same in lex and grevlex.
+- **Benchmark (`tools/bench_groebner.py`, `bench/GROEBNER.md`).** Katsura-2..7 and Cyclic-3..6, generated from their definitions, and 20 seeded random systems, in grevlex (and lex up to 4 variables). Every basis is the same as SymPy's, compared exactly after both are written primitive. Katsura-6 takes 0.20 s against SymPy's 11.2 s, Cyclic-6 4.5 s against 46 s. Cyclic-7 is past the budget after 90 s; it needs F4 or modular methods.
 
 ---
 

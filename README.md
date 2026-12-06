@@ -46,6 +46,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - every exact value compared with numeric quadrature at run time.
 - **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`), roots of a linear expression or a quadratic (`x*sqrt(a+b*x)`, `1/sqrt(a+b*x^2)`, `1/((d+f*x^2)*sqrt(a+c*x^2))`) and of tan, sec and exp expressions that become one (`1/sqrt(a+b*tan(x)^2)`, `sqrt(a+b*exp(x))`), and one inverse function (`x*atan(a*x)`, `x^2*asin(c*x)`, `asin(c*x)^2`).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
+- **Gröbner bases** over Q of polynomial systems in up to 24 variables, in lex, grlex or grevlex order: Buchberger's algorithm with Gebauer–Möller's criteria, exact, and checked against SymPy on Katsura-n, Cyclic-n and random systems (`bench/GROEBNER.md`: the same reduced bases, Katsura-6 in 0.2 s against SymPy's 11 s).
 
 ## Build
 
@@ -80,6 +81,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ./polysolver integrate "<expression>" --assume "a > 0, b < 0"   # with parameters: the signs that pick the case
 ./polysolver integrate "<expression>" --simplify               # with parameters: answers rewritten shorter (Rubi's forms)
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
+./polysolver groebner "<f1>, <f2>, ..." --order grevlex  # reduced Groebner basis (lex by default; grlex too)
 ```
 
 Every output below was produced by the current build. A trailing `~ 1.234` is a decimal beside an exact value. Answers write `ln(abs(u))`, which is valid on both sides of a sign change of `u`.
@@ -804,6 +806,21 @@ $ ./polysolver rref "[[2,4,-2,2],[4,9,-3,8],[-2,-3,7,10]]"
 [[1, 0, 0, -1]
  [0, 1, 0, 2]
  [0, 0, 1, 2]]
+```
+
+### Gröbner bases
+
+`groebner` takes polynomials separated by commas and gives their reduced Gröbner basis. Every letter is a variable, ordered `x` first, then `a` to `z` (`e` and `i` are reserved), and the order is lex unless `--order grlex` or `--order grevlex` says otherwise. Each basis polynomial is printed primitive over the integers, with a positive leading coefficient and its terms in the chosen order. In lex, the last polynomials involve only the last variables, which is the triangular form solving starts from. A system with no common solution gives `[1]`.
+
+```console
+$ ./polysolver groebner "x^2 + y^2 - 1, x - y"
+[x - y, 2*y^2 - 1]
+
+$ ./polysolver groebner "x+y+z, x*y+y*z+z*x, x*y*z-1"
+[x + y + z, y^2 + y*z + z^2, z^3 - 1]
+
+$ ./polysolver groebner "x^3 - 2*x*y, x^2*y - 2*y^2 + x" --order grlex
+[x^2, x*y, 2*y^2 - x]
 ```
 
 ### Very large (and very small) numbers
