@@ -738,6 +738,13 @@ The first version took the node's own k, so 1/sqrt(B) came out as twice its inte
 - **Back:** u = (exp(H) ± exp(−H))/2. The exp route's reason is kept when both refuse.
 - **Benchmark (targeted judge, 878 refused rows with exp and a root):** 116 solved, 0 wrong, the slowest 0.05 s.
 
+**Möbius roots and two linear bases (`paramroot.c`, `paraminv.c`).**
+- **Möbius radicands:** a root of L = (p + q·x)/(r + s·x) of order N >= 3 is taken like a linear one: u = L^(1/N), x = (p − r·U)/(s·U − q) and dx/du = N·u^(N−1)·(r·q − s·p)/(s·U − q)², U = u^N; r·q − s·p ≠ 0 is the condition. Square roots of such fractions stay with `paramsqfree.c` and the quadratic routes, whose answers are simpler.
+- **Back:** every function-free part of the answer is joined into one fraction in u and reduced mod u^N − L (`mobius_grouped`): Σ A_e(x)·L^(e/N) when its denominator leaves one power of u.
+- **Two linear bases:** when the roots have two linear bases A and B, the integrand is read as rest·A^α·B^β (`read_two`; a non-linear base equal to A^i·B^j exactly, such as 1 − a²x², is split onto them), and with α + β an integer it becomes rest·B^(α+β)·(A/B)^α, one Möbius root (`two_bases`). This holds where A and B are positive.
+- **exp(k·atanh L), k fractional:** written (1 + L)^(k/2)·(1 − L)^(−k/2) for a polynomial L (`exp_atanh_fraction`), both bases positive on atanh's domain, so the two-base rule joins them into ((1 + L)/(1 − L))^(k/2).
+- **Benchmark (full run):** 231 solved, 0 wrong, the slowest 0.20 s; their 29 special-value lines checked numerically.
+
 **u = cos H or sin H without roots (`paramsubst.c`).** When t = tan(H), tan(H/2) or exp(H) refuses a rational integrand in sin and cos (or exp), usually over a denominator of degree >= 3 in t, the u routes are tried last (`rational_in_u`): u = cos H, then u = sin H (u = cosh H, sinh H for exp), for integrands odd in the other function. sin⁵/(a − b·sin⁴) is −(1 − u²)²/(a − b·(1 − u²)²) du, an even quartic for `paramtri.c`; cos⁵/(a + b·sin³) is (1 − u²)²/(a + b·u³), a binomial for `paramscale.c`.
 - **Hints:** each factor of the input's divisors that is even in z is a hint in u (`hinted_in_u`, `divisor_hints`), so csc/(a − b·sin⁴) splits into 1 − u² and a − b·(1 − u²)². This also applies to the u routes with roots.
 - **Reason:** when every u route refuses, the first route's reason is kept.

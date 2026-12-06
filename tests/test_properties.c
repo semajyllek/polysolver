@@ -1638,6 +1638,23 @@ static void test_reg_param_odd_in_u(void) {
     printf("  test_reg_param_odd_in_u PASSED (2 answers, 1 refused)\n");
 }
 
+// roots of a Möbius fraction (order >= 3) by u = L^(1/N), x rational in u, the answer grouped as Σ A(x)·L^(e/N);
+// A^α·B^β of two linear bases with α + β whole joined as B^(α+β)·(A/B)^α; exp(k·atanh L) for fractional k as
+// (1 + L)^(k/2)·(1 − L)^(−k/2)
+static void test_reg_param_mobius_roots(void) {
+    char* atanh = param_integral_str("exp((1/2*atanh(a*x)))/(1 - a^2*x^2)", NULL);
+    assert(atanh && strstr(atanh, "2 / a * ((-a*x - 1) / (a*x - 1))^(1/4)"));
+    free(atanh);
+    char* bases = param_integral_str("(1+a*x)^(1/4)/(1-a*x)^(1/4)", NULL);        // two linear bases joined
+    assert(bases && strstr(bases, "(a*x - 1) / a * ((-a*x - 1) / (a*x - 1))^(1/4)") && strstr(bases, "atan("));
+    free(bases);
+    char* square = param_integral_str("sqrt((1+a*x)/(1-a*x))*x^2", NULL);          // square roots: their own route
+    assert(square && strstr(square, "asin(a * x)"));
+    free(square);
+    assert(!param_integral_str("(1+a*x)^(1/4)/(1-a*x)^(1/3)", NULL));             // α + β not whole
+    printf("  test_reg_param_mobius_roots PASSED (3 answers, 1 refused)\n");
+}
+
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
 // K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
 static void test_reg_param_tan_roots(void) {
@@ -5053,6 +5070,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_hyperbolic_roots);
     RUN(test_reg_param_chebyshev);
     RUN(test_reg_param_odd_in_u);
+    RUN(test_reg_param_mobius_roots);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Möbius roots (parameters):** `exp(atanh(a*x)/2)*x^2`, `exp(atanh(a*x)/2)*(1-a^2*x^2)^(3/2)`,
+  `1/((6-3*e*x)^(1/4)*(2+e*x)^(3/4))`, `(a+b*x)^(1/4)/((c+d*x)^(1/4)*x^3)`.
+  - **How** (`paramroot.c`, `paraminv.c`): roots of order >= 3 of a fraction (p + q·x)/(r + s·x) by u = L^(1/N), x
+    rational in u, the answer grouped as Σ A(x)·L^(e/N); A^α·B^β of two linear bases with α + β whole joined as
+    B^(α+β)·(A/B)^α; exp(k·atanh L) for fractional k written (1 + L)^(k/2)·(1 − L)^(−k/2).
+  - **Rubi with parameters kept (full run, 49,287 rows):** 231 newly solved, 0 wrong, no new timeout, the slowest
+    0.20 s, earlier answers unchanged; one more answered where the judge finds the integrand real nowhere
+    (`cot(x)/(a^4-b^4*csc(x)^2)^(1/4)`, checked by hand); the 29 special-value lines checked numerically.
+
 - **Odd trig and hyperbolic integrands over high-degree denominators (parameters):** `sin(c+d*x)^5/(a-b*sin(c+d*x)^4)`,
   `csc(c+d*x)^3/(a-b*sin(c+d*x)^4)`, `cos(c+d*x)^5/(a+b*sin(c+d*x)^3)`, `tan(x)^3/(a+b*cos(x)^3)`, and the sinh/cosh
   versions.

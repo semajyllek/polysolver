@@ -229,7 +229,7 @@ static bool by_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegra
 // --- exp of an inverse function: algebraic ---
 
 // k for an exp argument k·F(L) (F the node, k an integer), false otherwise
-static bool multiple_of_node(const Expr* arg, const Expr* node, long* k) {
+static bool multiple_of_node(const Expr* arg, const Expr* node, Rational* k) {
     char letter = param_spare_letter(arg), name[2] = { letter, 0 };
     char* text = expr_to_string(node);
     Expr* lettered = letter ? param_with_letter(arg, text, name) : NULL;
@@ -241,14 +241,7 @@ static bool multiple_of_node(const Expr* arg, const Expr* node, long* k) {
     if (!ok) return false;
     MPoly c = mv_coeff(&p.num, letter, 1), rest = mv_coeff(&p.num, letter, 0);
     ok = mv_degree(&p.num, letter) == 1 && mv_is_zero(&rest) && mv_is_const(&c) && mv_is_const(&p.den) && c.n == 1;
-    if (ok) {
-        Rational r;
-        rat_init(&r);
-        rat_div(&r, &c.t[0].c, &p.den.t[0].c);
-        ok = mpz_cmp_ui(mpq_denref(r.val), 1) == 0 && mpz_fits_slong_p(mpq_numref(r.val));
-        if (ok) *k = mpz_get_si(mpq_numref(r.val));
-        rat_clear(&r);
-    }
+    if (ok) rat_div(k, &c.t[0].c, &p.den.t[0].c);
     mv_free(&c); mv_free(&rest); pq_free(&p);
     return ok;
 }
@@ -287,6 +280,23 @@ static Expr* exp_atanh(const PFrac* l, long k) {
     return create_mul(out, k > 0 ? half : create_div(create_const(1), half));
 }
 
+// exp(k·atanh L) for a fractional k: (1 + L)^(k/2)·(1 − L)^(−k/2), both bases positive on atanh's domain, for a
+// polynomial L (the router joins the two roots into one of (1 + L)/(1 − L)); NULL otherwise
+static Expr* exp_atanh_fraction(const PFrac* l, const Rational* k) {
+    if (mv_degree(&l->den, 'x') > 0) return NULL;
+    Rational half, minus;
+    rat_init(&half); rat_init(&minus);
+    Rational two = rat_from_si(2, 1);
+    rat_div(&half, k, &two);
+    rat_neg(&minus, &half);
+    PFrac one = pq_const_si(1);
+    Expr* up = create_pow(param_expr(pq_add(&one, l, 1)), create_const_rat(&half));
+    Expr* down = create_pow(param_expr(pq_add(&one, l, -1)), create_const_rat(&minus));
+    pq_free(&one);
+    rat_clear(&half); rat_clear(&minus); rat_clear(&two);
+    return create_mul(up, down);
+}
+
 // exp(k·asinh L) = (L + sqrt(L² + 1))^k; L a polynomial
 static Expr* exp_asinh(const PFrac* l, long k) {
     if (mv_degree(&l->den, 'x') > 0) return NULL;
@@ -305,9 +315,18 @@ static Expr* exp_algebraic(const Expr* e) {
     // not acosh: exp(acosh L) = L + sqrt(L − 1)·sqrt(L + 1) under principal branches, which is L − sqrt(L² − 1) for
     // L ≤ −1, where it is still real (the benchmark's judge caught L + sqrt(L² − 1) wrong there)
     if (!node || (node->type != EXPR_ATANH && node->type != EXPR_ASINH)) return NULL;
-    if (!multiple_of_node(e->fn_arg, node, &k) || !param_to_pfrac(node->fn_arg, &l, &why)) return NULL;
-    Expr* out = node->type == EXPR_ATANH ? exp_atanh(&l, k) : exp_asinh(&l, k);
-    pq_free(&l);
+    Rational r;
+    rat_init(&r);
+    bool multiple = multiple_of_node(e->fn_arg, node, &r);
+    bool whole = multiple && mpz_cmp_ui(mpq_denref(r.val), 1) == 0 && mpz_fits_slong_p(mpq_numref(r.val));
+    if (whole) k = mpz_get_si(mpq_numref(r.val));
+    Expr* out = NULL;
+    if (multiple && param_to_pfrac(node->fn_arg, &l, &why)) {
+        if (whole) out = node->type == EXPR_ATANH ? exp_atanh(&l, k) : exp_asinh(&l, k);
+        else if (node->type == EXPR_ATANH) out = exp_atanh_fraction(&l, &r);
+        pq_free(&l);
+    }
+    rat_clear(&r);
     return out;
 }
 
