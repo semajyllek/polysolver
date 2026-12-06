@@ -1596,6 +1596,25 @@ static void test_reg_param_x_by_parts(void) {
     printf("  test_reg_param_x_by_parts PASSED (4 answers, 1 refused)\n");
 }
 
+// x moved once every route refuses: x = w − b/(2c) makes tan(a + b·x + c·x²) a function of w² (like terms joined
+// first), x = 1/w makes sin(a + b/x²) one of w²; the arguments written in x again
+static void test_reg_param_moved_x(void) {
+    char* shifted = param_integral_str("x*tan(a + b*x + c*x^2) + (b*tan(a + b*x + c*x^2))/(2*c)", NULL);
+    assert(shifted && strstr(shifted, "ln(abs(tan(c*x^2 + b*x + a)^2 + 1)) / (4*c)") && strstr(shifted, "provided c != 0"));
+    free(shifted);
+    char* inverted = param_integral_str("cos(a + b/x)/x^3", NULL);
+    assert(inverted && strstr(inverted, "-1 / b^2 * cos((a*x + b) / x) - 1 / (b*x) * sin((a*x + b) / x)"));
+    free(inverted);
+    char* square = param_integral_str("sin(a + b/x^2)/x^3", NULL);
+    assert(square && strstr(square, "cos((a * x^2 + b) / (x^2))") && strstr(square, "if b = 0: "));
+    free(square);
+    assert(!param_integral_str("x*tan(a+b*x+c*x^2)", NULL));               // b·tan/(2c) left over: not elementary
+    char* zero = param_integral_str("(a + b*asin(1/(c*x)))/(d + z*x)^2", NULL);   // at z = d = 0 it divides by 0: no line
+    assert(zero && !strstr(zero, "if z = 0 and d = 0"));
+    free(zero);
+    printf("  test_reg_param_moved_x PASSED (4 answers, 1 refused)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -4973,6 +4992,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_fractional_powers);
     RUN(test_reg_param_symbolic_bases);
     RUN(test_reg_param_x_by_parts);
+    RUN(test_reg_param_moved_x);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

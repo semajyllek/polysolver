@@ -167,9 +167,12 @@ static Expr* powers_of(const MPoly* num, const MPoly* den, const Expr* X) {
         PFrac c;
         if (!pq_make(mv_coeff(num, 'x', k), mv_copy(den), &c)) continue;
         if (pq_is_zero(&c)) { pq_free(&c); continue; }
-        Expr* t = param_expr(c);
-        if (k == 1) t = create_mul(t, expr_copy(X));
-        else if (k > 1) t = create_mul(t, create_pow(expr_copy(X), create_const(k)));
+        PFrac unit = pq_const_si(1);
+        bool one = k > 0 && pq_eq(&c, &unit);           // X^k, not 1·X^k
+        pq_free(&unit);
+        Expr* t = param_expr(c), *power = k == 1 ? expr_copy(X) : create_pow(expr_copy(X), create_const(k));
+        if (k == 0) { free_expr(power); power = NULL; }
+        if (power) t = one ? (free_expr(t), power) : create_mul(t, power);
         sum = expr_append_sum(sum, t);
     }
     return sum ? sum : create_const(0);

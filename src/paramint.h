@@ -181,6 +181,7 @@ void  param_cases_added(ParamIntegral* acc, const ParamIntegral* next);
 // ∫ f by parts in x outside exp, sin and cos (paramxparts.c); false with out->reason otherwise
 extern int param_parts_blocked;   // > 0 while integrating in u = F(L): those earlier routes answer instead
 bool  integrate_x_by_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+bool  integrate_moved_x(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // x = w − s or 1/w (paramxmove.c)
 bool  integrate_sum_termwise(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx by u = x^n when x·f = H(x^n) for any f (roots and functions too), after every route refuses (parampow.c)
 // e's top-level product with its monomial factors x^k replaced by 1, Σ k (divisors negative) in *m

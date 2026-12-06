@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramxparts.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramxparts.c`, `paramxmove.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -602,6 +602,15 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - **Not inside u = F(L):** `paraminvsub.c` sets `param_parts_blocked` around its integral in u, where u is outside sin and cos. There the algebraic parts routes answered before, and still do.
 - **Small fixes on the way:** u^0 is written 1 and retried after a refusal (`param_without_zero_powers`). u = x^n retries with x^((m+1)/n − 1) written at once, where the earlier tree's x/x read as x outside exp.
 - **Benchmark (targeted judge, the 1,394 rows refused as x outside):** 181 solved, 0 wrong. Of the rows with elementary Rubi answers, the ones still refused have a·x·cos(a·x) − sin(a·x) in a denominator (a factor to guess) or tan of a quadratic.
+
+**x moved: a shift or an inversion (`paramxmove.c`).** Last in `integrate_at`'s fallbacks, after parts, x is moved once and the integrand tried again:
+- **The shift:** the first function argument (exp, sin, cos, the inverses; not sqrt) that is a polynomial of degree n >= 2 with an x^(n−1) term gives s = c_(n−1)/(n·c_n) (`param_shift_of`, Tschirnhaus), x = w − s. The argument is then a polynomial in w with no w^(n−1) term, so u = w^n can apply: (2c·x + b)·tan(a + b·x + c·x²) is 2c·w·tan(c·w² + a − b²/(4c)).
+- **The inversion:** when every function argument is N/x^k with deg N <= k (at least one k >= 1), x = 1/w, dx = −dw/w², and each argument is a polynomial in w: sin(a + b/x²)/x³ is −w·sin(a + b·w²).
+- **The moved integrand:** f(T(w))·T'(w) with every rational subtree one fraction (`param_to_pfrac`) and like terms joined: each term split into a rational coefficient (times the slope T') and the rest, the rests compared as printed, coefficients added. Rubi's x·tan(Q) + b·tan(Q)/(2c) is one term w·tan(...) only after that.
+- **Back:** w = T⁻¹(x) substituted in every answer and the rational subtrees joined again, so arguments read c·x² + b·x + a and (a·x + b)/x. Parameter-free fractions are written N / D (a rational-function node prints (-1/2) / (x)).
+- **No second move:** a static counter keeps the moved integrand from moving again; the router runs on it at `MAX_DEPTH` (no special values inside, the outer call adds them).
+- **A zero divisor:** a factor that is zero (d + z·x at the special value d = z = 0) fails the move (skipping it would integrate the rest as if the divisor were 1).
+- **Benchmark (full run: 43 newly solved, 0 wrong; targeted judge, 734 refused rows with a function of a nonlinear argument: 25 of them):** sin, cos, exp of a + b/x and a + b/x² over powers of x, and the tan of a quadratic. The others of that group need Fresnel, erf or Ei, or are (c·sin(a + b·x²)³)^(1/3)-type roots of functions.
 
 **u = x^n for any integrand (`parampow.c`).** When every route has refused a non-rational f, `integrate_at` tries f = x^(n−1)·G(x^n) with G any expression. The monomial factors x^k of f's top-level product give m (divisors negative), and n is the gcd of m + 1 with every exponent of x elsewhere: inside sums, roots, fractional powers and functions, and in PFrac nodes. A node it cannot read (a RootSum) or a bare x inside a sum gives n = 1. Then ∫ f dx = ∫ u^((m+1)/n)·G(u)/(n·u) du through every route, u = x^n put back and nested powers folded.
 - 1/(x⁷·sqrt(a + b·x³)) is a linear root in u = x³; x⁵/((d + z·x²)·sqrt(a + b·x² + c·x⁴)) a quadratic root in u = x²; x³·asin(c + d·x²) asin of a line.

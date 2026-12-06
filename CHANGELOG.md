@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **x moved (parameters):** `x*tan(a+b*x+c*x^2) + b*tan(a+b*x+c*x^2)/(2*c)`, `(2*c*x+b)*tan(a+b*x+c*x^2)`,
+  `sin(a+b/x^2)/x^3`, `cos(a+b/x)/x^4`, `sin(a+b/x)^2/x^3`, `sinh(a+b/x^2)/x^5` (hyperbolic functions written with exp).
+  - **How** (`paramxmove.c`): when every route refuses, x is moved once. x = w − s, with s from a function's
+    polynomial argument of degree n >= 2 (Tschirnhaus: no w^(n−1) term, so u = w^n applies), or x = 1/w when every
+    argument is N/x^k with deg N <= k. Rational parts and like terms are joined (x·tan(Q) + b·tan(Q)/(2c) is one
+    term w·tan(...)), the router integrates again, and w goes back with the arguments written in x.
+  - **Also:** a substituted polynomial no longer prints a unit coefficient (`ln(abs(x^2 - a^2))`, was
+    `ln(abs(1 * x^2 - a^2))`); 2,585 earlier answers change only in that.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 43 newly solved, 0 wrong, no new timeout; earlier
+    answers otherwise unchanged.
+
 - **x outside exp, sin and cos (parameters):** `x*sech(a+b*x)^2`, `x^2*sech(a+b*x)^3*sinh(a+b*x)`,
   `(c+d*x)/(a+a*cos(e+f*x))`, `x/(a*f^x+b*f^(-x))^2`, `x*(a+b*tan(c+d*x^2))^2`, `1/(sqrt(x)*(a+b*sec(c+d*sqrt(x))))`
   (hyperbolic functions written with exp, as Rubi's problems read).

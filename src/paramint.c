@@ -970,6 +970,7 @@ static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) 
             free_param_integral(out);
             ok = integrate_x_by_parts(e, level->assume, out);
         }
+        if (!ok) { free_param_integral(out); ok = integrate_moved_x(e, level->assume, out); }   // x = w − s or 1/w
         if (!ok) out->reason = why;
     }
     if (ok) merge_equal_cases(out);                     // b > 0 and b < 0 with one answer: one case
