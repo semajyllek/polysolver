@@ -1304,11 +1304,13 @@ static void test_reg_param_inverse(void) {
     free(cofactor);
     expect_str(param_integral_str("x*sqrt(c-a^2*c*x^2)/sqrt(1-a^2*x^2)", NULL),   // proportional radicands merged
                "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0\nif a = 0: sqrt(c) * 1/(sqrt(1)) / 1 * 1/2x^2");
-    assert(!param_integral_str("x*exp(acosh(a+b*x))", NULL));              // L − sqrt(L² − 1) for L <= −1: not rewritten
+    char* cosh = param_integral_str("x*exp(acosh(a+b*x))", NULL);         // the branch kept: sqrt(L − 1)·sqrt(L + 1)
+    assert(cosh && strstr(cosh, "sqrt(b*x + a - 1) * sqrt(b*x + a + 1)"));
+    free(cosh);
     assert(!param_integral_str("x/asin(c*x)", NULL));                      // Si/Ci
     assert(!param_integral_str("atan(a*x)^2", NULL));
     assert(!param_integral_str("asin(a*x)*acos(a*x)", NULL));
-    printf("  test_reg_param_inverse PASSED (14 answers, 5 refused)\n");
+    printf("  test_reg_param_inverse PASSED (15 answers, 4 refused)\n");
 }
 
 // a random integrand P·F(L)^k: F an inverse function, P a small polynomial, L linear, k = 1 .. 3, sometimes over x^j
@@ -1653,6 +1655,22 @@ static void test_reg_param_mobius_roots(void) {
     free(square);
     assert(!param_integral_str("(1+a*x)^(1/4)/(1-a*x)^(1/3)", NULL));             // α + β not whole
     printf("  test_reg_param_mobius_roots PASSED (3 answers, 1 refused)\n");
+}
+
+// exp(k·acosh L) as (L + sqrt(L − 1)·sqrt(L + 1))^k (principal branches: −sqrt(L² − 1) for L <= −1), exp(k·asinh L)
+// for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
+static void test_reg_param_exp_inverse(void) {
+    char* acosh = param_integral_str("x*exp(acosh(a*x))", NULL);
+    assert(acosh && strstr(acosh, "1/3*a*x^3 + sqrt(a*x - 1) * sqrt(a*x + 1)"));
+    free(acosh);
+    char* inverse = param_integral_str("exp(acosh(1/(a*x)))/x^3", NULL);         // L = 1/(a·x)
+    assert(inverse && strstr(inverse, "-1 / (3*a*x^3)") && strstr(inverse, "sqrt((-a*x + 1) / (a*x))"));
+    free(inverse);
+    char* asinh = param_integral_str("x^2*exp(asinh(1/(a*x)))", NULL);
+    assert(asinh && strstr(asinh, "1/2*x^2 / a") && strstr(asinh, "sqrt((a^2*x^2 + 1) / (a^2*x^2))"));
+    free(asinh);
+    assert(!param_integral_str("exp(acosh(a*x^3))", NULL));                       // sqrt(a·x³ ∓ 1): roots of cubics
+    printf("  test_reg_param_exp_inverse PASSED (3 answers, 1 refused)\n");
 }
 
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
@@ -5071,6 +5089,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_chebyshev);
     RUN(test_reg_param_odd_in_u);
     RUN(test_reg_param_mobius_roots);
+    RUN(test_reg_param_exp_inverse);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

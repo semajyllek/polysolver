@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **exp of acosh and asinh (parameters):** `x^3*exp(acosh(a+b*x))`, `exp(acosh(1/(a*x)))/x^3`,
+  `exp(-acosh(1/(a*x)))*x^2`, `x^2*exp(asinh(1/(a*x)))`.
+  - **How** (`paraminv.c`): exp(k·acosh L) is written (L + sqrt(L − 1)·sqrt(L + 1))^k with the two roots apart,
+    exact under principal branches also for L <= −1; exp(k·asinh L) for any rational L; negative k through the
+    conjugate; when the rewritten integrand refuses as a whole, products are distributed over the new sums.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 94 newly solved, 0 wrong, no new timeout, the slowest
+    0.01 s, earlier answers unchanged; the 9 special-value lines checked numerically.
+
 - **Möbius roots (parameters):** `exp(atanh(a*x)/2)*x^2`, `exp(atanh(a*x)/2)*(1-a^2*x^2)^(3/2)`,
   `1/((6-3*e*x)^(1/4)*(2+e*x)^(3/4))`, `(a+b*x)^(1/4)/((c+d*x)^(1/4)*x^3)`.
   - **How** (`paramroot.c`, `paraminv.c`): roots of order >= 3 of a fraction (p + q·x)/(r + s·x) by u = L^(1/N), x

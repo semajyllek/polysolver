@@ -692,8 +692,10 @@ The rest goes through the router, so its cases and conditions are the answer's, 
 
 **exp of inverse functions and proportional radicands (`paraminv.c`, `paramratio.c`).** exp(k·F(L)) with k an integer is written algebraically before anything else, then routed like any root integrand:
 - **atanh:** ((1 + L)/(1 − L))^(k/2). For odd k and L a polynomial, the odd half is sqrt(1 − L²)/(1 − L), since 1 − L > 0 on the domain. For other L (1/(a·x)) it is sqrt(1 + L)/sqrt(1 − L), exactly exp(atanh L) under principal branches (atanh L = (Log(1 + L) − Log(1 − L))/2), normalized by `paramsqfree.c`; sqrt((1 + L)/(1 − L)) differs across the cut where the integrand is still real (the judge caught 121 rows).
-- **asinh:** (L + sqrt(L² + 1))^k.
-- **acosh is not rewritten.** With principal branches, exp(acosh L) = L + sqrt(L − 1)·sqrt(L + 1), which equals L − sqrt(L² − 1) for L ≤ −1, where it is still real. The judge caught L + sqrt(L² − 1) wrong there.
+- **asinh:** (L + sqrt(L² + 1))^k for any rational L; for k < 0 the conjugate (sqrt(L² + 1) − L)^|k|.
+- **acosh:** (L + sqrt(L − 1)·sqrt(L + 1))^k, written with the two roots apart. With principal branches that is exactly exp(acosh L): for L ≤ −1 both roots are imaginary and their product is −sqrt(L² − 1), where the integrand is still real (the judge had caught L + sqrt(L² − 1), with one root, wrong there). For k < 0 the conjugate (L − sqrt(L − 1)·sqrt(L + 1))^|k|, since the roots' product squared is L² − 1. L may be rational (1/(a·x)).
+- **Sums distributed:** when the rewritten integrand refuses as a whole, products, quotients and powers up to 4 are distributed over the sums the rewriting made (`distributed`), so x^3·(L + r) goes term by term. The undistributed form is tried first, because products such as sqrt(1 + L)/sqrt(1 − L)·(c − a·c·x)^4 need to stay whole.
+- **Benchmark (targeted judge, 489 refused and 1,980 solved rows with exp of an inverse hyperbolic function):** 94 newly solved, 0 wrong, earlier answers unchanged.
 
 A root of κ·Q, with κ in K, beside Q is merged when it is a factor of a product. The rewritten integrand has sqrt(Q) in its place, and the answer is multiplied by (sqrt(κQ)/sqrt(Q))^e, which is locally constant, with e the effective exponent as for half-angle squares. The router merges onto the radicand with the fewest letters. The u = F(L) substitution merges onto F's R first, so (d − c²d·x²)^(k/2) cofactors fit.
 
