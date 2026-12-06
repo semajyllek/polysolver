@@ -306,10 +306,14 @@ def rubi_kind(answer):
     return "unsolved" if heads & UNSOLVED else "elementary" if heads <= ELEMENTARY else "special"
 
 
+CLI_FLAGS = os.environ.get("BENCH_CLI_FLAGS", "").split()   # extra integrate flags (--simplify): through the environment,
+                                                            # so spawned workers see them too
+
+
 def run_cli(cli, integrand):
     """(exit code, stdout, first stderr line, CPU seconds) of one integrate call, CPU-limited."""
     limit = lambda: resource.setrlimit(resource.RLIMIT_CPU, (CPU_LIMIT, CPU_LIMIT + 1))
-    p = subprocess.Popen([cli, "integrate", integrand], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    p = subprocess.Popen([cli, "integrate", integrand, *CLI_FLAGS], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, preexec_fn=limit)
     out, err = p.stdout.read(), p.stderr.read()            # small outputs: no pipe deadlock
     _, status, ru = os.wait4(p.pid, 0)                      # reap it ourselves for its own rusage
@@ -684,7 +688,7 @@ def summary(rows, total_by_group, sympy_lines, params=False, symbolic_mode=False
         "# Rubi benchmark" + (", parameters symbolic" if symbolic_mode else ", parameters specialized" if params else ""), "",
         f"polysolver {version} ({commit}) on Rubi's MathematicaSyntaxTestSuite at {SUITE_COMMIT[:7]}, "
         f"{CPU_LIMIT} s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py "
-        f"{'--symbolic' if symbolic_mode else '--params' if params else '--sympy 1000'}`.", "",
+        f"{'--symbolic' if symbolic_mode else '--params' if params else '--sympy 1000'}{' --simplify' if CLI_FLAGS else ''}`.", "",
         *([SYMBOLIC_NOTE, ""] if symbolic_mode else [PARAMS_NOTE, ""] if params else []),
         ("" if params else "*ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). ") +
         "*solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's "
@@ -708,9 +712,14 @@ def main():
     ap.add_argument("--params", action="store_true", help="the problems with parameters, specialized (bench/RUBI-PARAMS.md)")
     ap.add_argument("--symbolic", action="store_true", help="the problems with parameters kept symbolic (bench/RUBI-SYMBOLIC.md)")
     ap.add_argument("--sample", type=int, default=0, help="only a seeded sample of this many (no summary file)")
+    ap.add_argument("--simplify", action="store_true", help="integrate with --simplify (its own cache file and table)")
     a = ap.parse_args()
     if a.fetch:
         return fetch()
+    global CLI_FLAGS
+    if a.simplify:
+        os.environ["BENCH_CLI_FLAGS"] = "--simplify"
+        CLI_FLAGS = ["--simplify"]
     probs = load(a.only, a.params, a.symbolic)
     total = Counter(section(p["file"]) for p in probs)
     ours = [p for p in probs if p["cli"]]
@@ -721,13 +730,15 @@ def main():
     with ProcessPoolExecutor(a.jobs) as ex:     # processes: mpmath's precision is global, not per thread
         rows = list(ex.map(partial(solve_one, a.cli), ours, chunksize=16))
     os.makedirs(CACHE, exist_ok=True)
-    tag = ("-symbolic" if a.symbolic else "-params" if a.params else "") + ("-only" if a.only or a.sample else "")   # a partial run keeps the full run's files
+    tag = ("-symbolic" if a.symbolic else "-params" if a.params else "") + ("-simplified" if a.simplify else "") + ("-only" if a.only or a.sample else "")   # a partial run keeps the full run's files
     with open(os.path.join(CACHE, f"rubi-results{tag}.jsonl"), "w") as f:   # every row, for reading the misses
         f.writelines(json.dumps(r) + "\n" for r in rows)
     sympy_lines = compare_sympy(rows, a.sympy, a.jobs, tag) if a.sympy else []
     md = summary(rows, total, sympy_lines, a.params or a.symbolic, a.symbolic)
     if (a.params or a.symbolic) and a.out == DEFAULT_OUT:
         a.out = os.path.join(ROOT, "bench", "RUBI-SYMBOLIC.md" if a.symbolic else "RUBI-PARAMS.md")
+    if a.simplify and a.out.endswith(".md"):                  # the simplified answers have their own table
+        a.out = a.out[:-3] + "-SIMPLIFIED.md"
     if not a.only and not a.sample:
         os.makedirs(os.path.dirname(a.out), exist_ok=True)
         open(a.out, "w").write(md + "\n")

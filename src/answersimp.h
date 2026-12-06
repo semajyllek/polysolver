@@ -1,0 +1,30 @@
+#ifndef ANSWERSIMP_H
+#define ANSWERSIMP_H
+
+// --simplify: answers rewritten to shorter equivalent forms, guided by Rubi's (answersimp.c and its rule files).
+// Every rewrite is an identity on its stated domain, and each accepted one is also checked numerically (fail closed).
+#include "expression.h"
+#include "paramint.h"
+
+// where an answer holds: its case's signs and the conditions p ≠ 0
+typedef struct {
+    const ParamSign* signs;
+    int n_signs;
+    const MPoly* nonzero;
+    int n_nonzero;
+} SimplifyDomain;
+
+// the size of an answer as the benchmark counts it (SymPy's nodes of the printed answer read back)
+int answer_cost(const Expr* e);
+int answer_cost_text(const char* text);
+
+// whether new and old differ by a constant on the domain, by d/dx(new − old) at sample points (answercheck.c)
+bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d);
+
+// the shortest equivalent antiderivative the rules find (a new expression; a copy of F when none is shorter); the
+// integrand (NULL for none) suggests bases, such as the linear factors Rubi expands in
+Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand);
+// every case and special value of r simplified in place, then equal cases merged
+void  simplify_param_integral(ParamIntegral* r, const Expr* integrand);
+
+#endif

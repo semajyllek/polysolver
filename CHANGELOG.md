@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`--simplify`: shorter answers, in Rubi's forms (parameters).** `integrate "<f>" --simplify` rewrites every answer
+  with a set of rules and keeps a rewrite when it is shorter by the benchmark's own count and passes a numeric check:
+  `(a+b*x^2)^(9/2)/x^12` gives `-1/11 / (a*x^11) * (b*x^2 + a)^(11/2)`, `sec(f*x)*(1-2*sec(f*x)^2)` gives
+  `-sin(f*x) / (f * cos(f*x)^2)`, `(c+d*x)^10/(a+b*x)^4` is written in powers of `b*x + a` with `(a*d - b*c)^k`.
+  - **How** (new `answersimp.c`, `answercost.c`, `answercheck.c`, `answerrules.c`, `answertrig.c`,
+    `answerfactor.c`): constants dropped, products folded into roots, rational terms joined and written factored or
+    in powers of the integrand's linear factors, tan(x/2) parts back in sin and cos, root ratios taken into logs.
+    Each rule is an exact identity, and d/dx(new − old) is also checked at points satisfying the case's signs.
+  - **Benchmark:** `tools/bench_rubi.py --symbolic --simplify` writes `bench/RUBI-SYMBOLIC-SIMPLIFIED.md`. Full run with
+    parameters: 25,865 of 30,770 answers within twice Rubi's size (84%, was 76%), median ratio 1.40 -> 1.19; 22,714
+    answers rewritten, every verdict unchanged, 0 wrong, no new timeout; CPU 625 s -> 786 s.
+  - The default output is unchanged (golden and README examples, 0 differences).
+
 - **No special-value lines where the integrand is undefined (parameters):** a special value now needs the integrand
   defined there. `sqrt(d+e*x)/sqrt(c*d^2-c*e^2*x^2)` no longer adds `if e = 0 and d = 0: sqrt(0) / sqrt(0) * x`
   (0/0 for every x), nor `1/(sqrt((b*c-b)/d+b*x)*sqrt(c+d*x))` an `if b = 0` line dividing by sqrt(0).

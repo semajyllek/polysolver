@@ -29,6 +29,7 @@
 #include "algsqrt.h"
 #include "paramexpr.h"
 #include "paramint.h"
+#include "answersimp.h"
 #include "pfrac.h"
 #include "strbuf.h"
 #include <complex.h>
@@ -1684,6 +1685,55 @@ static void test_reg_param_undefined_specials(void) {
     expect_str(param_integral_str("1/(x^2+a)", NULL),                                       // a = 0 stays: 1/x²
                "if a > 0: atan(x / sqrt(a)) / sqrt(a)\nif a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))\nprovided a != 0\nif a = 0: -1 / x");
     printf("  test_reg_param_undefined_specials PASSED (3 answers)\n");
+}
+
+// --simplify: the answer text after integrate_params and simplify_param_integral (NULL when refused)
+static char* simplified_integral_str(const char* f) {
+    Expr* e = parse_input(f);
+    ParamAssumptions assume;
+    ParamIntegral r;
+    const char* why = NULL;
+    assert(e && parse_assumptions("", &assume, &why));
+    char* s = NULL;
+    if (integrate_params(e, &assume, &r)) {
+        simplify_param_integral(&r, e);
+        s = param_integral_to_string(&r);
+        free_param_integral(&r);
+    }
+    free_expr(e);
+    return s;
+}
+
+// the cost counts SymPy's nodes of the printed answer; the check rejects a wrong rewrite and keeps a constant shift
+static void test_reg_answer_cost_and_check(void) {
+    assert(answer_cost_text("x^2 + 1") == 5);                       // Add(Pow(x, 2), 1)
+    assert(answer_cost_text("ln(abs(x))") == 3);                    // log(Abs(x))
+    assert(answer_cost_text("sqrt(x)^3") == 3);                     // x^(3/2)
+    assert(answer_cost_text("a - b") == 5);                         // Add(a, Mul(-1, b))
+    Expr* old = parse_input("x^2"), *shifted = parse_input("x^2 + 5"), *wrong = parse_input("x^3");
+    SimplifyDomain d = { NULL, 0, NULL, 0 };
+    assert(same_antiderivative(old, shifted, &d) && !same_antiderivative(old, wrong, &d));
+    free_expr(old); free_expr(shifted); free_expr(wrong);
+    printf("  test_reg_answer_cost_and_check PASSED\n");
+}
+
+// one example per rule family, each in Rubi's form
+static void test_reg_answer_simplify(void) {
+    char* root = simplified_integral_str("(a + b*x^2)^(9/2)/x^12");               // products folded into the root
+    assert(root && strstr(root, "(b*x^2 + a)^(11/2)"));
+    free(root);
+    char* base = simplified_integral_str("(a + b*x)^1*(c + d*x)^3");               // powers of a linear base
+    assert(base && strstr(base, "(d*x + c)^5") && strstr(base, "(d*x + c)^4"));
+    free(base);
+    expect_str(simplified_integral_str("(1/cos(z + f*x))^1*(1 - 2*(1/cos(z + f*x))^2)"),   // tan(H/2) back in sin, cos
+               "-sin(f*x + z) / (f * cos(f*x + z)^2)\nprovided f != 0");
+    char* laurent = simplified_integral_str("(c + d*x)^10/(a + b*x)^4");          // joined, in powers of a + b·x
+    assert(laurent && strstr(laurent, "(a*d - b*c)^10 / b^11 / (b*x + a)^3"));
+    free(laurent);
+    char* logs = simplified_integral_str("sqrt(c + d*x)/sqrt(a + b*x)");           // the root ratio into the log
+    assert(logs && strstr(logs, "ln(abs(sqrt(d*x + c) * sqrt(b*x + a) + "));
+    free(logs);
+    printf("  test_reg_answer_simplify PASSED (5 answers)\n");
 }
 
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
@@ -5104,6 +5154,8 @@ void run_property_tests(void) {
     RUN(test_reg_param_mobius_roots);
     RUN(test_reg_param_exp_inverse);
     RUN(test_reg_param_undefined_specials);
+    RUN(test_reg_answer_cost_and_check);
+    RUN(test_reg_answer_simplify);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

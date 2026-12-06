@@ -1,0 +1,35 @@
+#ifndef ANSWERRULES_H
+#define ANSWERRULES_H
+
+// The rules of --simplify (answerrules.c, answertrig.c): each returns the whole answer rewritten, or NULL when it
+// changes nothing. A rule only applies identities; the driver keeps the result when it is shorter and checks it.
+#include "expression.h"
+#include "pfrac.h"
+
+enum { MAX_BASES = 8 };
+
+// what the integrand suggests: its linear factors in x (primitive), Rubi's bases for polynomial parts
+typedef struct {
+    PFrac bases[MAX_BASES];
+    int n_bases;
+} RuleContext;
+
+RuleContext rule_context(const Expr* integrand);
+void        free_rule_context(RuleContext* c);
+
+Expr* rule_constants(const Expr* e, const RuleContext* c);      // additive constants dropped, ln|c·u| → ln|u|
+Expr* rule_products(const Expr* e, const RuleContext* c);       // rational factors joined and folded into roots
+Expr* rule_linear_bases(const Expr* e, const RuleContext* c);   // polynomials in powers of a linear base
+Expr* rule_half_angles(const Expr* e, const RuleContext* c);    // rational functions of tan(H/2) in sin H, cos H
+Expr* rule_factored(const Expr* e, const RuleContext* c);       // fractions as products of squarefree powers
+
+Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's rational terms joined, then written shortest
+Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
+
+// shared helpers
+Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)
+Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
+bool  answer_has_x(const Expr* e);                              // whether e depends on x
+Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleContext* c), const RuleContext* c, bool* changed);
+
+#endif

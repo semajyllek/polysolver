@@ -14,6 +14,9 @@
 #include "algsqrt.h"
 #include "paramexpr.h"
 #include "paramint.h"
+#include "answersimp.h"
+
+static bool simplify_answers;   // --simplify: answers rewritten shorter (answersimp.c)
 
 static void print_usage(const char* program_name) {
     fprintf(stderr, "Usage: %s <action> \"<expression>\"\n", program_name);
@@ -22,7 +25,8 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "  factor        - Factor the expression\n");
     fprintf(stderr, "  differentiate - Differentiate the expression\n");
     fprintf(stderr, "  integrate     - Integrate the expression (add bounds a b for a definite integral; inf/-inf allowed;\n");
-    fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases)\n");
+    fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases; --simplify writes\n");
+    fprintf(stderr, "                  the answers shorter, as Rubi would)\n");
     fprintf(stderr, "  solve         - Solve polynomial equation (= 0)\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
     fprintf(stderr, "  det           - Determinant of a matrix\n");
@@ -185,6 +189,7 @@ static int integrate_with_params(Expr* raw, const char* assumptions) {
     if (!parse_assumptions(assumptions ? assumptions : "", &assume, &why)) fprintf(stderr, "Error: %s.\n", why);
     else if (!integrate_params(raw, &assume, &r)) fprintf(stderr, "Error: could not integrate expression: %s.\n", r.reason);
     else {
+        if (simplify_answers) simplify_param_integral(&r, raw);
         char* s = param_integral_to_string(&r);
         printf("%s\n", s);
         free(s);
@@ -219,7 +224,18 @@ static int handle_params(const char* action, Expr* raw) {
     return rc;
 }
 
+// argv without --simplify (anywhere after the action), the flag set when it was there
+static int without_simplify_flag(int argc, char* argv[]) {
+    int kept = 0;
+    for (int i = 0; i < argc; i++) {
+        if (i >= 2 && strcmp(argv[i], "--simplify") == 0) { simplify_answers = true; continue; }
+        argv[kept++] = argv[i];
+    }
+    return kept;
+}
+
 int main(int argc, char* argv[]) {
+    argc = without_simplify_flag(argc, argv);
     if (argc < 2) {
         print_usage(argv[0]);
         return 1;

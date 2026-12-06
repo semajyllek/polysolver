@@ -78,6 +78,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ./polysolver <action> "<expression>"
 ./polysolver integrate "<expression>" <a> <b>        # definite: bounds are rationals, q·pi, inf or -inf
 ./polysolver integrate "<expression>" --assume "a > 0, b < 0"   # with parameters: the signs that pick the case
+./polysolver integrate "<expression>" --simplify               # with parameters: answers rewritten shorter (Rubi's forms)
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
 ```
 
@@ -253,6 +254,28 @@ $ ./polysolver integrate "1/(a+b*x)^3"
 -1 / (2*b * (b*x + a)^2)
 provided b != 0
 if b = 0 and a != 0: x / a^3
+```
+
+`--simplify` rewrites the answers shorter, in the forms Rubi uses: products folded into roots, polynomials in powers of a linear factor of the integrand, tan(x/2) written back in sin and cos, coefficients factored. Each rewrite is an exact identity, and each is also checked numerically before it is kept. It costs some time, so it is off by default:
+
+```console
+$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12"
+(-b^5*x^10 - 5*a*b^4*x^8 - 10*a^2*b^3*x^6 - 10*a^3*b^2*x^4 - 5*a^4*b*x^2 - a^5) / (11*a*x^11) * sqrt(b*x^2 + a)
+provided a*b != 0
+
+$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12" --simplify
+-1/11 / (a*x^11) * (b*x^2 + a)^(11/2)
+provided a*b != 0
+
+$ ./polysolver integrate "1/cos(f*x)*(1-2/cos(f*x)^2)"
+(-2 * tan(1/2*f*x)^3 - 2 * tan(1/2*f*x)) / (f * (tan(1/2*f*x)^2 - 1)^2)
+provided f != 0
+if f = 0: -x
+
+$ ./polysolver integrate "1/cos(f*x)*(1-2/cos(f*x)^2)" --simplify
+-sin(f*x) / (f * cos(f*x)^2)
+provided f != 0
+if f = 0: -x
 ```
 
 exp, ln, sin and cos work with parameters too. exp, sin and cos may appear in any sum of products with rational functions in x; ln may appear with one argument and its powers. Their arguments must be polynomials in x, except ln's, which can be any rational function.
