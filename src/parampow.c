@@ -294,6 +294,12 @@ bool integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assu
         Expr* in_u = create_div(create_mul(x_to((m + 1) / n), deflated_tree(rest, n)), create_mul(create_const(n), create_var("x")));
         ok = integrate_params_generic(in_u, assume, out);
         free_expr(in_u);
+        if (!ok) {                                     // x^((m+1)/n − 1) at once: x/x reads as x outside exp, sin and cos
+            free_param_integral(out);
+            in_u = create_div(create_mul(x_to((m + 1) / n - 1), deflated_tree(rest, n)), create_const(n));
+            ok = integrate_params_generic(in_u, assume, out);
+            free_expr(in_u);
+        }
         PFrac zero = pq_const_si(0);
         if (ok) put_back(out, &zero, (int)n);
         pq_free(&zero);
@@ -301,4 +307,33 @@ bool integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assu
     free_expr(rest);
     if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; }
     return ok;
+}
+
+// whether e is u^0 (a constant exponent 0)
+static bool zero_power(const Expr* e) {
+    if (e->type != EXPR_BINOP || e->binop.op != OP_POW) return false;
+    PFrac q;
+    const char* why = NULL;
+    if (!param_to_pfrac(e->binop.right, &q, &why)) return false;
+    bool zero = pq_is_zero(&q);
+    pq_free(&q);
+    return zero;
+}
+
+Expr* param_without_zero_powers(const Expr* e, bool* changed) {
+    if (zero_power(e)) { *changed = true; return create_const(1); }
+    switch (e->type) {
+        case EXPR_BINOP:
+            return create_binop_expr(e->binop.op, param_without_zero_powers(e->binop.left, changed), param_without_zero_powers(e->binop.right, changed));
+        case EXPR_NEG: return create_neg(param_without_zero_powers(e->operand, changed));
+        case EXPR_LN: return create_ln(param_without_zero_powers(e->ln_arg, changed));
+        case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, param_without_zero_powers(e->fn_arg, changed));
+        default: return expr_copy(e);
+    }
+}
+
+Expr* param_without_monomials(const Expr* e, long* m) {
+    *m = 0;
+    return without_monomials(e, 1, m);
 }

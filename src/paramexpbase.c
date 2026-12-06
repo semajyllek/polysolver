@@ -121,12 +121,11 @@ static Expr* exp_power(Expr* exponential, Expr* q) {
 
 static Expr* rewritten(const Expr* e, Bases* b);
 
-// a power with its base rewritten: exp(w)^q folded when q is a constant, u^0 = 1
+// a power with its base rewritten: exp(w)^q folded when q is a constant
 static Expr* rewritten_power(const Expr* e, Bases* b) {
     PFrac q;
-    bool constant = constant_exponent(e->binop.right, &q), zero = constant && mv_is_zero(&q.num);
+    bool constant = constant_exponent(e->binop.right, &q);
     if (constant) pq_free(&q);
-    if (zero) return create_const(1);                   // x^0
     Expr* base = rewritten(e->binop.left, b);
     if (base->type == EXPR_EXP && constant) return exp_power(base, expr_copy(e->binop.right));
     return create_pow(base, rewritten(e->binop.right, b));

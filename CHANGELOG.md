@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **x outside exp, sin and cos (parameters):** `x*sech(a+b*x)^2`, `x^2*sech(a+b*x)^3*sinh(a+b*x)`,
+  `(c+d*x)/(a+a*cos(e+f*x))`, `x/(a*f^x+b*f^(-x))^2`, `x*(a+b*tan(c+d*x^2))^2`, `1/(sqrt(x)*(a+b*sec(c+d*sqrt(x))))`
+  (hyperbolic functions written with exp, as Rubi's problems read).
+  - **How** (`paramxparts.c`): by parts with x outside the functions as a spare letter X. G = ∫ h(X, x) dx with X a
+    parameter, then ∫ f = G(x, x) − ∫ ∂G/∂X(x, x) dx; the rest goes back through the router, one degree lower in X.
+    Function-free summands go to the rational route, and monomials x^k (x/x from a substitution) cancel first.
+    It runs last, after every other route, and not inside u = F(L) (`paraminvsub.c`), so earlier answers stay.
+    Also u^0 = 1 is retried after a refusal (Rubi's `(e + f*x)^0`), and u = x^n is retried with x^((m+1)/n − 1)
+    written at once (`x/x` read as x outside exp).
+  - **Rubi with parameters kept (full run, 49,287 rows):** 192 newly solved, 0 wrong, no new timeout; earlier
+    answers unchanged except 21 that gained answers at special values (such as a = 0 or d = 0).
+
 - **Symbolic bases (parameters):** `a^x`, `a^x*b^x*c^x`, `x^2*a^(3*x)`, `z^x/(a+b*z^x)`, `f^x/(a+b*f^(2*x))^2`,
   `1/(a*f^x+b*f^(-x))^3`, `sqrt(f^x)*(a+b*x)^2`, `d^x*sin(x)`, `1/sqrt(a^(2*x)-1)`.
   - **How** (`paramexpbase.c`): B^V = exp(V·L) with L a spare letter for ln B, integrated by the exp routes, put

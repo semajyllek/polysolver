@@ -40,7 +40,7 @@ static ParamCase joined(const ParamCase* a, const ParamCase* b) {
 }
 
 // acc + next as cases (acc replaced; next left to the caller)
-static void added(ParamIntegral* acc, const ParamIntegral* next) {
+void param_cases_added(ParamIntegral* acc, const ParamIntegral* next) {
     ParamIntegral sum = { 0 };
     sum.cases = malloc((size_t)(acc->n_cases * next->n_cases) * sizeof(ParamCase));
     for (int i = 0; i < acc->n_cases; i++)
@@ -63,7 +63,7 @@ bool integrate_sum_termwise(const Expr* e, const ParamAssumptions* assume, Param
         ParamIntegral part = { 0 };
         ok = integrate_params_generic(terms[i], assume, &part);
         if (ok && i == 0) *out = part;
-        else if (ok) { added(out, &part); free_param_integral(&part); }
+        else if (ok) { param_cases_added(out, &part); free_param_integral(&part); }
         else { out->reason = NULL; free_param_integral(&part); }
     }
     for (int i = 0; i < n; i++) free_expr(terms[i]);

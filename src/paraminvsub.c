@@ -473,7 +473,9 @@ bool param_inverse_by_substitution(const Expr* e0, const ParamAssumptions* assum
     bool ok = integrand != NULL;
     if (!ok) out->reason = "an inverse function with other roots or functions (with parameters)";
     if (ok) {
+        param_parts_blocked++;                          // u outside sin and cos: the parts routes after this one
         ok = integrate_params_generic(integrand, assume, out);
+        param_parts_blocked--;
         free_expr(integrand);
         if (ok && !all_back(out, &inv, p)) { free_param_integral(out); *out = (ParamIntegral){ 0 }; out->reason = "an answer in u = F(L) that does not go back to x"; ok = false; }
     }

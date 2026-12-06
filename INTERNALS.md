@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramxparts.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -593,6 +593,15 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - A special value Lᵢ = 0 becomes b = 1 for a base that is one letter b. Other special values in the Lᵢ, or of a base letter, are dropped: specials only add answers.
 - Every case states Bᵢ > 0 for each base still present, unless the user assumed it. The judge's second specialization (a < 0) then skips the case, where B^x is not real.
 - **Benchmark (targeted judge, the 53 rows with such powers):** 31 solved, 0 wrong. The rest are non-elementary (Ei, polylogarithms) or x·R(f^x), which is x outside exp.
+
+**x outside exp, sin and cos, by parts (`paramxparts.c`).** When `integrate_at` has run every route on f, including u = x^n and the sum term by term, and the refusal is still "x outside exp, sin and cos", it tries parts in the polynomial factor:
+- **The split:** function-free summands of f go to the rational route; the rest has its top-level monomial factors x^k cancelled (`param_without_monomials`: a substitution's x/x), then x outside every function is written as a spare letter X.
+- **The identity:** h(X, x) must be a polynomial in X of degree at most 4. G = ∫ h dx with X a parameter (one more letter), and d/dx G(x, x) = h(x, x) + G_X(x, x), so ∫ f = G(x, x) − ∫ G_X(x, x) dx.
+- **The rest:** G_X is taken on the answer tree (fractions by `pq_derivative`, products, quotients by an X-free divisor, constant powers; X inside a function refuses), constant polynomial nodes are made numbers (else they read as x outside), and the rest goes back to the router. That is one degree lower in X, the next round here, at most 6 deep.
+- **Cases:** X in a key or condition of G refuses. Each case of G is joined with the rest's cases (`param_cases_added`), and G's conditions are kept.
+- **Not inside u = F(L):** `paraminvsub.c` sets `param_parts_blocked` around its integral in u, where u is outside sin and cos. There the algebraic parts routes answered before, and still do.
+- **Small fixes on the way:** u^0 is written 1 and retried after a refusal (`param_without_zero_powers`). u = x^n retries with x^((m+1)/n − 1) written at once, where the earlier tree's x/x read as x outside exp.
+- **Benchmark (targeted judge, the 1,394 rows refused as x outside):** 181 solved, 0 wrong. Of the rows with elementary Rubi answers, the ones still refused have a·x·cos(a·x) − sin(a·x) in a denominator (a factor to guess) or tan of a quadratic.
 
 **u = x^n for any integrand (`parampow.c`).** When every route has refused a non-rational f, `integrate_at` tries f = x^(n−1)·G(x^n) with G any expression. The monomial factors x^k of f's top-level product give m (divisors negative), and n is the gcd of m + 1 with every exponent of x elsewhere: inside sums, roots, fractional powers and functions, and in PFrac nodes. A node it cannot read (a RootSum) or a bare x inside a sum gives n = 1. Then ∫ f dx = ∫ u^((m+1)/n)·G(u)/(n·u) du through every route, u = x^n put back and nested powers folded.
 - 1/(x⁷·sqrt(a + b·x³)) is a linear root in u = x³; x⁵/((d + z·x²)·sqrt(a + b·x² + c·x⁴)) a quadratic root in u = x²; x³·asin(c + d·x²) asin of a line.

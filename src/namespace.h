@@ -189,6 +189,7 @@
 #define integrate_symbolic_bases psi_integrate_symbolic_bases
 #define integrate_tower2 psi_integrate_tower2
 #define integrate_trig_root psi_integrate_trig_root
+#define integrate_x_by_parts psi_integrate_x_by_parts
 #define is_inverse_function psi_is_inverse_function
 #define is_zero_expr psi_is_zero_expr
 #define isolate_real_roots ps_real_roots
@@ -316,6 +317,7 @@
 #define no_residue_rest psi_no_residue_rest
 #define numeric_power psi_numeric_power
 #define param_at_shift psi_param_at_shift
+#define param_cases_added psi_param_cases_added
 #define param_coefficient psi_param_coefficient
 #define param_expr psi_param_expr
 #define param_folded psi_param_folded
@@ -336,6 +338,7 @@
 #define param_merge_free psi_param_merge_free
 #define param_merge_onto psi_param_merge_onto
 #define param_merge_roots psi_param_merge_roots
+#define param_parts_blocked psi_param_parts_blocked
 #define param_scaled psi_param_scaled
 #define param_scaled_part psi_param_scaled_part
 #define param_shift_of psi_param_shift_of
@@ -350,6 +353,8 @@
 #define param_trinomial_part psi_param_trinomial_part
 #define param_with_hint psi_param_with_hint
 #define param_with_letter psi_param_with_letter
+#define param_without_monomials psi_param_without_monomials
+#define param_without_zero_powers psi_param_without_zero_powers
 #define parse_and_simplify ps_parse_simplify
 #define parse_assumptions psi_parse_assumptions
 #define parse_endpoint ps_parse_endpoint

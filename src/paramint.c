@@ -940,15 +940,36 @@ static bool is_rational(const Expr* e) {
     return true;
 }
 
+// ∫ f again with every u^0 written 1 (Rubi's (c + d·x)^0 reads as x outside exp, sin and cos); false (out's reason
+// kept) when there is none or it fails too
+static bool without_zero_powers(const Expr* e, const Level* level, ParamIntegral* out) {
+    bool changed = false;
+    Expr* folded = param_without_zero_powers(e, &changed);
+    const char* why = out->reason;
+    bool ok = false;
+    if (changed) {
+        free_param_integral(out);
+        ok = integrate_at(folded, level, out);
+        if (!ok) { free_param_integral(out); *out = (ParamIntegral){ 0 }; out->reason = why; }
+    }
+    free_expr(folded);
+    return ok;
+}
+
 static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) {
     *out = (ParamIntegral){ 0 };
     bool ok = integrate_any(e, level, out);
+    if (!ok && without_zero_powers(e, level, out)) return true;
     if (!ok && !is_rational(e)) {                      // u = x^n when x·f = H(x^n): the refusal kept when it fails
         const char* why = out->reason;
         free_param_integral(out);
         *out = (ParamIntegral){ 0 };
         ok = integrate_any_power_substituted(e, level->assume, out);
         if (!ok) { *out = (ParamIntegral){ 0 }; ok = integrate_sum_termwise(e, level->assume, out); }   // linearity
+        if (!ok && why && strstr(why, "x outside")) {  // (c + d·x)^m·F(exp, sin, cos): by parts, last
+            free_param_integral(out);
+            ok = integrate_x_by_parts(e, level->assume, out);
+        }
         if (!ok) out->reason = why;
     }
     if (ok) merge_equal_cases(out);                     // b > 0 and b < 0 with one answer: one case

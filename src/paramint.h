@@ -176,8 +176,17 @@ bool  param_trinomial_part(ParamAnswer* a, const MPoly* part, const struct PFrac
 // c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
 Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
 // ∫ a sum term by term (2 to 8 terms), the cases the cross product of the terms' (paramsum.c); false otherwise
+// acc + next: the cross product of their cases, answers added, conditions joined (acc replaced, next kept)
+void  param_cases_added(ParamIntegral* acc, const ParamIntegral* next);
+// ∫ f by parts in x outside exp, sin and cos (paramxparts.c); false with out->reason otherwise
+extern int param_parts_blocked;   // > 0 while integrating in u = F(L): those earlier routes answer instead
+bool  integrate_x_by_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 bool  integrate_sum_termwise(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx by u = x^n when x·f = H(x^n) for any f (roots and functions too), after every route refuses (parampow.c)
+// e's top-level product with its monomial factors x^k replaced by 1, Σ k (divisors negative) in *m
+Expr* param_without_monomials(const Expr* e, long* m);
+// e with every u^0 written 1 (*changed set when there was one)
+Expr* param_without_zero_powers(const Expr* e, bool* changed);
 bool  integrate_any_power_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // e with (B^n)^k written B^(n·k) everywhere ((x^2)^3 → x^6 after u = x^2 is put back) (parampow.c)
 Expr* param_folded(const Expr* e);

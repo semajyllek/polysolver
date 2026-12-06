@@ -1576,6 +1576,26 @@ static void test_reg_param_symbolic_bases(void) {
     printf("  test_reg_param_symbolic_bases PASSED (4 answers, 1 refused)\n");
 }
 
+// x outside exp, sin and cos (parameters): by parts with x outside as a letter X, G = ∫ h(X, x), ∫ f = G(x, x) −
+// ∫ G_X(x, x), the rest back through the router (a second round for x²); u^0 = 1 retried after a refusal; u = x² with
+// x^(1−1) written at once; a·x·cos − sin in a denominator refused
+static void test_reg_param_x_by_parts(void) {
+    char* sech = param_integral_str("x*(2/(exp(a+b*x)+exp(-(a+b*x))))^2", NULL);
+    assert(sech && strstr(sech, "-2x / (b * (exp(b*x + a)^2 + 1))") && strstr(sech, "ln(abs(exp(b*x + a)^2 + 1)) / b^2"));
+    free(sech);
+    char* twice = param_integral_str("x^2*(2/(exp(a+b*x)+exp(-(a+b*x))))^3*((exp(a+b*x)-exp(-(a+b*x)))/2)", NULL);
+    assert(twice && strstr(twice, "-2x^2 * exp(b*x + a)^2") && strstr(twice, "/ b^3"));
+    free(twice);
+    char* zero = param_integral_str("x^0*(2/(exp(a+b*x)+exp(-(a+b*x))))*((exp(a+b*x)-exp(-(a+b*x)))/2)", NULL);
+    assert(zero && strstr(zero, "ln(abs(exp(b*x + a)^2 + 1)) / b"));
+    free(zero);
+    char* square = param_integral_str("x*(a+b*tan(c+d*x^2))^2", NULL);
+    assert(square && strstr(square, "tan(d * x^2 + c)"));
+    free(square);
+    assert(!param_integral_str("x*sin(a*x)/(a*x*cos(a*x)-sin(a*x))^2", NULL));
+    printf("  test_reg_param_x_by_parts PASSED (4 answers, 1 refused)\n");
+}
+
 // u = x^n for any integrand x^(n−1)·G(x^n) once every route refuses: roots of polynomials in x^n become linear or
 // quadratic roots, inverse functions of a quadratic in x one of a line in u; u = x^n put back
 static void test_reg_param_any_power_substitution(void) {
@@ -4952,6 +4972,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_inverse_compositions);
     RUN(test_reg_param_fractional_powers);
     RUN(test_reg_param_symbolic_bases);
+    RUN(test_reg_param_x_by_parts);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
