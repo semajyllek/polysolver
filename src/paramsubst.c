@@ -454,23 +454,104 @@ static bool even_radicands(const Substitution* S, const Expr* e) {
     return e->type != EXPR_BINOP || (even_radicands(S, e->binop.left) && even_radicands(S, e->binop.right));
 }
 
-// tan(H) with 1 + t² left in the denominator and a radicand with parameters that is not an even quadratic: the root paths meet a
-// quartic they cannot split (sqrt(a + b·tan) needs sqrt(a ± i·b)), slowly; refused at once
+// whether p (in t) is a monomial c·t^k (a constant included)
+static bool t_monomial(const MPoly* p) {
+    int n = mv_degree(p, 'x');
+    MPoly top = mv_coeff(p, 'x', n), power = mv_times_power(&top, 'x', n), lower = mv_add(p, &power, -1);
+    bool monomial = mv_is_zero(&lower);
+    mv_free(&top); mv_free(&power); mv_free(&lower);
+    return monomial;
+}
+
+// whether p (in t) is linear, a monomial, or an even quadratic (no t term)
+static bool light_numerator(const MPoly* p) {
+    MPoly mid = mv_coeff(p, 'x', 1);
+    bool light = mv_degree(p, 'x') <= 1 || t_monomial(p) || (mv_degree(p, 'x') == 2 && mv_is_zero(&mid));
+    mv_free(&mid);
+    return light;
+}
+
+// whether p is a monomial in t or an even quadratic that 1 + t² does not divide (κ/(1 + t²) is cos²: paramhalf.c's)
+static bool light_denominator(const MPoly* p) {
+    if (t_monomial(p)) return true;
+    MPoly w = one_plus_t2(1), q;
+    bool divides = mv_divexact(p, &w, &q);
+    if (divides) mv_free(&q);
+    mv_free(&w);
+    return !divides && light_numerator(p);
+}
+
+// whether some radicand with parameters is outside the forms the root paths finish quickly: N/D with N linear, a
+// monomial or an even quadratic, D a monomial or an even quadratic but 1 + t² (a + b·t, b·t³, a + b/t², c·t²/(1 − t²))
+static bool general_radicands(const Substitution* S, const Expr* e) {
+    if (is_root_node(e)) {
+        PFrac b;
+        if (!rational_in_t(S, e->type == EXPR_SQRT ? e->fn_arg : e->binop.left, &b)) return true;
+        bool general = pq_has_params(&b) && !(light_numerator(&b.num) && light_denominator(&b.den));
+        pq_free(&b);
+        return general;
+    }
+    if (e->type == EXPR_NEG) return general_radicands(S, e->operand);
+    return e->type == EXPR_BINOP && (general_radicands(S, e->binop.left) || general_radicands(S, e->binop.right));
+}
+
+// whether a root node's exponent is negative (B^(-1/2))
+static bool negative_root(const Expr* e) {
+    PFrac r;
+    const char* why = NULL;
+    if (e->type != EXPR_BINOP || !param_to_pfrac(e->binop.right, &r, &why)) return false;
+    bool negative = r.num.n == 1 && mpq_sgn(r.num.t[0].c.val) < 0;
+    pq_free(&r);
+    return negative;
+}
+
+// whether a root of e stands in a denominator (under a division's right side or to a negative power)
+static bool root_below(const Expr* e, bool below) {
+    if (is_root_node(e)) return below != negative_root(e);
+    if (e->type == EXPR_NEG) return root_below(e->operand, below);
+    if (e->type != EXPR_BINOP) return false;
+    return root_below(e->binop.left, below) || root_below(e->binop.right, e->binop.op == OP_DIV ? !below : below);
+}
+
+// the degree in t of den with every factor 1 + t² taken out; -1 when there is none
+static int degree_beside_one_plus_t2(MPoly den) {
+    MPoly w = one_plus_t2(1), q;
+    int taken = 0;
+    while (mv_divexact(&den, &w, &q)) { mv_free(&den); den = q; taken++; }
+    int rest = taken ? mv_degree(&den, 'x') : -1;
+    mv_free(&w); mv_free(&den);
+    return rest;
+}
+
+// the number of parameters in e
+static int letter_count(const Expr* e) {
+    bool used[26] = { false };
+    param_letters_in(e, used);
+    int n = 0;
+    for (int k = 0; k < 26; k++) n += used[k];
+    return n;
+}
+
+// tan(H) with 1 + t² left in the denominator and a radicand with parameters that is not an even quadratic: the root paths
+// meet a quartic over K(sqrt(a² + b²)) (sqrt(a + b·tan) needs sqrt(a ± i·b)). They finish in well under a second for a
+// linear radicand (or a + b/t²); refused at once, as they run for minutes, are a general quadratic radicand, and a
+// denominator of degree >= 3 beside 1 + t² (a root below counted as one more) with 8 parameters or more
 static bool hopeless(const Substitution* S, const Expr* e) {
     if (S->kind != SUB_TAN || even_radicands(S, e)) return false;
+    if (general_radicands(S, e)) return true;
+    if (letter_count(e) < 8) return false;
     Expr* plain = roots_as_one(e);
-    PFrac f, d = dx_dt(S), g;
-    bool converted = rational_in_t(S, plain, &f), kept = false;
+    PFrac f, d = dx_dt(S);
+    bool converted = rational_in_t(S, plain, &f);
     free_expr(plain);
+    int rest = -1;
     if (converted) {
-        g = pq_mul(&f, &d);
-        MPoly w = one_plus_t2(1), q;
-        kept = mv_divexact(&g.den, &w, &q);
-        if (kept) mv_free(&q);
-        mv_free(&w); pq_free(&g); pq_free(&f);
+        PFrac g = pq_mul(&f, &d);
+        rest = degree_beside_one_plus_t2(mv_copy(&g.den));
+        pq_free(&g); pq_free(&f);
     }
     pq_free(&d);
-    return kept;
+    return rest >= 0 && rest + (root_below(e, false) ? 1 : 0) >= 3;
 }
 
 // --- u = cos H or sin H with roots: a product of rational factors and roots, z = the other function eliminated ---
@@ -573,7 +654,7 @@ static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
 
 // with roots: f(t)·dx/dt as an expression, integrated by the router (a root of a linear or quadratic fraction in t)
 static bool substituted_roots(const Substitution* S, const Problem* pr, ParamIntegral* out) {
-    if (hopeless(S, pr->e)) { out->reason = "a root of a linear or general quadratic expression in tan with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
+    if (hopeless(S, pr->e)) { out->reason = "a root of a general quadratic in tan, or over a denominator of degree 3 or more, with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
     if (S->kind == SUB_COS || S->kind == SUB_SIN) {       // u = cos H or sin H: the integrand built with dx already
         Expr* g = integrand_in_u(S, pr->e);
         if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }

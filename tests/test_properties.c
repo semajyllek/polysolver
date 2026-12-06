@@ -1596,6 +1596,20 @@ static void test_reg_param_x_by_parts(void) {
     printf("  test_reg_param_x_by_parts PASSED (4 answers, 1 refused)\n");
 }
 
+// roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
+// K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
+static void test_reg_param_tan_roots(void) {
+    char* root = param_integral_str("sqrt(a + b*tan(c + d*x))", NULL);
+    assert(root && strstr(root, "sqrt(2 * sqrt(a^2 + b^2) + 2*a)") && strstr(root, "sqrt(b * tan(d*x + c) + a)"));
+    free(root);
+    char* cot = param_integral_str("(cos(c + d*x)/sin(c + d*x))^3*sqrt(a + b*tan(c + d*x))", NULL);
+    assert(cot);
+    free(cot);
+    assert(!param_integral_str("(cos(d + z*x)/sin(d + z*x))/(a + b*tan(d + z*x) + c*tan(d + z*x)^2)^(3/2)", NULL));
+    assert(!param_integral_str("(sqrt(c + d*tan(v + f*x))*(z + y*tan(v + f*x) + w*tan(v + f*x)^2))/(a + b*tan(v + f*x))^3", NULL));
+    printf("  test_reg_param_tan_roots PASSED (2 answers, 2 refused)\n");
+}
+
 // x moved once every route refuses: x = w − b/(2c) makes tan(a + b·x + c·x²) a function of w² (like terms joined
 // first), x = 1/w makes sin(a + b/x²) one of w²; the arguments written in x again
 static void test_reg_param_moved_x(void) {
@@ -4993,6 +5007,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_symbolic_bases);
     RUN(test_reg_param_x_by_parts);
     RUN(test_reg_param_moved_x);
+    RUN(test_reg_param_tan_roots);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

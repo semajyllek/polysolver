@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Roots of a + b·tan (parameters):** `sqrt(a+b*tan(c+d*x))`, `1/(a+b*tan(c+d*x))^(3/2)`,
+  `cot(c+d*x)^3*sqrt(a+b*tan(c+d*x))`, `sqrt(c+d*tan(e+f*x))*(A+B*tan(e+f*x)+C*tan(e+f*x)^2)/(a+b*tan(e+f*x))^2`,
+  `(a+b*cot(c+d*x)^2)^(3/2)`, `(b*tan(c+d*x)^3)^(5/2)`, `cos(2*(a+b*x))^2/sqrt(c*tan(a+b*x)*tan(2*(a+b*x)))`.
+  - **How** (`paramsubst.c`): under t = tan(H), s = sqrt(a + b·t) leaves a rational function over the even quartic
+    (s² − a)² + b², which `paramtri.c` integrates over K(sqrt(a² + b²)) (Rubi's answers use sqrt(a ± i·b)). These were
+    refused at once as slow; the refusal now keeps only the shapes that run for minutes: a general quadratic radicand
+    (a + b·tan + c·tan²), and a denominator of degree 3 or more beside 1 + tan² with 8 or more parameters.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 427 newly solved, 0 wrong, no new timeout; 68 earlier
+    answers changed: 48 take the tan route now (shorter, some with their sign cases split differently, still judged
+    solved), and 20 lose the previous run's special-value lines at d = z = 0 (division by zero, fixed in
+    `paramxmove.c` before its commit; the cached table had them).
+
 - **x moved (parameters):** `x*tan(a+b*x+c*x^2) + b*tan(a+b*x+c*x^2)/(2*c)`, `(2*c*x+b)*tan(a+b*x+c*x^2)`,
   `sin(a+b/x^2)/x^3`, `cos(a+b/x)/x^4`, `sin(a+b/x)^2/x^3`, `sinh(a+b/x^2)/x^5` (hyperbolic functions written with exp).
   - **How** (`paramxmove.c`): when every route refuses, x is moved once. x = w − s, with s from a function's
