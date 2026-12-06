@@ -517,7 +517,7 @@ free_expr(NULL):
     → no-op (safe to call on NULL)
 ```
 
-### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramxparts.c`, `paramxmove.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
+### 6.5 Parameters (`mpoly.c`, `pfrac.c`, `paramexpr.c`, `paramint.c`, `paramcase.c`, `paramexp.c`, `paramlog.c`, `paramsubst.c`, `paramroot.c`, `paramquad.c`, `paramquadred.c`, `paraminv.c`, `paraminvsub.c`, `paraminvalg.c`, `paraminvdiv.c`, `paramexpbase.c`, `paramxparts.c`, `paramxmove.c`, `paramcheb.c`, `paramquadeven.c`, `paramhalf.c`, `paramratio.c`, `paramsqfree.c`)
 
 Every letter other than x is a parameter. The tokenizer takes one letter (not `e` or `i`) that is not followed by another letter, so `ax` is an error that says to write `a*x`, and `pi` and `sqr(` stay errors rather than products. `create_var` makes `EXPR_VAR` only for `x`, and `EXPR_PARAM` for any other name. That matters because every existing routine reads `EXPR_VAR` as x, so a parameter must never be one.
 
@@ -737,6 +737,14 @@ The first version took the node's own k, so 1/sqrt(B) came out as twice its inte
 - **The rest as for cos and sin:** every radicand must be even in z, and the rational part times dx/du as well (`without_z_square`, with z² from the kind). sinh H·sqrt(a + b·sinh² H) is sqrt(b·u² + a − b) in u = cosh H, cosh H/(a + b·sinh² H)^(3/2) is 1/(a + b·u²)^(3/2) in u = sinh H.
 - **Back:** u = (exp(H) ± exp(−H))/2. The exp route's reason is kept when both refuse.
 - **Benchmark (targeted judge, 878 refused rows with exp and a root):** 116 solved, 0 wrong, the slowest 0.05 s.
+
+**Chebyshev's second case (`paramcheb.c`).** For C·x^m·(a + b·x^n)^p with p = j/N not an integer, n >= 2, and (m + 1)/n + p = k an integer while (m + 1)/n is not (that is the first case, u = x^n in `parampow.c`). Tried in `integrate_any`'s root branch after the square-root routes:
+- **Reading:** the integrand's products, quotients and constant powers are split into a coefficient free of x, powers of x, roots (c·x)^r of one monomial c·x, and powers of one binomial B (`read_factors`); anything else declines. Integrands that u = x^g (g = gcd(n, m + 1)) brings to a linear or quadratic root are left to that route (`power_route`), which answers them more simply.
+- **Scale:** with roots (c·x)^r, w = c·x first: B(w/c) = a + (b/c^n)·w^n, and powers of x a whole number of times c (the factor c^(−m−1) taken out).
+- **The substitution:** t = (B/w^n)^(1/N), t^N = b' + a·v for v = w^(−n): w^m·B^p dw = −(1/n)·v^(−k−1)·t^(N·p) dv and dv = (N/a)·t^(N−1) dt. That rational function of t goes to `integrate_params_generic`.
+- **Back:** each fraction of t in the answer is reduced mod t^N − L, L = b' + a·w^(−n) (`residues`). When its denominator leaves one power of t, it is Σ A_e(w)·t^e with t^e = B^(e/N)·w^(−⌊n·e/N⌋)·w^(−frac), w = c·x substituted into A_e's polynomials. Otherwise, as inside logs of polynomials in t over K(b^(1/N)), t is written B^(1/N)/w^(n/N). a ≠ 0 (and c ≠ 0) join the conditions.
+- **Domain:** the identity x^m·B^p = x^(m + n·p)·t^(N·p) holds for x > 0, and wherever every power is integral or the roots are odd.
+- **Benchmark (targeted judge, 3,562 refused rows with nonlinear or different roots):** 168 solved, 0 wrong, the slowest 0.43 s.
 
 **Tidier case lists (`paramcase.c`).**
 - **Equal cases:** two sign cases whose answers print alike and whose signs differ in one key only merge into one. key ≠ 0 joins the conditions unless one of them is a multiple of it.

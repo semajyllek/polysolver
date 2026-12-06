@@ -152,6 +152,7 @@
 #define integrate_algebraic psi_integrate_algebraic
 #define integrate_any_power_substituted psi_integrate_any_power_substituted
 #define integrate_arc_parts psi_integrate_arc_parts
+#define integrate_chebyshev psi_integrate_chebyshev
 #define integrate_definite ps_integrate_definite
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
 #define integrate_error ps_integrate_error

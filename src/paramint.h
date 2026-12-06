@@ -134,6 +134,7 @@ Expr* param_with_hint(Expr* e, const struct PFrac* h);
 bool  param_has_root(const Expr* e);
 // ∫ f dx by u = L^(1/N) when every root in f is a power of one linear L (paramroot.c); false with out->reason
 bool  integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+bool  integrate_chebyshev(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // x^m·(a + b·x^n)^p, (m + 1)/n + p an integer
 // ∫ f dx by Euler's substitutions when f is rational in x and sqrt(Q), Q quadratic (paramquad.c); false with
 // out->reason
 bool  integrate_quadratic_root(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);

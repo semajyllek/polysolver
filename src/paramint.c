@@ -885,6 +885,17 @@ static bool normalized_integral(const Expr* e, const Level* level, ParamIntegral
     return false;
 }
 
+// ∫ f by Chebyshev's second case (paramcheb.c); false (out's reason kept) otherwise
+static bool chebyshev_integral(const Expr* e, const Level* level, ParamIntegral* out) {
+    const char* why = out->reason;
+    *out = (ParamIntegral){ 0 };
+    if (integrate_chebyshev(e, level->assume, out)) return true;
+    free_param_integral(out);
+    *out = (ParamIntegral){ 0 };
+    out->reason = why;
+    return false;
+}
+
 // rational functions, or sums of them times exponentials (paramexp.c), roots, logs and inverse functions
 static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out) {
     if (expr_has_param(e) && (expr_has_inverse(e) || expr_has_atan(e))) return integrate_inverse_params(e, level->assume, out);
@@ -896,6 +907,7 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
         if (strstr(out->reason, "roots other than") || strstr(out->reason, "no square root")) out->reason = linear;
         if (merged_integral(e, level, out)) return true;   // sqrt(c − c·a²x²) beside sqrt(1 − a²x²)
         if (normalized_integral(e, level, out)) return true;   // sqrt(a + b·x)·sqrt(c + d·x), x^(3/2)·sqrt(b·x + c·x²)
+        if (chebyshev_integral(e, level, out)) return true;    // x^m·(a + b·x^n)^p, Chebyshev's second case
         if (expr_has_exp(e) || expr_has_trig(e)) {      // a root of an expression in exp, sin and cos: t = exp(H), tan(H)
             const char* why = out->reason;
             *out = (ParamIntegral){ 0 };

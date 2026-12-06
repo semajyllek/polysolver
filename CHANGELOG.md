@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Chebyshev's second case (parameters):** `(a+b*x^3)^(2/3)/x^6`, `1/(x^16*(a+b*x^4)^(1/4))`,
+  `(a+b*x^2)^(1/3)/(c*x)^(11/3)`, `x^4*(a+b*x^3)^(1/3)`: x^m·(a + b·x^n)^p with (m + 1)/n + p an integer.
+  - **How** (new `paramcheb.c`): t = ((a + b·x^n)/x^n)^(1/N) makes the integrand rational in t; the answer's fractions
+    in t are reduced mod t^N = b + a·x^(−n) and written Σ A(x)·(a + b·x^n)^(e/N). Roots (c·x)^r are scaled to w = c·x
+    first.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 168 newly solved, 0 wrong, no new timeout, the slowest
+    0.43 s, earlier answers unchanged.
+
 - **Hyperbolic functions under a root (parameters):** `cosh(e+f*x)/(a+b*sinh(e+f*x)^2)^(3/2)`,
   `sinh(e+f*x)*sqrt(a+b*sinh(e+f*x)^2)`, `tanh(x)/sqrt(a+b*cosh(x))`, `csch(e+f*x)^3*sqrt(a+b*sinh(e+f*x)^2)`
   (written with exp, as Rubi's problems read).

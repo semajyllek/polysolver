@@ -1609,6 +1609,22 @@ static void test_reg_param_hyperbolic_roots(void) {
     printf("  test_reg_param_hyperbolic_roots PASSED (2 answers, 1 refused)\n");
 }
 
+// Chebyshev's second case with parameters: x^m·(a + b·x^n)^p with (m + 1)/n + p an integer, by
+// t = ((a + b·x^n)/x^n)^(1/N), put back as Σ A(x)·(a + b·x^n)^(e/N); roots (c·x)^r scaled to w = c·x first
+static void test_reg_param_chebyshev(void) {
+    char* cube = param_integral_str("(a + b*x^3)^(2/3)/x^6", NULL);
+    assert(cube && strstr(cube, "(-1/5*b*x^3 - 1/5*a) / (a*x^5) * (b*x^3 + a)^(2/3)"));
+    free(cube);
+    char* fourth = param_integral_str("1/(x^2*(a+b*x^4)^(3/4))", NULL);
+    assert(fourth && strstr(fourth, "-1 / (a*x) * (b*x^4 + a)^(1/4)"));
+    free(fourth);
+    char* scaled = param_integral_str("(a + b*x^2)^(1/3)/(c*x)^(11/3)", NULL);   // w = c·x
+    assert(scaled && strstr(scaled, "(c * x)^(1/3) * (b*x^2 + a)^(1/3)") && !strstr(scaled, "if "));
+    free(scaled);
+    assert(!param_integral_str("x^2*(a+b*x^4)^(1/3)", NULL));                // neither of Chebyshev's cases
+    printf("  test_reg_param_chebyshev PASSED (3 answers, 1 refused)\n");
+}
+
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
 // K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
 static void test_reg_param_tan_roots(void) {
@@ -5022,6 +5038,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_moved_x);
     RUN(test_reg_param_tan_roots);
     RUN(test_reg_param_hyperbolic_roots);
+    RUN(test_reg_param_chebyshev);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);
