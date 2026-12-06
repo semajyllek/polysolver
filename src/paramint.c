@@ -824,10 +824,50 @@ typedef struct {
     const Level* level;
 } Problem;
 
-// the integral at letter = value, appended to out's specials when it exists
+// the sign of a constant exponent (0 when it is not a number)
+static int exponent_sign(const Expr* e) {
+    PFrac p;
+    const char* why = NULL;
+    if (!param_to_pfrac(e, &p, &why)) return 0;
+    int sign = mv_is_const(&p.num) && mv_is_const(&p.den) && !mv_is_zero(&p.num) ? (rat_is_negative(&p.num.t[0].c) ? -1 : 1) : 0;
+    pq_free(&p);
+    return sign;
+}
+
+// whether e is surely zero: a fraction that is 0, a root or positive power of one, a product with such a factor
+static bool surely_zero(const Expr* e) {
+    PFrac p;
+    const char* why = NULL;
+    if (param_to_pfrac(e, &p, &why)) { bool zero = pq_is_zero(&p); pq_free(&p); return zero; }
+    if (e->type == EXPR_SQRT) return surely_zero(e->fn_arg);
+    if (e->type == EXPR_NEG) return surely_zero(e->operand);
+    if (e->type != EXPR_BINOP) return false;
+    if (e->binop.op == OP_POW) return exponent_sign(e->binop.right) > 0 && surely_zero(e->binop.left);
+    if (e->binop.op == OP_MUL) return surely_zero(e->binop.left) || surely_zero(e->binop.right);
+    return e->binop.op == OP_DIV && surely_zero(e->binop.left);
+}
+
+// whether e surely divides by zero somewhere: a zero divisor, zero to a negative power, ln(0) (an integrand at a
+// special value can be undefined for every x: sqrt(d + e·x)/sqrt(c·(d² − e²x²)) at d = e = 0)
+static bool surely_undefined(const Expr* e) {
+    switch (e->type) {
+        case EXPR_BINOP:
+            if (e->binop.op == OP_DIV && surely_zero(e->binop.right)) return true;
+            if (e->binop.op == OP_POW && exponent_sign(e->binop.right) < 0 && surely_zero(e->binop.left)) return true;
+            return surely_undefined(e->binop.left) || surely_undefined(e->binop.right);
+        case EXPR_NEG: return surely_undefined(e->operand);
+        case EXPR_LN: return surely_zero(e->ln_arg) || surely_undefined(e->ln_arg);
+        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return surely_undefined(e->fn_arg);
+        default: return false;
+    }
+}
+
+// the integral at letter = value, appended to out's specials when it exists (not where the integrand is undefined)
 static void add_special(ParamIntegral* out, const Problem* pr, const ParamSpecial* at) {
     const Level* level = pr->level;
     Expr* f = param_substitute(pr->e, at->letter, &at->value);
+    if (f && surely_undefined(f)) { free_expr(f); return; }
     ParamIntegral sub;
     Level next = { level->assume, level->depth + 1 };
     bool ok = f && integrate_at(f, &next, &sub);

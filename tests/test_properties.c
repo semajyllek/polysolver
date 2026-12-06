@@ -1673,6 +1673,19 @@ static void test_reg_param_exp_inverse(void) {
     printf("  test_reg_param_exp_inverse PASSED (3 answers, 1 refused)\n");
 }
 
+// no special-value line where the integrand itself divides by zero for every x
+static void test_reg_param_undefined_specials(void) {
+    char* both = param_integral_str("(d + z*x)^(1/2)/(c*d^2 - c*z^2*x^2)^(1/2)", NULL);   // d = z = 0: 0/0
+    assert(both && !strstr(both, "d = 0") && strstr(both, "if z = 0 and d != 0: "));
+    free(both);
+    char* root = param_integral_str("1/(sqrt((-b + b*c)/d + b*x)*sqrt(c + d*x))", NULL);    // b = 0: 1/sqrt(0)
+    assert(root && !strstr(root, "if b = 0") && !strstr(root, "sqrt(0)"));
+    free(root);
+    expect_str(param_integral_str("1/(x^2+a)", NULL),                                       // a = 0 stays: 1/x²
+               "if a > 0: atan(x / sqrt(a)) / sqrt(a)\nif a < 0: ln(abs((x - sqrt(-a)) / (x + sqrt(-a)))) / (2 * sqrt(-a))\nprovided a != 0\nif a = 0: -1 / x");
+    printf("  test_reg_param_undefined_specials PASSED (3 answers)\n");
+}
+
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
 // K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
 static void test_reg_param_tan_roots(void) {
@@ -5090,6 +5103,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_odd_in_u);
     RUN(test_reg_param_mobius_roots);
     RUN(test_reg_param_exp_inverse);
+    RUN(test_reg_param_undefined_specials);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

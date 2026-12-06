@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **No special-value lines where the integrand is undefined (parameters):** a special value now needs the integrand
+  defined there. `sqrt(d+e*x)/sqrt(c*d^2-c*e^2*x^2)` no longer adds `if e = 0 and d = 0: sqrt(0) / sqrt(0) * x`
+  (0/0 for every x), nor `1/(sqrt((b*c-b)/d+b*x)*sqrt(c+d*x))` an `if b = 0` line dividing by sqrt(0).
+  - **How** (`paramint.c`): after the substitution, a zero divisor, zero to a negative power or ln(0) skips the value.
+  - **Rubi with parameters kept (full run):** 648 answers lose 850 such lines, every one with an explicit sqrt(0)
+    or division by 0 in it; nothing else changed, 0 wrong, CPU 626 s -> 625 s.
+
 - **Answer size measured; merged square roots written shorter.**
   - **Benchmark:** `tools/bench_rubi.py` now records each solved answer's leaf count beside Rubi's and reports how many
     are within twice Rubi's size (grade A in Abbasi's independent CAS integration tests), and the median ratio.
