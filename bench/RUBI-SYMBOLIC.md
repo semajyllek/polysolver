@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters symbolic
 
-polysolver 0.1.0 (3e6faea) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
+polysolver 0.1.0 (a5b9231) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
 
 This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* counts the distinct integrands left. An answer is judged at two specializations (all parameters positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must differentiate back to the specialized integrand at 30 digits.
 
@@ -17,27 +17,27 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 | 0 Independent test suites / Jeffrey Problems | 9 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
 | 0 Independent test suites / Moses Problems | 113 | 11 | 4 | 0 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 36 | 0.0 |
 | 0 Independent test suites / Stewart Problems | 376 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 0 Independent test suites / Timofeev Problems | 705 | 105 | 86 | 0 | 0 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.4 |
+| 0 Independent test suites / Timofeev Problems | 705 | 105 | 87 | 0 | 0 | 17 | 0 | 0 | 0 | 0 | 1 | 0 | 83 | 0.3 |
 | 0 Independent test suites / Welz Problems | 99 | 30 | 4 | 0 | 0 | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 13 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 17507 | 13800 | 0 | 0 | 3663 | 0 | 29 | 0 | 0 | 14 | 1 | 79 | 425.1 |
+| 1 Algebraic functions | 25876 | 17507 | 13950 | 0 | 0 | 3513 | 0 | 29 | 0 | 0 | 14 | 1 | 80 | 425.2 |
 | 2 Exponentials | 965 | 234 | 63 | 0 | 0 | 171 | 0 | 0 | 0 | 0 | 0 | 0 | 27 | 0.8 |
 | 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 2.2 |
-| 4 Trig functions | 22634 | 17653 | 10304 | 0 | 0 | 7251 | 0 | 4 | 0 | 0 | 94 | 0 | 58 | 131.0 |
-| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 15.2 |
-| 6 Hyperbolic functions | 5079 | 3760 | 2153 | 0 | 0 | 1601 | 0 | 0 | 0 | 0 | 6 | 0 | 57 | 22.6 |
-| 7 Inverse hyperbolic functions | 6581 | 5666 | 2802 | 0 | 0 | 2754 | 0 | 0 | 0 | 0 | 110 | 0 | 49 | 23.0 |
+| 4 Trig functions | 22634 | 17653 | 10310 | 0 | 0 | 7245 | 0 | 4 | 0 | 0 | 94 | 0 | 58 | 127.9 |
+| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 14.8 |
+| 6 Hyperbolic functions | 5079 | 3760 | 2159 | 0 | 0 | 1595 | 0 | 0 | 0 | 0 | 6 | 0 | 57 | 22.3 |
+| 7 Inverse hyperbolic functions | 6581 | 5666 | 2870 | 0 | 0 | 2686 | 0 | 0 | 0 | 0 | 110 | 0 | 51 | 22.7 |
 | 8 Special functions | 1949 | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 49287 | 30497 | 0 | 0 | 18509 | 9 | 33 | 0 | 0 | 238 | 1 | 62 | 620.8 |
+| **all** | 72678 | 49287 | 30728 | 0 | 0 | 18277 | 9 | 33 | 0 | 0 | 239 | 1 | 62 | 616.8 |
 
 Most common refusals:
 
-- 4778: Error: could not integrate expression: functions together with parameters are not supported yet (only rational functions in x and the parameters).
-- 3651: Error: could not integrate expression: functions together with the square root of a quadratic (with parameters).
-- 2871: Error: could not integrate expression: a root of an expression that is not linear in x (with parameters).
+- 4710: Error: could not integrate expression: functions together with parameters are not supported yet (only rational functions in x and the parameters).
+- 3637: Error: could not integrate expression: functions together with the square root of a quadratic (with parameters).
+- 2862: Error: could not integrate expression: a root of an expression that is not linear in x (with parameters).
 - 1867: Error: could not integrate expression: exponents must be integers (at most N in size) when there are parameters.
 - 1500: Error: could not integrate expression: an inverse function to a power other than N, or in a denominator, whose cofactors do not integrate algebraicall
 - 1212: Error: could not integrate expression: x outside exp, sin and cos.
 - 692: Error: could not integrate expression: no elementary antiderivative for generic values of the parameters (a pole of order N times exp, sin or cos, as 
-- 523: Error: could not integrate expression: roots of different expressions (with parameters).
+- 492: Error: could not integrate expression: the cofactor of the inverse function does not integrate to a rational function (with parameters).
 
