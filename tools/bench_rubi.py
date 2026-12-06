@@ -472,10 +472,51 @@ def derivative_ok_expr(integrand, F):
     return matches(numeric(cs.x, cs.to_sympy(integrand)), numeric(cs.x, sp.diff(F, cs.x)))
 
 
+SIZE_RATIO = 2                                          # within twice Rubi's leaf count: grade A (Abbasi's tests)
+
+
+def leaf_count(e):
+    """Nodes of a SymPy expression, like Mathematica's LeafCount on both sides of the comparison."""
+    return sum(1 for _ in sp.preorder_traversal(e))
+
+
+def answer_lines(out):
+    """The general answers of an output: every case line (no special values, no 'provided')."""
+    special = lambda l: l.startswith("if ") and " = " in l.split(": ", 1)[0]
+    lines = [l for l in out.splitlines() if not l.startswith("provided ") and not special(l)]
+    return [l.split(": ", 1)[1] if l.startswith("if ") else l for l in lines]
+
+
+def our_size(out):
+    """The leaf count of our answer: the largest case's."""
+    return max(leaf_count(cs.to_sympy(l)) for l in answer_lines(out))
+
+
+def rubi_size(answer):
+    """The leaf count of Rubi's answer (SymPy's Mathematica parser); None when it does not read."""
+    from sympy.parsing.mathematica import parse_mathematica
+    if "If[" in answer or not answer.strip() or answer.strip() == "0":
+        return None
+    return leaf_count(parse_mathematica(answer))
+
+
+def sizes(row):
+    """(ours, Rubi's) leaf counts of a solved row; None for either one that does not read in time."""
+    def one(fn, arg):
+        try:
+            return cs.cpu_limited(10, fn, arg)
+        except Exception:
+            return None
+    return one(our_size, row["out"]), one(rubi_size, row["answer"])
+
+
 def solve_one(cli, prob):
-    """Run and judge one problem."""
+    """Run and judge one problem; a solved one with both leaf counts."""
     code, out, err, cpu = run_cli(cli, prob["cli"])
-    return dict(prob, code=code, out=out, err=err, cpu=cpu, verdict=verdict(prob, code, out, err))
+    row = dict(prob, code=code, out=out, err=err, cpu=cpu, verdict=verdict(prob, code, out, err))
+    if row["verdict"] == "solved":
+        row["size"], row["rubi_size"] = sizes(row)
+    return row
 
 
 def load(only, params=False, symbolic_mode=False):
@@ -616,6 +657,19 @@ SYMBOLIC_NOTE = ("This run takes the problems with symbolic parameters as they a
                  "differentiate back to the specialized integrand at 30 digits.")
 
 
+def size_lines(rows):
+    """Answer size beside Rubi's (Abbasi's grading): solved answers within SIZE_RATIO times Rubi's leaf count, the
+    rest larger, the median ratio."""
+    pairs = [(r["size"], r["rubi_size"]) for r in rows if r.get("size") and r.get("rubi_size")]
+    if not pairs:
+        return []
+    ratios = sorted(a / b for a, b in pairs)
+    within = sum(1 for q in ratios if q <= SIZE_RATIO)
+    return [f"Answer size (leaf count beside Rubi's, {len(pairs)} solved answers where both read): {within} within "
+            f"{SIZE_RATIO} times Rubi's ({100 * within / len(pairs):.0f}%), {len(pairs) - within} larger; median ratio "
+            f"{ratios[len(ratios) // 2]:.2f}. A case split counts its largest case.", ""]
+
+
 def refusal_reasons(rows, top=8):
     """The most common refusal reasons (first stderr lines, numbers dropped), as markdown lines."""
     c = Counter(re.sub(r"\d+", "N", r["err"])[:150] for r in rows if r["verdict"] in ("unsupported", "rejected"))
@@ -639,7 +693,7 @@ def summary(rows, total_by_group, sympy_lines, params=False, symbolic_mode=False
         "*real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a "
         "branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both "
         "non-elementary verdicts.", "",
-        table(rows, total_by_group), "", *(refusal_reasons(rows) if symbolic_mode else []), *sympy_lines])
+        table(rows, total_by_group), "", *size_lines(rows), *(refusal_reasons(rows) if symbolic_mode else []), *sympy_lines])
 
 
 def main():

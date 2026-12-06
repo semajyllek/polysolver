@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Answer size measured; merged square roots written shorter.**
+  - **Benchmark:** `tools/bench_rubi.py` now records each solved answer's leaf count beside Rubi's and reports how many
+    are within twice Rubi's size (grade A in Abbasi's independent CAS integration tests), and the median ratio.
+    Before this change, with parameters: 23,216 of 30,770 within twice (75%), median ratio 1.42; without parameters:
+    5,781 of 6,539 (88%), median 1.00.
+  - **paramsqfree.c:** when several square roots were merged into one, the answer was multiplied by the ratio
+    (roots as written)/(replacement). Now the terms with the merged root take the original roots in its place, with
+    rational powers of their bases folded in: `sqrt(c+d*x)/sqrt(a+b*x)` gives
+    `1/b * sqrt(d*x + c) * sqrt(b*x + a) + ...`, `x*exp(acosh(a*x))` gives
+    `1/3*a*x^3 + (a^2*x^2 - 1) / (3*a^2) * sqrt(a*x - 1) * sqrt(a*x + 1)`. Exact identities for principal roots.
+  - **After (full runs):** with parameters 23,525 within twice (76%), median ratio 1.40; 7,394 answers shorter or
+    rewritten, all still solved, 0 wrong, no verdict changed; without parameters unchanged. A first version folded
+    sqrt((b·d·x + ...)/d) as if d were not there: the judge caught 2 wrong answers.
+
 - **exp of acosh and asinh (parameters):** `x^3*exp(acosh(a+b*x))`, `exp(acosh(1/(a*x)))/x^3`,
   `exp(-acosh(1/(a*x)))*x^2`, `x^2*exp(asinh(1/(a*x)))`.
   - **How** (`paraminv.c`): exp(k·acosh L) is written (L + sqrt(L − 1)·sqrt(L + 1))^k with the two roots apart,

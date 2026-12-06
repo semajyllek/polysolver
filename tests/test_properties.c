@@ -1303,7 +1303,7 @@ static void test_reg_param_inverse(void) {
     assert(cofactor && strstr(cofactor, "sqrt(-c^2*d*x^2 + d) / sqrt(-c^2*x^2 + 1) * (1/6 / c * asin(c*x)^3"));
     free(cofactor);
     expect_str(param_integral_str("x*sqrt(c-a^2*c*x^2)/sqrt(1-a^2*x^2)", NULL),   // proportional radicands merged
-               "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0\nif a = 0: sqrt(c) * 1/(sqrt(1)) / 1 * 1/2x^2");
+               "sqrt(-a^2*c*x^2 + c) / sqrt(-a^2*x^2 + 1) * 1/2x^2\nprovided a != 0\nif a = 0: sqrt(c) * 1/2x^2");
     char* cosh = param_integral_str("x*exp(acosh(a+b*x))", NULL);         // the branch kept: sqrt(L − 1)·sqrt(L + 1)
     assert(cosh && strstr(cosh, "sqrt(b*x + a - 1) * sqrt(b*x + a + 1)"));
     free(cosh);
@@ -1661,7 +1661,7 @@ static void test_reg_param_mobius_roots(void) {
 // for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
 static void test_reg_param_exp_inverse(void) {
     char* acosh = param_integral_str("x*exp(acosh(a*x))", NULL);
-    assert(acosh && strstr(acosh, "1/3*a*x^3 + sqrt(a*x - 1) * sqrt(a*x + 1)"));
+    assert(acosh && strstr(acosh, "1/3*a*x^3 + (a^2*x^2 - 1) / (3*a^2) * sqrt(a*x - 1) * sqrt(a*x + 1)"));
     free(acosh);
     char* inverse = param_integral_str("exp(acosh(1/(a*x)))/x^3", NULL);         // L = 1/(a·x)
     assert(inverse && strstr(inverse, "-1 / (3*a*x^3)") && strstr(inverse, "sqrt((-a*x + 1) / (a*x))"));
@@ -1771,7 +1771,7 @@ static void test_reg_param_scaled_parts(void) {
 // polynomials in sin u, cos u; exp(c·F(L)) factors with c in K (a letter n too) kept as exp(c·u)
 static void test_reg_param_exp_inverse_factors(void) {
     char* acoth = param_integral_str("exp(atanh(1/(a*x)))/x^2", NULL);     // sqrt(1 + L)/sqrt(1 − L), L = 1/(a·x)
-    assert(acoth && strstr(acoth, "sqrt((a*x + 1) / (a*x)) * 1/(sqrt((a*x - 1) / (a*x)))"));
+    assert(acoth && strstr(acoth, "sqrt((a*x + 1) / (a*x)) / sqrt((a*x - 1) / (a*x))"));
     free(acoth);
     expect_str(param_integral_str("atan(a*x)^2/(1+a^2*x^2)", NULL), "1/3 / a * atan(a*x)^3\nprovided a != 0");
     char* symbolic = param_integral_str("exp(n*atan(a*x))*x/(c+a^2*c*x^2)^2", NULL);
@@ -1807,8 +1807,8 @@ static void test_reg_param_normalized_roots(void) {
     char* two = param_integral_str("sqrt(a+a*x)*sqrt(c-c*x)", NULL);       // sqrt(a·c·(1 − x²)), the sign kept inside
     assert(two && strstr(two, "if a*c > 0: ") && strstr(two, "if a*c < 0: ") && !strstr(two, "a*c > 0 and a*c"));
     free(two);
-    char* square = param_integral_str("x^(3/2)*sqrt(b*x+c*x^2)", NULL);   // sqrt(x²·(b + c·x)): x·sqrt(b + c·x)
-    assert(square && strstr(square, "sqrt(c*x + b)") && !strstr(square, "if c > 0"));
+    char* square = param_integral_str("x^(3/2)*sqrt(b*x+c*x^2)", NULL);   // sqrt(x²·(b + c·x)), back through the roots
+    assert(square && strstr(square, "sqrt(c*x^2 + b*x) / sqrt(x)") && !strstr(square, "if c > 0"));
     free(square);
     char* quotient = param_integral_str("x^2*(a+b/x)^(5/2)", NULL);        // sqrt(N/D) = sqrt(N·D)/D
     assert(quotient && strstr(quotient, "sqrt(a*x^2 + b*x)"));
@@ -1816,8 +1816,8 @@ static void test_reg_param_normalized_roots(void) {
     char* linear = param_integral_str("sqrt(a+b*x)*(c+d*x)^(5/2)", NULL);  // no case with b·d both > 0 and < 0
     assert(linear && strstr(linear, "if b*d > 0: ") && !strstr(linear, "b*d < 0 and a^2*b*d^3 - 2*a*b^2*c*d^2 + b^3*c^2*d < 0 and b*d"));
     free(linear);
-    expect_str(param_integral_str("sqrt(b/x^2)", NULL),                     // x / ((1) / (x)) parenthesized, never x / (1) / (x)
-               "sqrt(b / x^2) / ((1) / (x)) * ln(abs(x))");
+    expect_str(param_integral_str("sqrt(b/x^2)", NULL),                     // the ratio folded: x·sqrt(b/x²)
+               "x * sqrt(b / x^2) * ln(abs(x))");
     assert(!param_integral_str("1/((d+z*x)^(3/2)*sqrt(f+g*x)*(a+c*x^2))", NULL));   // Euler's quartic: refused at once
     char* secant = param_integral_str("(cos(c+d*x)/sin(c+d*x))/(a+b/cos(c+d*x))^(3/2)", NULL);   // gcd(D, D') of degree 8:
     assert(secant && strstr(secant, "tan(1/2*d*x + 1/2*c)"));                // modular (few points); now answered term by term

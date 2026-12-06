@@ -706,6 +706,8 @@ A root of κ·Q, with κ in K, beside Q is merged when it is a factor of a produ
 
 With deg r_T ≤ 2 and something changed, f = ratio·g, where g has the roots written as s^e/D^e·r^((e − ε)/2)·s_T·sqrt(r_T). The ratio is (roots as written)/(replacement), and its square is a constant. A constant r_T goes into the ratio.
 
+**The ratio, written through the roots.** ratio·sqrt(r_T) is (roots as written)/ρ, ρ the replacement's rational part. So a term of the answer with sqrt(r_T) (or an odd power of it) as a factor takes the roots in its place, and only the other terms (logs, atans) keep the ratio, printed as roots/sqrt(r_T) (`times_ratio`). The roots are folded first (`folded_roots`): equal bases joined, roots of 1 dropped, and each base's powers in 1/ρ taken into its root, sqrt(B)^e·B^k = sqrt(B)^(e + 2k), for polynomial bases and for N/D bases when N^k and D^k divide together. These identities hold for principal square roots everywhere they are defined (B/sqrt(B) = sqrt(B) for every B ≠ 0). `sqrt(c+d*x)/sqrt(a+b*x)` went from `sqrt(d*x + c) * 1/(sqrt(b*x + a)) / (1 / (b*x + a) * sqrt(Q)) * (1/b * sqrt(Q) + ...)` to `1/b * sqrt(d*x + c) * sqrt(b*x + a) + ...`.
+
 It is declined when r_T has an x-term and f writes a quadratic divisor with parameters. After the shift that divisor is not even, and Euler's substitution meets a quartic. A first version also declined quadratic multipliers, which cost 93 solves.
 
 The targeted judge found 1 wrong answer, which was the printer: `/ (1) / (x)` for division by a rational function. It also found 8 timeouts, the quartic case. While testing at b = 0, the linear path turned out to lack b ≠ 0 (`slope_condition` in `paramroot.c`). The benchmark's values never set b = 0.
