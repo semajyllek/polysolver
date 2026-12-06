@@ -732,6 +732,12 @@ The first version took the node's own k, so 1/sqrt(B) came out as twice its inte
 - **Roots:** each root's base must be even in z on its own.
 - **The result:** a rational function times roots of fractions in u, which goes to the root paths.
 
+**u = cosh H or sinh H with roots (`paramsubst.c`).** The same route for hyperbolic functions, which Rubi's problems write with exp. When t = exp(H) refuses an integrand with a root, u = cosh H (z = sinh H, z² = u² − 1) and then u = sinh H (z = cosh H, z² = u² + 1) are tried:
+- **The functions:** exp(±nH) = (cosh H ± sinh H)^n, a polynomial in u and z (`hyperbolic_power`); du = z·H' dx.
+- **The rest as for cos and sin:** every radicand must be even in z, and the rational part times dx/du as well (`without_z_square`, with z² from the kind). sinh H·sqrt(a + b·sinh² H) is sqrt(b·u² + a − b) in u = cosh H, cosh H/(a + b·sinh² H)^(3/2) is 1/(a + b·u²)^(3/2) in u = sinh H.
+- **Back:** u = (exp(H) ± exp(−H))/2. The exp route's reason is kept when both refuse.
+- **Benchmark (targeted judge, 878 refused rows with exp and a root):** 116 solved, 0 wrong, the slowest 0.05 s.
+
 **Tidier case lists (`paramcase.c`).**
 - **Equal cases:** two sign cases whose answers print alike and whose signs differ in one key only merge into one. key ≠ 0 joins the conditions unless one of them is a multiple of it.
 - **Repeated lines:** a line with the same answer as an earlier one, under the same set of conditions in any order, is dropped. Special values are reached in two orders (b = 0 then d = 0, d = 0 then b = 0). The special values' lines are therefore collected into one list.

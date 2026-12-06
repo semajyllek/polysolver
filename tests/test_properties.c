@@ -1596,6 +1596,19 @@ static void test_reg_param_x_by_parts(void) {
     printf("  test_reg_param_x_by_parts PASSED (4 answers, 1 refused)\n");
 }
 
+// hyperbolic functions (written with exp) under a root, odd in sinh or cosh: u = sinh H or cosh H with z² = u² ± 1
+// eliminated as for sin and cos, after the exp route refuses; u put back as (exp(H) ± exp(−H))/2
+static void test_reg_param_hyperbolic_roots(void) {
+    char* sinh = param_integral_str("((exp(z + f*x)+exp(-(z + f*x)))/2)/(a + b*((exp(z + f*x)-exp(-(z + f*x)))/2)^2)^(3/2)", NULL);
+    assert(sinh && strstr(sinh, "(exp(f*x + z) - exp(-(f*x + z))) / 2") && strstr(sinh, "sqrt(b * ((exp(f*x + z) - exp(-(f*x + z))) / 2)^2 + a)"));
+    free(sinh);
+    char* cosh = param_integral_str("((exp(z + f*x)-exp(-(z + f*x)))/2)*sqrt(a + b*((exp(z + f*x)-exp(-(z + f*x)))/2)^2)", NULL);
+    assert(cosh && strstr(cosh, "if b > 0: ") && strstr(cosh, "asin("));
+    free(cosh);
+    assert(!param_integral_str("sqrt(a + b*((exp(x)-exp(-(x)))/2)^2)", NULL));   // even in both: elliptic
+    printf("  test_reg_param_hyperbolic_roots PASSED (2 answers, 1 refused)\n");
+}
+
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
 // K(sqrt(a² + b²)); a general quadratic radicand, and a heavy denominator with 8 or more parameters, refused at once
 static void test_reg_param_tan_roots(void) {
@@ -5008,6 +5021,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_x_by_parts);
     RUN(test_reg_param_moved_x);
     RUN(test_reg_param_tan_roots);
+    RUN(test_reg_param_hyperbolic_roots);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

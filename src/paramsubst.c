@@ -21,7 +21,8 @@
 
 enum { MAX_MULTIPLE = 12, MAX_POWER = 20 };             // the largest n in sin(n·H), and power of a subexpression
 
-typedef enum { SUB_EXP, SUB_TAN, SUB_HALF, SUB_COS, SUB_SIN } SubKind;   // SUB_COS: u = cos H (z = sin H), SUB_SIN: u = sin H
+typedef enum { SUB_EXP, SUB_TAN, SUB_HALF, SUB_COS, SUB_SIN, SUB_COSH, SUB_SINH } SubKind;   // SUB_COS: u = cos H (z = sin H), SUB_SIN: u = sin H;
+// SUB_COSH: u = cosh H (z = sinh H), SUB_SINH: u = sinh H (z = cosh H), exp(±H) = cosh H ± sinh H
 
 // the arguments: every one is k·line with k rational; H = step·line
 typedef struct {
@@ -176,10 +177,22 @@ static bool multiple_of(const Substitution* S, const Expr* arg, long* n) {
     return ok;
 }
 
+// whether the substitution is u = cosh H or sinh H
+static bool is_hyperbolic(const Substitution* S) { return S->kind == SUB_COSH || S->kind == SUB_SINH; }
+
+// exp(nH) = (cosh H + sinh H)^n, exp(−nH) = (cosh H − sinh H)^n, one of cosh, sinh being u and the other z
+static PFrac hyperbolic_power(const Substitution* S, long n) {
+    MPoly u = mv_var('x'), z = mv_var(S->z), c = S->kind == SUB_COSH ? u : z, s = S->kind == SUB_COSH ? z : u;
+    MPoly base = mv_add(&c, &s, n >= 0 ? 1 : -1), power = mv_pow(&base, (unsigned)labs(n));
+    mv_free(&u); mv_free(&z); mv_free(&base);
+    return pq_from_mp(power);
+}
+
 // a function node in t: exp(nH) = t^n; sin and cos of nH (sin(−nH) = −sin(nH))
 static bool function_in_t(const Substitution* S, const Expr* e, PFrac* out) {
     long n = 0;
     if (!multiple_of(S, e->fn_arg, &n)) return false;
+    if (e->type == EXPR_EXP && is_hyperbolic(S)) { *out = hyperbolic_power(S, n); return true; }
     if (e->type == EXPR_EXP) {
         MPoly one = mv_const_si(1);
         PFrac tn = pq_from_mp(mv_times_power(&one, 'x', (int)labs(n)));
@@ -317,7 +330,7 @@ static PFrac slope(const Arguments* A) {
 
 // dx/dt: 1/(t·g·q) for t = exp(H), 1/((1 + t²)·g·q) for tan(H), 2/((1 + t²)·g·q) for tan(H/2)
 static PFrac dx_dt(const Substitution* S) {
-    if (S->kind == SUB_COS || S->kind == SUB_SIN) {       // du = ∓z·H' dx: dx = ∓du/(z·g·q)
+    if (S->kind == SUB_COS || S->kind == SUB_SIN || is_hyperbolic(S)) {   // du = ∓z·H' dx (du = z·H' dx for cosh, sinh)
         PFrac dh = slope(S->A), z = pq_from_mp(mv_var(S->z)), denom = pq_mul(&dh, &z), num = pq_const_si(S->kind == SUB_COS ? -1 : 1), out;
         pq_div(&num, &denom, &out);
         pq_free(&dh); pq_free(&z); pq_free(&denom); pq_free(&num);
@@ -347,6 +360,11 @@ static Expr* t_expr(const Substitution* S) {
     if (S->kind == SUB_EXP) return create_exp(h_expr(S->A, 1));
     if (S->kind == SUB_COS) return create_cos(h_expr(S->A, 1));
     if (S->kind == SUB_SIN) return create_sin(h_expr(S->A, 1));
+    if (is_hyperbolic(S)) {                               // (exp(H) ± exp(−H))/2
+        Expr* plus = create_exp(h_expr(S->A, 1)), *minus = create_exp(create_neg(h_expr(S->A, 1)));
+        Expr* both = S->kind == SUB_COSH ? create_add(plus, minus) : create_sub(plus, minus);
+        return create_div(both, create_const(2));
+    }
     int halves = S->kind == SUB_HALF ? 2 : 1;
     return create_div(create_sin(h_expr(S->A, halves)), create_cos(h_expr(S->A, halves)));
 }
@@ -557,14 +575,16 @@ static bool hopeless(const Substitution* S, const Expr* e) {
 // --- u = cos H or sin H with roots: a product of rational factors and roots, z = the other function eliminated ---
 
 // f(u, z) with z² = 1 − u²: false unless numerator and denominator are both even or both odd in z
-static bool without_z_square(const PFrac* f, char z, PFrac* out) {
+static bool without_z_square(const Substitution* S, const PFrac* f, PFrac* out) {
+    char z = S->z;
     PFrac g = pq_copy(f);
     if (mv_degree(&g.num, z) % 2 == 1 || mv_degree(&g.den, z) % 2 == 1) {   // odd over odd: both times z
         MPoly zl = mv_var(z), n = mv_mul(&g.num, &zl), d = mv_mul(&g.den, &zl);
         mv_free(&zl); pq_free(&g);
         g = (PFrac){ n, d };
     }
-    MPoly u = mv_var('x'), u2 = mv_mul(&u, &u), one = mv_const_si(1), w = mv_add(&one, &u2, -1), parts[2];
+    MPoly u = mv_var('x'), u2 = mv_mul(&u, &u), one = mv_const_si(1), parts[2];
+    MPoly w = S->kind == SUB_COSH ? mv_add(&u2, &one, -1) : mv_add(&one, &u2, S->kind == SUB_SINH ? 1 : -1);   // z²
     const MPoly* in[2] = { &g.num, &g.den };
     bool ok = true;
     for (int p = 0; p < 2; p++) {                         // z^(2j) → (1 − u²)^j
@@ -596,7 +616,7 @@ static void root_factor(const Substitution* S, const Expr* e, long power, Produc
     const Expr* base = e->type == EXPR_SQRT ? e->fn_arg : e->binop.left;
     PFrac with_z, b;
     if (param_has_root(base) || !in_t(S, base, &with_z)) { p->failed = true; return; }
-    bool even = without_z_square(&with_z, S->z, &b);
+    bool even = without_z_square(S, &with_z, &b);
     pq_free(&with_z);
     if (!even) { p->failed = true; return; }
     Expr* exponent = e->type == EXPR_SQRT ? create_div(create_const(power), create_const(2)) : create_mul(expr_copy(e->binop.right), create_const(power));
@@ -645,7 +665,7 @@ static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
     Product p = { pq_const_si(1), NULL, false };
     product_in_u(S, e, 1, &p);
     PFrac d = dx_dt(S), times = pq_mul(&p.rational, &d), r;
-    bool ok = !p.failed && without_z_square(&times, S->z, &r);    // the whole rational part even in z
+    bool ok = !p.failed && without_z_square(S, &times, &r);    // the whole rational part even in z
     pq_free(&d); pq_free(&times); pq_free(&p.rational);
     if (!ok) { if (p.roots) free_expr(p.roots); return NULL; }
     Expr* rational = param_expr(r);
@@ -655,7 +675,7 @@ static Expr* integrand_in_u(const Substitution* S, const Expr* e) {
 // with roots: f(t)·dx/dt as an expression, integrated by the router (a root of a linear or quadratic fraction in t)
 static bool substituted_roots(const Substitution* S, const Problem* pr, ParamIntegral* out) {
     if (hopeless(S, pr->e)) { out->reason = "a root of a general quadratic in tan, or over a denominator of degree 3 or more, with 1 + tan^2 left over (it needs sqrt(a + i*b))"; return false; }
-    if (S->kind == SUB_COS || S->kind == SUB_SIN) {       // u = cos H or sin H: the integrand built with dx already
+    if (S->kind == SUB_COS || S->kind == SUB_SIN || is_hyperbolic(S)) {   // u = cos H .. sinh H: the integrand built with dx
         Expr* g = integrand_in_u(S, pr->e);
         if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }
         bool ok = integrate_params_generic(g, pr->assume, out);
@@ -700,6 +720,14 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
         for (SubKind k = SUB_COS; !ok && roots && S.z && k <= SUB_SIN && A.has_trig; k++) { *out = (ParamIntegral){ 0 }; S.kind = k; ok = substituted(&S, &pr, out); }
         if (!ok && A.has_trig) { *out = (ParamIntegral){ 0 }; S.kind = SUB_HALF; }
         if (!ok) ok = substituted(&S, &pr, out);
+        for (SubKind k = SUB_COSH; !ok && roots && S.z && k <= SUB_SINH && A.has_exp; k++) {   // u = cosh H, sinh H
+            const char* why = out->reason;
+            free_param_integral(out);
+            *out = (ParamIntegral){ 0 };
+            S.kind = k;
+            ok = substituted(&S, &pr, out);
+            if (!ok) out->reason = why;                   // the exp route's reason kept
+        }
     } else out->reason = A.why ? A.why : "exp mixed with sin or cos";
     if (A.has_line) pq_free(&A.line);
     rat_clear(&A.step);

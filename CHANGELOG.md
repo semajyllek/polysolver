@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Hyperbolic functions under a root (parameters):** `cosh(e+f*x)/(a+b*sinh(e+f*x)^2)^(3/2)`,
+  `sinh(e+f*x)*sqrt(a+b*sinh(e+f*x)^2)`, `tanh(x)/sqrt(a+b*cosh(x))`, `csch(e+f*x)^3*sqrt(a+b*sinh(e+f*x)^2)`
+  (written with exp, as Rubi's problems read).
+  - **How** (`paramsubst.c`): after t = exp(H) refuses an integrand with a root, u = cosh H and then u = sinh H, as
+    u = cos H and sin H already were for trig: exp(±nH) = (cosh H ± sinh H)^n, the other function z eliminated
+    through z² = u² ∓ 1 when the integrand is odd in it, u put back as (exp(H) ± exp(−H))/2.
+  - **Rubi with parameters kept (full run, 49,287 rows):** 116 newly solved, 0 wrong, no new timeout, earlier
+    answers unchanged.
+
 - **Roots of a + b·tan (parameters):** `sqrt(a+b*tan(c+d*x))`, `1/(a+b*tan(c+d*x))^(3/2)`,
   `cot(c+d*x)^3*sqrt(a+b*tan(c+d*x))`, `sqrt(c+d*tan(e+f*x))*(A+B*tan(e+f*x)+C*tan(e+f*x)^2)/(a+b*tan(e+f*x))^2`,
   `(a+b*cot(c+d*x)^2)^(3/2)`, `(b*tan(c+d*x)^3)^(5/2)`, `cos(2*(a+b*x))^2/sqrt(c*tan(a+b*x)*tan(2*(a+b*x)))`.
