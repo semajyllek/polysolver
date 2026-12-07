@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V); quartics with a rational root r (x = r + 1/s).
+with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V); quartics with a rational root r (x = r + 1/s); fourth roots of a linear base (w = L^(1/4)), of a base in x² (u = x²) or a shifted quadratic.
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -37,7 +37,10 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "x^{m}*sqrt(x)/sqrt({A}*x^2 + {C}*x^4)", "({A}*x^2 + {C}*x^4)^(3/2)/x^(5/2)", "x^{m}/sqrt({A}*x^2 - {C}*x^5)",   # square factors
           "sqrt({A}*x^2 + {C}*x^5)/x^{m}", "({p0} + x)*sqrt((x - {r1})^2*{k}*(x - {r2})*(x - {r3})*(x - {r1} + 5))",
           "x^{m}*sqrt({C}*x)*sqrt({A} + {C}*x^3)", "sqrt({C}*x)/sqrt({A} - {C}*x^3)",            # quartics with a rational root: x = r + 1/s
-          "({p0} + x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})*(x - {r3} - 2))", "1/sqrt((x - {r1})*(x - {r3})*({A} + {p1}*x + {C}*x^2))"]
+          "({p0} + x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})*(x - {r3} - 2))", "1/sqrt((x - {r1})*(x - {r3})*({A} + {p1}*x + {C}*x^2))",
+          "({p0} + x)*sqrt({A} + {p1}*x)*({C} + {A}*x)^(1/4)", "({A} + {p1}*x)^(3/2)/({C} + {A}*x)^(1/4)",     # fourth roots: w = L^(1/4)
+          "x^{m}/({A} + {C}*x^2)^(1/4)", "({p0} + x)*({A} + {C}*x^2)^(3/4)/x^2", "x^5*({A} + {C}*x^4)^(1/4)",  # u = x²
+          "({p0} + {p1}*x)*({A} + {p1}*x + {C}*x^2)^(1/4)"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 

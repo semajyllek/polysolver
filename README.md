@@ -437,7 +437,7 @@ elliptic_f(asin(x / sqrt(x^2 + 2)), -1)
 note: no elementary antiderivative: the part sqrt(x^4 + 3x^2 + 2) / (x^4 + 3x^2 + 2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 ```
 
-For A + B·x² + C·x⁴ positive on the whole line, the answer takes Rubi's form φ = 2·atan(q·x), q⁴ = C/A. It holds on the whole line with no extra factor. When C/A is a rational square, poles at x² = ∓1/q², where the third kind reduces, give an atan or atanh term. Otherwise the constants are fourth roots of A·C. A cubic with one rational root r and a complex pair comes to this form through u = √(x − r) (or √(r − x)), and so does √x beside a + b·x², with φ = 2·atan(q·√(x − r)). A binomial a + b·x³ or a + b·x⁴ with irrational roots is first scaled: x = k·t with kⁿ = |a/b| makes it a·(1 ± tⁿ), whose roots are rational. The answer comes back in x with exact radicals such as 2^(2/3). A radicand with a square factor h², such as `sqrt(x)*sqrt(3*x^2 + 5*x^4)`, is integrated as ±h·√V and the sign put back: a number when it is the same wherever the integrand is real, otherwise ρ/(h·√V) itself, which changes sign at x = 0 below (the algebraic terms are then written over ρ). A quartic with a rational root r becomes a cubic through x = r + 1/s (`sqrt(x)` beside `2 + 3*x^3`, four rational roots), and the answer comes back in x exactly on every interval.
+For A + B·x² + C·x⁴ positive on the whole line, the answer takes Rubi's form φ = 2·atan(q·x), q⁴ = C/A. It holds on the whole line with no extra factor. When C/A is a rational square, poles at x² = ∓1/q², where the third kind reduces, give an atan or atanh term. Otherwise the constants are fourth roots of A·C. A cubic with one rational root r and a complex pair comes to this form through u = √(x − r) (or √(r − x)), and so does √x beside a + b·x², with φ = 2·atan(q·√(x − r)). A binomial a + b·x³ or a + b·x⁴ with irrational roots is first scaled: x = k·t with kⁿ = |a/b| makes it a·(1 ± tⁿ), whose roots are rational. The answer comes back in x with exact radicals such as 2^(2/3). A radicand with a square factor h², such as `sqrt(x)*sqrt(3*x^2 + 5*x^4)`, is integrated as ±h·√V and the sign put back: a number when it is the same wherever the integrand is real, otherwise ρ/(h·√V) itself, which changes sign at x = 0 below (the algebraic terms are then written over ρ). A quartic with a rational root r becomes a cubic through x = r + 1/s (`sqrt(x)` beside `2 + 3*x^3`, four rational roots), and the answer comes back in x exactly on every interval. Fourth roots reduce to square roots: w = L^(1/4) for a linear base, u = x² first for a base in x² (even and odd parts apart, the sign of x put back as x/sqrt(x^2)), and a quadratic base is shifted to an even one.
 
 ```console
 $ ./polysolver integrate "sqrt(x)/sqrt(1+x^2)"
@@ -455,6 +455,10 @@ note: no elementary antiderivative: the part 1/3x^2 * sqrt(3x^5 + 2x^2) / (x^3 +
 $ ./polysolver integrate "1/sqrt(x*(x-1)*(x^2+1))"
 1/2 * 2^(3/4) * elliptic_f(2 * atan(1/2 * 2^(3/4) * sqrt((x - 1) / (x))), 1/2 + 1/4 * sqrt(2))
 note: no elementary antiderivative: the part sqrt(x^4 - x^3 + x^2 - x) / (x^4 - x^3 + x^2 - x) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
+
+$ ./polysolver integrate "x^5*(2+3*x^4)^(1/4)"
+(3x^4 + 2)^(1/4) * (1/7x^6 + 2/63x^2) - 4/189 * 18^(1/4) * elliptic_f(asin(2^(1/4) * sqrt(1/2 * sqrt(2) * sqrt(3x^4 + 2) - 1) / ((3x^4 + 2)^(1/4))), 1/2)
+note: no elementary antiderivative: the part x^5 * (2 + 3 * x^4)^(1/4) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 ```
 
 ```console
@@ -479,6 +483,7 @@ Not yet:
 - the third kind (EllipticPi), for a simple pole off the branch points (`1/((x+3)*sqrt(x*(x-1)*(x-2)))` keeps its proof);
 - the third kind at x² = ∓1/q² when C/A is not a square, biquadratics with irrational real roots in x² that are not positive on the whole line (`1/sqrt(1 - 3*x^2 + x^4)`), and other quartics;
 - cubics whose real roots are irrational, other than binomials (`1/sqrt(x^3 + x + 1)`), and quartics with no rational root that are not biquadratics or positive on the whole line;
+- fourth roots of two bases (`(5*x)^(7/2)*(2 + 3*x^2)^(1/4)`, `(2 + 3*x)^(1/4)*(5 + 7*x)^(5/4)`), cube and sixth roots;
 - parameters, and the trig forms such as `sqrt(a + b*sin(x))`.
 
 Not yet:

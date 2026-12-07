@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Elliptic integrals of fourth roots** (`(5+7*x)^(1/4)/sqrt(2+3*x)`, `x^2/(2+3*x^2)^(1/4)`, `x^5*(2+3*x^4)^(1/4)`,
+  `(3*x+5*x^2)^(1/4)`), new `fourthroot.c`: w = L^(1/4) for a linear base turns the integrand into square roots for
+  the elliptic routes, and the answer comes back with w^k = L^(k div 4)·L^((k mod 4)/4); a base in x² goes through
+  u = x² with the even and odd parts apart (the sign of x put back term by term), a quadratic base is shifted to an
+  even one; every answer checked numerically. Rubi's suite: 7,640 solved without parameters (7,589 before) and 37,489
+  with them specialized (37,298 before), 0 wrong; the 240 new answers at a median of 0.77 of Rubi's size, 230 within
+  twice it.
+
 - **Elliptic integrals of quartics with a rational root** (`1/sqrt(x*(x-1)*(x^2+1))`, `(11*x)^(3/2)*sqrt(2+3*x^3)`,
   four rational roots): x = r + 1/s turns the radicand into a cubic in s for the cubic routes, and s = 1/(x − r) goes
   back exactly on every interval (roots of fractions where a sign would otherwise be needed). Elliptic terms' locally

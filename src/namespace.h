@@ -227,6 +227,7 @@
 #define integrate_exp ps_integrate_exp
 #define integrate_exp_params psi_integrate_exp_params
 #define integrate_expsum psi_integrate_expsum
+#define integrate_fourth_root psi_integrate_fourth_root
 #define integrate_fracpow psi_integrate_fracpow
 #define integrate_fraction psi_integrate_fraction
 #define integrate_half_angle psi_integrate_half_angle
