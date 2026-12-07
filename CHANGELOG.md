@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Elliptic integrals of quartics with a rational root** (`1/sqrt(x*(x-1)*(x^2+1))`, `(11*x)^(3/2)*sqrt(2+3*x^3)`,
+  four rational roots): x = r + 1/s turns the radicand into a cubic in s for the cubic routes, and s = 1/(x − r) goes
+  back exactly on every interval (roots of fractions where a sign would otherwise be needed). Elliptic terms' locally
+  constant factors fold to ±√(K²) when they are one sign; `surdfold.c` joins a product's fractions into one. Rubi's
+  suite: 7,589 solved without parameters (7,569 before) and 37,298 with them specialized (37,196 before), 0 wrong; the
+  81 targeted misses all answered, 80 within twice Rubi's size at a median of 0.41.
+
 - **Elliptic integrals of radicands with a square factor** (`sqrt(x)*sqrt(3*x^2+5*x^4)`, `x^4/sqrt(2*x^2+3*x^5)`):
   U = h²·V is integrated as ±h·√V through the elliptic paths above, and the sign is put back: a number when it is
   the same wherever the integrand is real, otherwise ρ/(h·√V) itself, with the algebraic terms written over ρ (their

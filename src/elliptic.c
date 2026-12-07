@@ -26,6 +26,7 @@
 #include "roots.h"
 #include "surd.h"
 #include "surdfold.h"
+#include "answerrules.h"
 #include <stdlib.h>
 
 static const char* const NOT_HANDLED = "an elliptic integral whose radicand is not a cubic with three rational roots or a biquadratic with rational roots in x^2 or positive on the whole line (not yet)";
@@ -156,10 +157,10 @@ static void legendre_free(Legendre* L) {
     if (L->quartic_q) { rat_clear(&L->B); rat_clear(&L->C); }
 }
 
-// c0 + c1·x + c2·x² as a polynomial
+// c0 + c1·x + c2·x² as a polynomial (c1, c2 NULL for 0)
 static Polynomial* quadratic(const Rational* c0, const Rational* c1, const Rational* c2) {
     Polynomial* p = create_polynomial();
-    if (!rat_is_zero(c2)) add_term(p, c2, 2);
+    if (c2 && !rat_is_zero(c2)) add_term(p, c2, 2);
     if (c1 && !rat_is_zero(c1)) add_term(p, c1, 1);
     if (!rat_is_zero(c0)) add_term(p, c0, 0);
     return p;
@@ -1408,6 +1409,7 @@ static Expr* swapped_terms(Expr* e, const RootSwap* rs) {
     }
     rat_clear(&r);
     if (!swap) return create_mul(expr_copy(rs->ratio), e);
+    if (polynomial_degree(rs->h) <= 0) return e;        // h = 1
     return divided_factor(&e, rs->h) ? e : create_div(e, create_poly_expr(poly_copy(rs->h)));
 }
 
@@ -1444,6 +1446,319 @@ static Expr* elliptic_square_part(const Split* sp, const char** why) {
     return out;
 }
 
+// --- a locally constant factor K of an elliptic term (K² a rational constant) folded to ±√(K²) ---
+
+enum { MAX_TERM_FACTORS = 16 };
+typedef struct {
+    Expr** slot[MAX_TERM_FACTORS];
+    bool below[MAX_TERM_FACTORS];
+    int n;
+    bool elliptic;              // the term holds elliptic_f or elliptic_e
+    bool overflow;
+} TermFactors;
+
+static bool is_elliptic_node(const Expr* e) { return e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E; }
+
+// the factors of a term that depend on x (through products, quotients, negations), elliptic ones noted apart
+static void term_factors(Expr** e, bool below, TermFactors* tf) {
+    Expr* n = *e;
+    if (n->type == EXPR_NEG) { term_factors(&n->operand, below, tf); return; }
+    if (n->type == EXPR_BINOP && (n->binop.op == OP_MUL || n->binop.op == OP_DIV)) {
+        term_factors(&n->binop.left, below, tf);
+        term_factors(&n->binop.right, n->binop.op == OP_DIV ? !below : below, tf);
+        return;
+    }
+    if (is_elliptic_node(n)) { tf->elliptic = true; return; }
+    if (!answer_has_x(n)) return;
+    if (tf->n == MAX_TERM_FACTORS) { tf->overflow = true; return; }
+    tf->slot[tf->n] = e; tf->below[tf->n++] = below;
+}
+
+static bool square_of(const Expr* f, QFn* out);
+
+// the value of a rational expression (numbers, polynomials, fractions, products, quotients); false otherwise
+static bool value_of(const Expr* f, QFn* out) {
+    if (f->type == EXPR_CONST) { *out = qfn_rat(&f->constant); return true; }
+    if (f->type == EXPR_POLY) { *out = qfn_poly(f->poly); return true; }
+    if (f->type == EXPR_RATIONAL_FN) { *out = qfn_from(poly_copy(f->ratfn.num), poly_copy(f->ratfn.den)); return true; }
+    if (f->type != EXPR_BINOP || (f->binop.op != OP_MUL && f->binop.op != OP_DIV)) return false;
+    QFn a, b;
+    if (!value_of(f->binop.left, &a)) return false;
+    if (!value_of(f->binop.right, &b) || (f->binop.op == OP_DIV && qfn_is_zero(&b))) { qfn_free(&a); return false; }
+    QFn inv = f->binop.op == OP_DIV ? qfn_inv(&b) : qfn_copy(&b);
+    *out = qfn_mul(&a, &inv);
+    qfn_free(&a); qfn_free(&b); qfn_free(&inv);
+    return true;
+}
+
+// f² as a fraction: a rational expression squared, or the radicand of its square root; false otherwise
+static bool square_of(const Expr* f, QFn* out) {
+    if (f->type == EXPR_SQRT) return value_of(f->fn_arg, out);
+    QFn v;
+    if (!value_of(f, &v)) return false;
+    *out = qfn_mul(&v, &v);
+    qfn_free(&v);
+    return true;
+}
+
+// K² for the term's x-factors, true when it is a rational constant (into q)
+static bool constant_square(const TermFactors* tf, Rational* q) {
+    Rational one = rat_from_si(1, 1);
+    Polynomial* unit = poly_constant(&one);
+    QFn acc = qfn_poly(unit);
+    free_polynomial(unit);
+    bool ok = !tf->overflow && tf->n > 0;
+    for (int i = 0; i < tf->n && ok; i++) {
+        QFn sq;
+        if (!(ok = square_of(*tf->slot[i], &sq))) break;
+        QFn use = tf->below[i] ? qfn_inv(&sq) : qfn_copy(&sq), m = qfn_mul(&acc, &use);
+        qfn_free(&sq); qfn_free(&use); qfn_free(&acc);
+        acc = m;
+    }
+    ok = ok && polynomial_degree(acc.num) <= 0 && polynomial_degree(acc.den) <= 0;
+    if (ok) {
+        Rational d;
+        rat_init(&d);
+        poly_coeff(q, acc.num, 0); poly_coeff(&d, acc.den, 0);
+        rat_div(q, q, &d);
+        rat_clear(&d);
+        ok = mpq_sgn(q->val) > 0;
+    }
+    qfn_free(&acc); rat_clear(&one);
+    return ok;
+}
+
+// K as an expression (copies of the factors)
+static Expr* factor_product(const TermFactors* tf) {
+    Expr* top = create_const(1), *bottom = create_const(1);
+    for (int i = 0; i < tf->n; i++) {
+        Expr* f = expr_copy(*tf->slot[i]);
+        if (tf->below[i]) bottom = create_mul(bottom, f); else top = create_mul(top, f);
+    }
+    return create_div(top, bottom);
+}
+
+// the sign context: ρ and U's square-free part
+typedef struct {
+    const Expr* rho;
+    const Polynomial* W;
+} SignContext;
+
+// a term's K replaced by ±√(K²) when K² is a rational constant and K is one sign wherever ρ is real
+static void fold_term_constant(Expr** term, const SignContext* sc) {
+    TermFactors tf = { .n = 0 };
+    term_factors(term, false, &tf);
+    Rational q;
+    rat_init(&q);
+    if (tf.elliptic && constant_square(&tf, &q)) {
+        Expr* K = factor_product(&tf);
+        int sign = uniform_sign(K, sc->rho, sc->W);
+        free_expr(K);
+        for (int i = 0; sign && i < tf.n; i++) { free_expr(*tf.slot[i]); *tf.slot[i] = create_const(1); }
+        if (sign) {
+            Expr* root = create_sqrt(create_const_rat(&q));
+            free_expr(*tf.slot[0]);
+            *tf.slot[0] = sign > 0 ? root : create_neg(root);
+        }
+    }
+    rat_clear(&q);
+}
+
+// each term of e folded so (e changed in place)
+static void fold_term_constants(Expr** e, const SignContext* sc) {
+    Expr* n = *e;
+    if (n->type == EXPR_BINOP && (n->binop.op == OP_ADD || n->binop.op == OP_SUB)) {
+        fold_term_constants(&n->binop.left, sc);
+        fold_term_constants(&n->binop.right, sc);
+    } else fold_term_constant(e, sc);
+}
+
+// e with its elliptic terms' constant factors folded, then surd-folded; e taken
+static Expr* folded_constants(Expr* e, const Split* sp) {
+    Expr* rho = sqf_root_expr(&sp->c, sp->full);
+    Polynomial* W = squarefree_part(sp->U);
+    fold_term_constants(&e, &(SignContext){ rho, W });
+    free_expr(rho); free_polynomial(W);
+    return fold_surd_products(e);
+}
+
+// --- a quartic with a rational root r: x = r + 1/s makes it a cubic in s ---
+//
+// U(r + 1/s) = C(s)/s⁴ with C a cubic (U(r) = 0), so √U = √C/s² and B·√U·dx = −B(r + 1/s)·√C(s)/s⁴ ds, integrated
+// by the cubic routes and signed by ρ/√U as for a square factor (h = 1); s = 1/(x − r) goes back exactly on every interval: √P(s) = √(P̃(x)/(x − r)^k)
+// is √P̃/(x − r)^(k/2) when k/2 is even (√C(s) = √U/(x − r)²), else kept as the root of that fraction.
+
+typedef struct {
+    Rational r;
+} RootShift;
+
+// y^d·p(1/y)
+static Polynomial* reversed(const Polynomial* p, int d) {
+    Polynomial* out = create_polynomial();
+    for (int k = d; k >= 0; k--) {                      // descending exponents d − k
+        Rational c;
+        rat_init(&c);
+        poly_coeff(&c, p, k);
+        if (!rat_is_zero(&c)) add_term(out, &c, d - k);
+        rat_clear(&c);
+    }
+    return out;
+}
+
+// y + c
+static Polynomial* plus_constant(const Rational* c) {
+    Rational one = rat_from_si(1, 1);
+    Polynomial* out = quadratic(c, &one, NULL);
+    rat_clear(&one);
+    return out;
+}
+
+// q with p(r + 1/s) = q(s)/s^(deg p)
+static Polynomial* in_s(const Polynomial* p, const Rational* r) {
+    Polynomial* X = plus_constant(r), *shifted = composed(p, X), *q = reversed(shifted, polynomial_degree(p));
+    free_polynomial(X); free_polynomial(shifted);
+    return q;
+}
+
+// (x − r)^k
+static Polynomial* side_power(const RootShift* rs, int k) {
+    Rational c;
+    rat_init(&c);
+    rat_neg(&c, &rs->r);
+    Polynomial* X = plus_constant(&c), *out = poly_pow(X, (unsigned)k);
+    free_polynomial(X);
+    rat_clear(&c);
+    return out;
+}
+
+// q with p(1/(x − r)) = q(x)/(x − r)^(deg p)
+static Polynomial* in_x(const Polynomial* p, const RootShift* rs) {
+    Polynomial* rev = reversed(p, polynomial_degree(p)), *X = side_power(rs, 1), *q = composed(rev, X);
+    free_polynomial(rev); free_polynomial(X);
+    return q;
+}
+
+// num/den in s as a reduced fraction in x
+static Expr* fraction_in_x(const Polynomial* num, const Polynomial* den, const void* rsv) {
+    const RootShift* rs = rsv;
+    if (poly_is_zero(num)) return create_const(0);
+    Rational one = rat_from_si(1, 1);
+    Polynomial* N = in_x(num, rs), *D = den ? in_x(den, rs) : poly_constant(&one);
+    int e = (den ? polynomial_degree(den) : 0) - polynomial_degree(num);   // (x − r)^e over the two
+    Polynomial* xr = side_power(rs, e > 0 ? e : -e), **side = e > 0 ? &N : &D, *t = poly_multiply(*side, xr);
+    free_polynomial(*side); free_polynomial(xr);
+    *side = t;
+    QFn q = qfn_from(N, D);
+    Rational c;
+    rat_init(&c);
+    bool constant_top = polynomial_degree(q.num) == 0 && polynomial_degree(q.den) > 0;
+    if (constant_top) poly_coeff(&c, q.num, 0);
+    Expr* out = constant_top ? create_div(create_const_rat(&c), create_poly_expr(poly_copy(q.den))) : fraction_expr(&q);   // 1/x, not (1)/(x)
+    qfn_free(&q); rat_clear(&one); rat_clear(&c);
+    return out;
+}
+
+// √P(s) in x: √(P̃(x)·(x − r)^(k − d))/(x − r)^(k/2), k the even one of d, d + 1, when k/2 is even (no sign
+// to read); otherwise √ of the fraction P(1/(x − r))
+static Expr* root_in_x(const Polynomial* P, const RootShift* rs) {
+    int d = polynomial_degree(P);
+    if (d <= 0) return create_sqrt(create_poly_expr(poly_copy(P)));
+    if ((d + d % 2) % 4) return create_sqrt(fraction_in_x(P, NULL, rs));
+    Polynomial* N = in_x(P, rs);
+    if (d % 2) {
+        Polynomial* xr = side_power(rs, 1), *t = poly_multiply(N, xr);
+        free_polynomial(N); free_polynomial(xr);
+        N = t;
+    }
+    return create_div(create_sqrt(create_poly_expr(N)), create_poly_expr(side_power(rs, (d + d % 2) / 2)));
+}
+
+static Expr* back_in_x(const Expr* e, const RootShift* rs);
+
+// op(a, b) when both mapped, NULL otherwise (both taken)
+static Expr* binop_or_null(BinOp op, Expr* a, Expr* b) {
+    if (a && b) return create_binop_expr(op, a, b);
+    if (a) free_expr(a);
+    if (b) free_expr(b);
+    return NULL;
+}
+
+// e with s = 1/(x − r); NULL at a node it does not know (fail closed)
+static Expr* back_in_x(const Expr* e, const RootShift* rs) {
+    Expr* a = NULL;
+    switch (e->type) {
+        case EXPR_CONST: case EXPR_TRIG: return expr_copy(e);
+        case EXPR_VAR: case EXPR_POLY: case EXPR_RATIONAL_FN: return expr_map_fractions(e, fraction_in_x, rs);
+        case EXPR_SQRT:
+            if (e->fn_arg->type == EXPR_POLY) return root_in_x(e->fn_arg->poly, rs);
+            return (a = back_in_x(e->fn_arg, rs)) ? create_sqrt(a) : NULL;
+        case EXPR_NEG: return (a = back_in_x(e->operand, rs)) ? create_neg(a) : NULL;
+        case EXPR_LN: return (a = back_in_x(e->ln_arg, rs)) ? create_ln(a) : NULL;
+        case EXPR_ATAN: case EXPR_ASIN: case EXPR_ATANH: return (a = back_in_x(e->fn_arg, rs)) ? create_function(e->type, a) : NULL;
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: {
+            Expr* phi = back_in_x(e->elliptic.phi, rs), *m = back_in_x(e->elliptic.m, rs);
+            if (phi && m) return create_elliptic(e->type, phi, m);
+            if (phi) free_expr(phi);
+            if (m) free_expr(m);
+            return NULL;
+        }
+        case EXPR_BINOP: return binop_or_null(e->binop.op, back_in_x(e->binop.left, rs), back_in_x(e->binop.right, rs));
+        default: return NULL;
+    }
+}
+
+// a rational root of U; false when there is none
+static bool shift_root(const Split* sp, RootShift* rs) {
+    Factorization* fz = factorize(sp->U);
+    bool found = false;
+    rat_init(&rs->r);
+    for (int i = 0; fz && i < fz->count && !found; i++) {
+        if (polynomial_degree(fz->factors[i]) != 1) continue;
+        Rational c0, c1;
+        rat_init(&c0); rat_init(&c1);
+        poly_coeff(&c0, fz->factors[i], 0); poly_coeff(&c1, fz->factors[i], 1);
+        rat_div(&rs->r, &c0, &c1);
+        rat_neg(&rs->r, &rs->r);
+        found = true;
+        rat_clear(&c0); rat_clear(&c1);
+    }
+    if (fz) free_factorization(fz);
+    return found;
+}
+
+// the integrand in s: −B(r + 1/s)/s⁴ as num/den, for √C(s)
+static void shifted_integrand(const Split* sp, const RootShift* rs, Polynomial** num, Polynomial** den) {
+    const QFn* B = &sp->s.c[sp->full];
+    Polynomial* Ns = in_s(B->num, &rs->r), *Ds = in_s(B->den, &rs->r);
+    int e = polynomial_degree(B->den) - polynomial_degree(B->num) - 4;   // s^e beside Ns/Ds
+    Polynomial* se = monomial_poly(e > 0 ? e : -e), *top = e > 0 ? poly_multiply(Ns, se) : poly_copy(Ns);
+    *den = e < 0 ? poly_multiply(Ds, se) : poly_copy(Ds);
+    Rational ms = rat_from_si(-1, 1);
+    *num = poly_scale(top, &ms);
+    free_polynomial(Ns); free_polynomial(Ds); free_polynomial(se); free_polynomial(top);
+    rat_clear(&ms);
+}
+
+// ∫ f for a quartic U with such a root; NULL with *why untouched when U is not one
+static Expr* elliptic_root_shift(const Split* sp, const char** why) {
+    RootShift rs;
+    if (polynomial_degree(sp->U) != 4) return NULL;
+    if (!shift_root(sp, &rs)) { rat_clear(&rs.r); return NULL; }
+    Expr* out = NULL;
+    Rational one = rat_from_si(1, 1);
+    Polynomial* num, *den, *C = in_s(sp->U, &rs.r), *h = poly_constant(&one);
+    shifted_integrand(sp, &rs, &num, &den);
+    Expr* G = class_integral(&(ClassIntegrand){ num, den, C }, why);
+    Expr* F = G ? back_in_x(G, &rs) : NULL;
+    if (G && !F) *why = "an answer in s that does not map back to x";
+    if (F) out = plus(rational_part(&sp->s.c[0]), folded_constants(signed_integral(sp, fold_surd_products(F), h, sp->U), sp));
+    if (G) free_expr(G);
+    free_polynomial(den); free_polynomial(C); free_polynomial(h);
+    rat_clear(&one);
+    rat_clear(&rs.r);
+    return out;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
     Expr* F = integrate_elliptic_inner(f, why);
     if (F) return F;
@@ -1453,7 +1768,9 @@ Expr* integrate_elliptic(const Expr* f, const char** why) {
     Polynomial* h = square_root_part(sp.U);
     Polynomial* L = !h && first == NOT_HANDLED ? rational_root_line(sp.U) : NULL;
     const char* inner = NULL;
-    F = h ? elliptic_square_part(&sp, &inner) : L ? elliptic_in_root(&sp, L, &inner) : elliptic_scaled(&sp, &inner);
+    if (h) F = elliptic_square_part(&sp, &inner);
+    else if (L) F = elliptic_in_root(&sp, L, &inner);
+    else if (!(F = first == NOT_HANDLED ? elliptic_root_shift(&sp, &inner) : NULL) && !inner) F = elliptic_scaled(&sp, &inner);
     if (h) free_polynomial(h);
     if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
     *why = !F && inner && first == NOT_HANDLED ? inner : first;

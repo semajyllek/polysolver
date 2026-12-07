@@ -4,6 +4,7 @@
 #include "surdfold.h"
 #include "surd.h"
 #include "roots.h"
+#include "expfield.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -266,6 +267,12 @@ static Expr* scaled_body(const RealConst* k, Expr* body) {
     if (!body) return rc_add_terms(NULL, k, -1);
     int u = unit_sign(k);
     if (u) return u > 0 ? body : create_neg(body);
+    if (body->type == EXPR_BINOP && body->binop.op == OP_DIV && body->binop.left->type == EXPR_CONST && rat_is_one(&body->binop.left->constant)) {
+        Expr* below = body->binop.right;               // k/below, not k·1/below
+        body->binop.right = NULL;
+        free_expr(body);
+        return create_div(rc_add_terms(NULL, k, -1), below);
+    }
     return rc_scale(k, body);
 }
 
@@ -322,6 +329,51 @@ static void rational_into_polynomial(Product* p) {
     rat_clear(&one);
 }
 
+// the factor's value as a fraction, inverted below the line
+static QFn factor_fraction(const Expr* f, bool below) {
+    QFn q = f->type == EXPR_POLY ? qfn_poly(f->poly) : qfn_from(poly_copy(f->ratfn.num), poly_copy(f->ratfn.den));
+    if (!below) return q;
+    QFn inv = qfn_inv(&q);
+    qfn_free(&q);
+    return inv;
+}
+
+static bool is_fraction(const Expr* e) { return e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN; }
+
+// a polynomial factor's rational content moved into k (one term) and the rest pushed, unless it is 1
+static void push_polynomial(Product* p, const Polynomial* q, bool below) {
+    Expr* f = polynomial_content(p, create_poly_expr(poly_copy(q)), below);
+    if (!f) return;
+    Rational c;
+    rat_init(&c);
+    bool unit = f->type == EXPR_POLY && polynomial_degree(f->poly) == 0 && (poly_coeff(&c, f->poly, 0), rat_is_one(&c));
+    rat_clear(&c);
+    if (unit) free_expr(f);
+    else push_factor(p, f, below);
+}
+
+// two or more polynomial and fraction factors multiplied into one reduced num/den
+static void join_fractions(Product* p) {
+    int count = 0;
+    for (int i = 0; i < p->n; i++) count += is_fraction(p->f[i]);
+    if (count < 2) return;
+    Rational one = rat_from_si(1, 1);
+    Polynomial* unit = poly_constant(&one);
+    QFn acc = qfn_poly(unit);
+    free_polynomial(unit); rat_clear(&one);
+    int kept = 0;
+    for (int i = 0; i < p->n; i++) {
+        if (!is_fraction(p->f[i])) { p->f[kept] = p->f[i]; p->den[kept++] = p->den[i]; continue; }
+        QFn q = factor_fraction(p->f[i], p->den[i]), m = qfn_mul(&acc, &q);
+        qfn_free(&acc); qfn_free(&q); free_expr(p->f[i]);
+        acc = m;
+    }
+    p->n = kept;
+    push_polynomial(p, acc.num, false);
+    push_polynomial(p, acc.den, true);
+    qfn_free(&acc);
+}
+
 // e's factors as k·(factors); false when a constant would not combine (p then unusable); e taken
 static bool product_split(Product* p, Expr* e) {
     *p = (Product){ .k = rc_zero(), .f = NULL, .den = NULL, .n = 0, .failed = false };
@@ -329,6 +381,7 @@ static bool product_split(Product* p, Expr* e) {
     Rational r1 = rat_from_si(1, 1);
     mono_rational(&one, &r1); rc_add(&p->k, &one); rat_clear(&r1);
     collect(p, e, false);
+    join_fractions(p);
     join_roots(p);
     rational_into_polynomial(p);
     return !p->failed;
