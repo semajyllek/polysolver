@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Elliptic integrals of A + B·x² + C·x⁴ with C/A not a square** (and B > 0 with real roots in x², wherever the
+  radicand is positive on the whole line): the reduction stays over Q with the kinds 1, x², x, and ∫ 1/ρ, ∫ x²/ρ are
+  put back in Rubi's form with constants in (A·C)^(1/4) (`1/sqrt(2+3*x^4)` is
+  `1/12 * 6^(3/4) * elliptic_f(2 * atan(1/2 * 24^(1/4) * x), 1/2)`). Rubi's suite without parameters: 7,498 solved
+  (7,433 before), 0 wrong; the 65 new answers all within twice Rubi's size, at a median of 0.44 of it.
+
 - **Elliptic integrals of A + B·x² + C·x⁴ with complex roots in x²** (C/A a rational square): Rubi's form
   φ = 2·atan(q·x), valid on the whole line (`1/sqrt(1+x^4)` is `1/2 * elliptic_f(2 * atan(x), 1/2)`). The third kinds
   at x² = ∓1/q² reduce to atan(c·x/ρ) and atanh(c′·x/ρ) terms. Identities are checked exactly, and F and E evaluate

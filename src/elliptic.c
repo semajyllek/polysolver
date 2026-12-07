@@ -1,6 +1,6 @@
 // Elliptic integrals of the first and second kind (elliptic.h): ∫ (A + B·ρ) dx where ρ is the product of the
 // integrand's square roots as written and ρ² = U is a cubic with three rational roots, or a biquadratic
-// C·(x² − p)·(x² − q) with rational p ≠ q, both nonzero.
+// C·(x² − p)·(x² − q) with rational p ≠ q, both nonzero, or A + B·x² + C·x⁴ positive on the whole line (φ = 2·atan(q·x)).
 //
 // Legendre's data: a rational function w with values in (0, 1) on a bounded interval of U > 0 (or a whole half-line
 // or line when there is none), and m, such that 4·w·(1 − w)·(1 − m·w)/(w'²·U) is a positive constant (checked
@@ -22,9 +22,10 @@
 #include "kpoly.h"
 #include "algsqrt.h"
 #include "roots.h"
+#include "surd.h"
 #include <stdlib.h>
 
-static const char* const NOT_HANDLED = "an elliptic integral whose radicand is not a cubic with three rational roots or a biquadratic with rational roots in x^2 or a rational square C/A (not yet)";
+static const char* const NOT_HANDLED = "an elliptic integral whose radicand is not a cubic with three rational roots or a biquadratic with rational roots in x^2 or positive on the whole line (not yet)";
 
 // --- the integrand as A + B·ρ ---
 
@@ -141,11 +142,15 @@ typedef struct {
     bool odd_kind;              // x/ρ is a kind of its own (biquadratics)
     bool atan_form;             // complex roots in x²: φ = 2·atan(q·x), q² = √(C/A) rational, w = sin²φ
     Rational q2, A;
+    bool quartic_q;             // the same with C/A not a square: kinds 1, x², x over Q, constants in (A·C)^(1/4)
+    Rational B, C;
 } Legendre;
 
 static void legendre_free(Legendre* L) {
-    qfn_free(&L->w); rat_clear(&L->m);
-    if (L->atan_form) { rat_clear(&L->q2); rat_clear(&L->A); }
+    qfn_free(&L->w);
+    if (!L->quartic_q) rat_clear(&L->m);
+    if (L->atan_form || L->quartic_q) { rat_clear(&L->q2); rat_clear(&L->A); }
+    if (L->quartic_q) { rat_clear(&L->B); rat_clear(&L->C); }
 }
 
 // c0 + c1·x + c2·x² as a polynomial
@@ -166,7 +171,7 @@ static Legendre cubic_legendre(const CubicRoots* q) {
     Rational ba, ca, na, one = rat_from_si(1, 1), zero;
     rat_init(&ba); rat_init(&ca); rat_init(&na); rat_init(&zero);
     rat_sub(&ba, b, a); rat_sub(&ca, c, a); rat_neg(&na, a);
-    Legendre L = { ratio(quadratic(&na, &one, &zero), poly_constant(&ba)), { 0 }, false, false, { 0 }, { 0 } };
+    Legendre L = { .w = ratio(quadratic(&na, &one, &zero), poly_constant(&ba)) };
     rat_init(&L.m);
     rat_div(&L.m, &ba, &ca);
     rat_clear(&ba); rat_clear(&ca); rat_clear(&na); rat_clear(&one); rat_clear(&zero);
@@ -185,6 +190,7 @@ static bool biquadratic_legendre(const Biquadratic* b, Legendre* L) {
     rat_init(&L->m);
     L->odd_kind = true;
     L->atan_form = false;
+    L->quartic_q = false;
     bool ok = true;
     if (sc > 0 && sq > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->q)); rat_div(&L->m, &b->q, &b->p); }
     else if (sc < 0 && sq > 0) { L->w = ratio(quadratic(&b->p, NULL, &mone), poly_constant(&pq)); rat_div(&L->m, &pq, &b->p); }
@@ -199,45 +205,64 @@ static bool biquadratic_legendre(const Biquadratic* b, Legendre* L) {
     return ok;
 }
 
-// U = C·x⁴ + B·x² + A with B² < 4·A·C, A, C > 0 and C/A a rational square: q² = √(C/A), m = 1/2 − B·q²/(4·C),
-// φ = 2·atan(q·x), w = sin²φ = 4·q²·x²/(1 + q²·x²)²; then 1 − m·w = U/(A·(1 + q²·x²)²) and F' = 2·q·√A/√U everywhere
+// U = C·x⁴ + B·x² + A with A, C > 0 and U > 0 on the whole line (B² < 4·A·C, or B > 0): q⁴ = C/A, m = 1/2 − B·q²/(4·C),
+// φ = 2·atan(q·x), w = sin²φ = 4·q²·x²/(1 + q²·x²)²; then 1 − m·w = U/(A·(1 + q²·x²)²) and F' = 2·q·√A/√U everywhere.
+// C/A a rational square: w over Q (atan_form); otherwise q² is irrational and only A, B, C are kept (quartic_q)
+static bool positive_on_line(const Rational c[5]) {
+    if (!rat_is_zero(&c[1]) || !rat_is_zero(&c[3]) || mpq_sgn(c[0].val) <= 0 || mpq_sgn(c[4].val) <= 0) return false;
+    Rational d, t, four = rat_from_si(4, 1);
+    rat_init(&d); rat_init(&t);
+    rat_mul(&d, &c[2], &c[2]); rat_mul(&t, &c[0], &c[4]); rat_mul(&t, &t, &four); rat_sub(&d, &d, &t);
+    bool ok = mpq_sgn(d.val) < 0 || (mpq_sgn(d.val) > 0 && mpq_sgn(c[2].val) > 0);
+    rat_clear(&d); rat_clear(&t); rat_clear(&four);
+    return ok;
+}
+
+// q² = √(C/A), m and w over Q
+static void square_ratio_legendre(const Rational c[5], const Rational* ratio_ca, Legendre* L) {
+    L->atan_form = true;
+    rat_init(&L->q2); rat_init(&L->A); rat_init(&L->m);
+    mpz_t a, b;
+    mpz_inits(a, b, NULL);
+    mpz_sqrt(a, mpq_numref(ratio_ca->val)); mpz_sqrt(b, mpq_denref(ratio_ca->val));
+    mpq_set_num(L->q2.val, a); mpq_set_den(L->q2.val, b); mpq_canonicalize(L->q2.val);
+    mpz_clears(a, b, NULL);
+    rat_set(&L->A, &c[0]);
+    Rational half = rat_from_si(1, 2), four = rat_from_si(4, 1), bq;   // m = 1/2 − B·q²/(4C)
+    rat_init(&bq);
+    rat_mul(&bq, &c[2], &L->q2); rat_div(&bq, &bq, &four); rat_div(&bq, &bq, &c[4]);
+    rat_sub(&L->m, &half, &bq);
+    Rational zero, one = rat_from_si(1, 1), q4;            // w = 4q²x²/(1 + q²x²)²
+    rat_init(&zero); rat_init(&q4);
+    rat_mul(&q4, &four, &L->q2);
+    Polynomial* top = quadratic(&zero, NULL, &q4), *base = quadratic(&one, NULL, &L->q2), *base2 = poly_multiply(base, base);
+    L->w = ratio(top, base2);
+    free_polynomial(base);
+    rat_clear(&half); rat_clear(&bq); rat_clear(&four); rat_clear(&zero); rat_clear(&one); rat_clear(&q4);
+}
+
+// A, B, C kept, C/A in q2; w a placeholder (unused)
+static void quartic_legendre(const Rational c[5], const Rational* ratio_ca, Legendre* L) {
+    L->quartic_q = true;
+    rat_init(&L->q2); rat_init(&L->A); rat_init(&L->B); rat_init(&L->C);
+    rat_set(&L->q2, ratio_ca); rat_set(&L->A, &c[0]); rat_set(&L->B, &c[2]); rat_set(&L->C, &c[4]);
+    L->w = qfn_const(1, 1);
+}
+
 static bool complex_biquadratic_legendre(const Polynomial* U, Legendre* L) {
     if (polynomial_degree(U) != 4) return false;
-    Rational c[5], d, t, ratio_ca;
+    Rational c[5], ratio_ca;
     for (int k = 0; k < 5; k++) { rat_init(&c[k]); poly_coeff(&c[k], U, k); }
-    rat_init(&d); rat_init(&t); rat_init(&ratio_ca);
-    rat_mul(&d, &c[2], &c[2]);
-    rat_mul(&t, &c[0], &c[4]);
-    Rational four = rat_from_si(4, 1);
-    rat_mul(&t, &t, &four);
-    rat_sub(&d, &d, &t);
-    bool ok = rat_is_zero(&c[1]) && rat_is_zero(&c[3]) && mpq_sgn(c[0].val) > 0 && mpq_sgn(c[4].val) > 0 && mpq_sgn(d.val) < 0;
-    if (ok) { rat_div(&ratio_ca, &c[4], &c[0]); ok = sqf_rational_square(&ratio_ca); }
+    rat_init(&ratio_ca);
+    bool ok = positive_on_line(c);
     if (ok) {
-        L->atan_form = true;
-        L->odd_kind = true;
-        rat_init(&L->q2); rat_init(&L->A); rat_init(&L->m);
-        mpz_t a, b;
-        mpz_inits(a, b, NULL);
-        mpz_sqrt(a, mpq_numref(ratio_ca.val)); mpz_sqrt(b, mpq_denref(ratio_ca.val));
-        mpq_set_num(L->q2.val, a); mpq_set_den(L->q2.val, b); mpq_canonicalize(L->q2.val);
-        mpz_clears(a, b, NULL);
-        rat_set(&L->A, &c[0]);
-        Rational half = rat_from_si(1, 2), bq;                // m = 1/2 − B·q²/(4C)
-        rat_init(&bq);
-        rat_mul(&bq, &c[2], &L->q2); rat_div(&bq, &bq, &four); rat_div(&bq, &bq, &c[4]);
-        rat_sub(&L->m, &half, &bq);
-        rat_clear(&half); rat_clear(&bq);
-        Rational zero, one = rat_from_si(1, 1), q4;            // w = 4q²x²/(1 + q²x²)²
-        rat_init(&zero); rat_init(&q4);
-        rat_mul(&q4, &four, &L->q2);
-        Polynomial* top = quadratic(&zero, NULL, &q4), *base = quadratic(&one, NULL, &L->q2), *base2 = poly_multiply(base, base);
-        L->w = ratio(top, base2);
-        free_polynomial(base);
-        rat_clear(&zero); rat_clear(&one); rat_clear(&q4);
+        *L = (Legendre){ .odd_kind = true };
+        rat_div(&ratio_ca, &c[4], &c[0]);
+        if (sqf_rational_square(&ratio_ca)) square_ratio_legendre(c, &ratio_ca, L);
+        else quartic_legendre(c, &ratio_ca, L);
     }
     for (int k = 0; k < 5; k++) rat_clear(&c[k]);
-    rat_clear(&d); rat_clear(&t); rat_clear(&ratio_ca); rat_clear(&four);
+    rat_clear(&ratio_ca);
     return ok;
 }
 
@@ -250,6 +275,7 @@ static QFn second_kind(const Legendre* L) {
 
 // 4·w·(1 − w)·(1 − m·w)/(w'²·U) is a positive constant (R², into *K)
 static bool radicand_identity(const Legendre* L, const Polynomial* U, Rational* K) {
+    if (L->quartic_q) return true;                      // no rational w: the kinds are 1, x², x, see quartic_answer
     if (L->atan_form) {                                 // g·A·(1 + q²x²)² ≡ U, and R = 1/(2·q·√A): K = 1/(4·q²·A)
         Rational one = rat_from_si(1, 1);
         Polynomial* base = quadratic(&one, NULL, &L->q2), *b2 = poly_multiply(base, base), *bA = poly_scale(b2, &L->A);
@@ -345,7 +371,8 @@ static System system_of(const Polynomial* N, const Polynomial* D, const Polynomi
     System s = { N, D, U, NULL, NULL, { NULL }, L->atan_form ? 5 : L->odd_kind ? 3 : 2 };
     QFn K[MAX_KINDS];
     K[0] = qfn_const(1, 1);
-    K[1] = second_kind(L);
+    if (L->quartic_q) { Polynomial* x2 = monomial_poly(2); K[1] = qfn_poly(x2); free_polynomial(x2); }
+    else K[1] = second_kind(L);
     if (s.kinds > 2) { Polynomial* x = monomial_poly(1); K[2] = qfn_poly(x); free_polynomial(x); }
     if (s.kinds > 3) { K[3] = third_kind(L, U, 1); K[4] = third_kind(L, U, -1); }
     s.G = poly_copy(K[0].den);
@@ -808,6 +835,106 @@ static Expr* algebraic_and_elliptic(const Parts* in, const Legendre* L, const Ra
     return out;
 }
 
+// --- C/A not a square: ∫ (c_0 + c_1·x²)/ρ through q⁴ = C/A, n = A·C, σ the sign of ρ/√U ---
+//   ∫ 1/ρ = σ·F/(2·n^(1/4)),   ∫ x²/ρ = x·ρ/(C·x² + √n) + σ·n^(1/4)·(F − 2·E)/(2·C)   (φ = 2·atan(q·x))
+// from d/dx (x·ρ/(1 + q²x²)) = A·(q²x² − 1)/ρ + 2·U/((1 + q²x²)²·ρ) and E' = 2·q·√U/(√A·(1 + q²x²)²)
+
+// c·n^e as one monomial
+static void add_power(RealConst* k, const Rational* c, const Power* pw) {
+    if (rat_is_zero(c)) return;
+    Mono t;
+    mono_init_radical(&t, c, pw);
+    rc_add(k, &t);
+}
+
+// the parts of the quartic answer
+typedef struct {
+    Rational n, quarter, mquarter, half;
+} QuarticData;
+
+static void quartic_data_init(QuarticData* d, const Legendre* L) {
+    rat_init(&d->n);
+    rat_mul(&d->n, &L->A, &L->C);
+    d->quarter = rat_from_si(1, 4); d->mquarter = rat_from_si(-1, 4); d->half = rat_from_si(1, 2);
+}
+
+static void quartic_data_clear(QuarticData* d) { rat_clear(&d->n); rat_clear(&d->quarter); rat_clear(&d->mquarter); rat_clear(&d->half); }
+
+// m = 1/2 − B·√n/(4·n)
+static Expr* quartic_m(const Legendre* L, const QuarticData* d) {
+    RealConst k = rc_zero();
+    Rational c, one = rat_from_si(1, 1), zero;
+    rat_init(&c); rat_init(&zero);
+    add_power(&k, &d->half, &(Power){ &one, &zero });
+    Rational four = rat_from_si(-4, 1);
+    rat_mul(&c, &d->n, &four); rat_div(&c, &L->B, &c); rat_clear(&four);   // −B/(4n)
+    add_power(&k, &c, &(Power){ &d->n, &d->half });
+    Expr* m = rc_add_terms(NULL, &k, -1);
+    rc_clear(&k); rat_clear(&c); rat_clear(&one); rat_clear(&zero);
+    return m;
+}
+
+// φ = 2·atan((C/A)^(1/4)·x)
+static Expr* quartic_phi(const Legendre* L, const QuarticData* d) {
+    RealConst k = rc_zero();
+    Rational one = rat_from_si(1, 1);
+    add_power(&k, &one, &(Power){ &L->q2, &d->quarter });
+    Expr* qx = rc_scale(&k, create_var("x"));
+    rc_clear(&k); rat_clear(&one);
+    return create_mul(create_const(2), create_atan(qx));
+}
+
+// k·elliptic(φ, m), NULL when k = 0
+static Expr* quartic_elliptic(const RealConst* k, ExprType type, const Expr* phi, const Expr* m) {
+    if (rc_is_zero(k)) return NULL;
+    return rc_scale(k, create_elliptic(type, expr_copy(phi), expr_copy(m)));
+}
+
+// c_1·x·ρ/(C·x² + √n)
+static Expr* quartic_algebraic(const Rational* c1, const Legendre* L, const QuarticData* d, const Expr* rho) {
+    if (rat_is_zero(c1)) return NULL;
+    RealConst k = rc_zero();
+    Rational one = rat_from_si(1, 1);
+    add_power(&k, &one, &(Power){ &d->n, &d->half });
+    Rational zero;
+    rat_init(&zero);
+    Expr* den = create_add(create_poly_expr(quadratic(&zero, NULL, &L->C)), rc_scale(&k, NULL));
+    Polynomial* cx = quadratic(&zero, c1, &zero);
+    Expr* out = create_div(create_mul(create_poly_expr(cx), expr_copy(rho)), den);
+    rc_clear(&k); rat_clear(&one); rat_clear(&zero);
+    return out;
+}
+
+static Expr* quartic_answer(const Parts* in, const Legendre* L) {
+    Expr* rho = sqf_root_expr(&in->sp->c, in->sp->full);
+    Rational zero;
+    rat_init(&zero);
+    int phase = phase_at(rho, &zero), sigma = phase == 0 ? 1 : phase == 2 ? -1 : 0;
+    rat_clear(&zero);
+    if (!sigma) { free_expr(rho); return NULL; }
+    QuarticData d;
+    quartic_data_init(&d, L);
+    const Rational *c0 = &in->r->c[0], *c1 = &in->r->c[1];
+    Rational a, b;
+    rat_init(&a); rat_init(&b);
+    RealConst kf = rc_zero(), ke = rc_zero();
+    rat_set_si(&a, sigma, 2); rat_mul(&a, &a, c0);                      // σ·c_0/2 · n^(−1/4)
+    add_power(&kf, &a, &(Power){ &d.n, &d.mquarter });
+    rat_set_si(&b, sigma, 2); rat_mul(&b, &b, c1); rat_div(&b, &b, &L->C);   // σ·c_1/(2C) · n^(1/4)
+    add_power(&kf, &b, &(Power){ &d.n, &d.quarter });
+    rat_set_si(&b, -sigma, 1); rat_mul(&b, &b, c1); rat_div(&b, &b, &L->C);   // −σ·c_1/C · n^(1/4)
+    add_power(&ke, &b, &(Power){ &d.n, &d.quarter });
+    Expr* phi = quartic_phi(L, &d), *m = quartic_m(L, &d), *out = NULL;
+    if (!poly_is_zero(in->r->P)) { QFn q = qfn_from(poly_copy(in->r->P), poly_copy(in->sys->W)); out = create_mul(fraction_expr(&q), expr_copy(rho)); qfn_free(&q); }
+    out = plus(out, quartic_algebraic(c1, L, &d, rho));
+    out = plus(out, quartic_elliptic(&kf, EXPR_ELLIPTIC_F, phi, m));
+    out = plus(out, quartic_elliptic(&ke, EXPR_ELLIPTIC_E, phi, m));
+    free_expr(phi); free_expr(m); free_expr(rho);
+    rc_clear(&kf); rc_clear(&ke); rat_clear(&a); rat_clear(&b);
+    quartic_data_clear(&d);
+    return out ? out : create_const(0);
+}
+
 // Legendre's data for U, or false (the radicand is not one handled yet)
 static bool legendre_for(const Polynomial* U, Legendre* L) {
     CubicRoots q;
@@ -835,9 +962,14 @@ Expr* integrate_elliptic(const Expr* f, const char** why) {
     if (!reduce(&sys, &r)) *why = "an elliptic integral of the third kind (not yet)";
     else {
         if (sys.kinds < 3 || odd_part(&sp, &r.c[2], &odd)) {
-            out = plus(plus(rational_part(&sp.s.c[0]), algebraic_and_elliptic(&(Parts){ &sp, &sys, &r }, &L, &K)), odd);
-            if (sys.kinds > 3) out = plus(plus(out, inverse_term(&sp, &(Third){ &L, &r.c[3], 1 })), inverse_term(&sp, &(Third){ &L, &r.c[4], -1 }));
-            if (!out) out = create_const(0);
+            Parts parts = { &sp, &sys, &r };
+            Expr* main_part = L.quartic_q ? quartic_answer(&parts, &L) : algebraic_and_elliptic(&parts, &L, &K);
+            if (!main_part && L.quartic_q) { *why = "the sign of the written roots is not settled"; if (odd) free_expr(odd); }
+            else {
+                out = plus(plus(rational_part(&sp.s.c[0]), main_part), odd);
+                if (sys.kinds > 3) out = plus(plus(out, inverse_term(&sp, &(Third){ &L, &r.c[3], 1 })), inverse_term(&sp, &(Third){ &L, &r.c[4], -1 }));
+                if (!out) out = create_const(0);
+            }
         } else *why = "the odd part did not integrate";
         reduced_free(&r, sys.kinds);
     }

@@ -678,6 +678,13 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
   - These are the derivatives over ρ of atan(c·x/ρ)/c and atanh(c′·x/ρ)/c′, and give Rubi's ArcTan terms (`x^2/((1 + x^2)*sqrt(1 + x^4))`).
   - `expr_eval` takes F and E past |φ| = π/2 by F(φ + kπ) = F(φ) + 2k·K(m), since 2·atan(q·x) runs over (−π, π).
   - In Rubi's suite: 66 more solved (7,433), all within twice Rubi's size, with a median ratio of 0.44.
+- **C/A not a square (`quartic_q`).** Then q² is irrational, and so are w and m. The same form holds for B > 0 with real roots in x² (all negative), since U > 0 on the line and 1 − m·w = U/(A·(1 + q²x²)²) is an identity in k = B/√(AC). The reduction stays over Q with the kinds 1, x² and x, and the two that are not elementary are put back with n = A·C, σ the sign of ρ at 0:
+  - ∫ 1/ρ = σ·F/(2·n^(1/4)), from F′ = 2q·√A/√U and q·√A = n^(1/4).
+  - ∫ x²/ρ = x·ρ/(C·x² + √n) + σ·n^(1/4)·(F − 2E)/(2C). This comes from d/dx (x·ρ/(1 + q²x²)) = A·(q²x² − 1)/ρ + 2U/((1 + q²x²)²·ρ), whose last term is σ·(√A/q)·E′, and A·q²·(1 + q²x²) = √n + C·x².
+  - m = 1/2 − B·√n/(4n), φ = 2·atan((C/A)^(1/4)·x); the constants are `surd.c` monomials (`6^(3/4)`, `24^(1/4)`).
+  - These two identities hold for every A, B, C, so they are not re-checked per integrand; the reduction is, exactly. The tests differentiate the answers (C/A = 3), and `crosscheck_elliptic.py` checks them at 25 digits.
+  - The third kinds at x² = ∓1/q² have irrational poles here and are not tried.
+  - In Rubi's suite: 65 more solved (7,498), all within twice Rubi's size, with a median ratio of 0.44; the 793 elliptic answers at a median of 0.63.
 - **Also after "unsupported".** The CLI tries this code after a refusal that is not a proof too, for algebraic integrands. This covers an odd term beside an elliptic part, which Trager refuses rather than proves.
 - **Kinds.** The reduction is now N/(D·ρ) = (P/W·ρ)′ + Σ c_i·K_i/ρ with K = 1 and g = 1 − m·w (a rational function), plus x for a biquadratic. That last one is elementary through u = x², and is integrated by `integrate_sqrt`. One system multiplied through by den(g); W also holds den(g)'s poles.
 - **R's sign.** R is ±√K on each interval where the integrand is real. Its sign there is found exactly: each factor at a rational point inside the interval (between the isolated real roots of U) is a power of i, with √ of a negative rational being i. When the sign is the same on every interval where ρ is real, R is replaced by that constant σ·√K, as Rubi writes it (`elliptic_e(asin(x), -1)` for `(1+x^2)/sqrt(1-x^4)`).

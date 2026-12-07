@@ -409,7 +409,7 @@ if a = 0: x
 
 ### Elliptic integrals
 
-A square root of a cubic with three rational roots, of a biquadratic C·(x² − p)·(x² − q) with rational p and q, or of A + B·x² + C·x⁴ with complex roots in x² and C/A a rational square, gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
+A square root of a cubic with three rational roots, of a biquadratic C·(x² − p)·(x² − q) with rational p and q, or of A + B·x² + C·x⁴ positive on the whole line (complex roots in x², or B > 0), gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
 
 The answer comes in Legendre's integrals of the first and second kind, as SymPy names them: `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with m = k² the parameter. How it is reached:
 1. An exact linear system splits off the algebraic part Q·ρ, where ρ is the product of the written roots, leaving (α + β·x)/ρ.
@@ -437,7 +437,7 @@ elliptic_f(asin(x / sqrt(x^2 + 2)), -1)
 note: no elementary antiderivative: the part sqrt(x^4 + 3x^2 + 2) / (x^4 + 3x^2 + 2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 ```
 
-For A + B·x² + C·x⁴ with complex roots in x², the answer takes Rubi's form φ = 2·atan(q·x), q² = √(C/A). It holds on the whole line with no extra factor. Poles at x² = ∓1/q², where the third kind reduces, give an atan or atanh term.
+For A + B·x² + C·x⁴ positive on the whole line, the answer takes Rubi's form φ = 2·atan(q·x), q⁴ = C/A. It holds on the whole line with no extra factor. When C/A is a rational square, poles at x² = ∓1/q², where the third kind reduces, give an atan or atanh term. Otherwise the constants are fourth roots of A·C.
 
 ```console
 $ ./polysolver integrate "1/sqrt(1+x^4)"
@@ -447,11 +447,19 @@ note: no elementary antiderivative: the part sqrt(x^4 + 1) / (x^4 + 1) (Chebyshe
 $ ./polysolver integrate "x^2/((1 + x^2)*sqrt(1 + x^4))"
 1/4 * elliptic_f(2 * atan(x), 1/2) - 1/4 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))
 note: no elementary antiderivative: the part x^2 * sqrt(x^4 + 1) / (x^6 + x^4 + x^2 + 1) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
+
+$ ./polysolver integrate "1/sqrt(2+3*x^4)"
+1/12 * 6^(3/4) * elliptic_f(2 * atan(1/2 * 24^(1/4) * x), 1/2)
+note: no elementary antiderivative: the part 1/3 * sqrt(3x^4 + 2) / (x^4 + 2/3) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
+
+$ ./polysolver integrate "x^2/sqrt(1+x^2+2*x^4)"
+x * sqrt(2x^4 + x^2 + 1) / (2x^2 + sqrt(2)) + 1/4 * 2^(1/4) * elliptic_f(2 * atan(2^(1/4) * x), 1/2 - 1/8 * sqrt(2)) - 1/2 * 2^(1/4) * elliptic_e(2 * atan(2^(1/4) * x), 1/2 - 1/8 * sqrt(2))
+note: no elementary antiderivative: the part 1/2x^2 * sqrt(2x^4 + x^2 + 1) / (x^4 + 1/2x^2 + 1/2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 ```
 
 Not yet:
 - the third kind (EllipticPi), for a simple pole off the branch points (`1/((x+3)*sqrt(x*(x-1)*(x-2)))` keeps its proof);
-- biquadratics whose roots in x² are irrational, or complex with C/A not a rational square (`1/sqrt(2 + 3*x^4)`), and other quartics;
+- the third kind at x² = ∓1/q² when C/A is not a square, biquadratics with irrational real roots in x² that are not positive on the whole line (`1/sqrt(1 - 3*x^2 + x^4)`), and other quartics;
 - cubics with irrational or complex roots (`1/sqrt(1 - x^3)`);
 - parameters, and the trig forms such as `sqrt(a + b*sin(x))`.
 
