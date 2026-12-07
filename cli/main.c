@@ -15,6 +15,7 @@
 #include "algsqrt.h"
 #include "paramexpr.h"
 #include "paramint.h"
+#include "elliptic.h"
 #include "answersimp.h"
 #include "groebner.h"
 #include "polysys.h"
@@ -153,6 +154,12 @@ static Expr* simplified(Expr* answer, const Expr* integrand) {
 static bool print_special(const Expr* integrand) {
     ParamAssumptions none = { { 0 } };
     ParamIntegral r;
+    if (!expr_has_exp(integrand) && !expr_has_trig(integrand) && !expr_has_ln(integrand)) {   // roots: elliptic integrals
+        const char* why = NULL;
+        Expr* e = integrate_elliptic(integrand, &why);
+        if (e) print_and_free(e);
+        return e != NULL;
+    }
     if (!expr_has_exp(integrand) && !expr_has_trig(integrand)) return false;
     bool ok = integrate_params(integrand, &none, &r);
     if (ok) { char* s = param_integral_to_string(&r); printf("%s\n", s); free(s); }

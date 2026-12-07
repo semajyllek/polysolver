@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Elliptic integrals (first and second kind):** a square root of a cubic with three rational roots, written
+  joined or apart, under powers or with poles at the branch points, now integrates in Legendre's form:
+  `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with the proof kept as a `note:` line.
+  - **How** (new `elliptic.c`): an exact linear system splits off the algebraic part and leaves (α + β·x)/ρ, which
+    maps to F and E on the bounded interval where the radicand is positive. A locally constant factor built from
+    the written roots makes it hold on every real interval. Exact identities are checked; constants are folded.
+  - **Rubi's suite without parameters:** 7,186 solved (6,705 before; all 481 such integrals), 0 wrong; 468 of them
+    within twice Rubi's size, median ratio 0.81. Third-kind integrals keep their proofs.
+  - **Checks:** a C test differentiates random answers on the principal interval (`expr_eval` gains F and E through
+    Carlson's R_F, R_D) and rejects a flipped sign; `tools/crosscheck_elliptic.py` checks every real interval
+    with SymPy.
+  - **Benchmark fix:** answers carrying a `note:` line were left out of the size comparison.
+
 - **Answers in special functions:** where an integral has no elementary antiderivative, the answer now comes in
   erf, erfi, Ei, Si, Ci or the Fresnel integrals when one fits (`exp(x^2)`, `exp(a + b*x)/(c + d*x)^n`,
   `sin(a*x)/x`, `cos(a*x^2 + b)`), with parameters too (erf against erfi by the sign of a, as cases).

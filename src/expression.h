@@ -32,7 +32,9 @@ typedef enum {
     EXPR_SI,
     EXPR_CI,
     EXPR_FRESNEL_S,
-    EXPR_FRESNEL_C
+    EXPR_FRESNEL_C,
+    EXPR_ELLIPTIC_F,               // elliptic_f(phi, m), elliptic_e(phi, m): Legendre's integrals with the parameter m = k²
+    EXPR_ELLIPTIC_E                // (output only; two arguments: elliptic.phi, elliptic.m)
 } ExprType;
 
 struct PFrac;
@@ -73,6 +75,10 @@ typedef struct ps_expr {
             int s_deg;
             struct ps_expr** c;       //   or S = Σ t^i·c[i], c[i] an expression in x (NULL for 0), i < deg q:
         } rootsum;                 //   over exp/ln/tan towers, where S is a polynomial in θ
+        struct {                   // EXPR_ELLIPTIC_F, EXPR_ELLIPTIC_E
+            struct ps_expr* phi;
+            struct ps_expr* m;
+        } elliptic;
         struct {                   // EXPR_TRIG: cos/sin/cot/csc(angle·π), or angle·π (TRIG_NONE)
             TrigKind kind;
             Rational angle;
@@ -104,6 +110,7 @@ Expr* create_cos(Expr* arg);
 Expr* create_binop_expr(BinOp op, Expr* left, Expr* right);  // left op right; takes both
 Expr* create_function(ExprType type, Expr* arg);
 bool  is_special_function(ExprType type);           // erf .. fresnelc
+Expr* create_elliptic(ExprType type, Expr* phi, Expr* m);   // elliptic_f or elliptic_e; takes both
 // the special functions as switch cases, for walkers that treat every one-argument function alike
 #define EXPR_SPECIAL_CASES case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: \
                            case EXPR_FRESNEL_S: case EXPR_FRESNEL_C    // a one-argument function node: atan, exp, sin, cos, sqrt, asin .. atanh

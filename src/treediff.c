@@ -40,6 +40,7 @@ static bool depends(const Expr* e) {
         case EXPR_NEG: return depends(e->operand);
         case EXPR_LN: return depends(e->ln_arg);
         case EXPR_ROOTSUM: return true;
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return depends(e->elliptic.phi) || depends(e->elliptic.m);
         default: return depends(e->fn_arg);
     }
 }
@@ -87,6 +88,11 @@ static Expr* outer_derivative(ExprType type, const Expr* u) {
         case EXPR_COS: out = create_neg(create_sin(expr_copy(u))); break;
         case EXPR_SQRT: out = create_div(create_const(1), create_mul(create_const(2), create_sqrt(expr_copy(u)))); break;
         case EXPR_ATAN: out = create_div(create_const(1), create_add(create_const(1), expr_copy(square))); break;
+        case EXPR_ASIN: out = create_div(create_const(1), create_sqrt(create_sub(create_const(1), expr_copy(square)))); break;
+        case EXPR_ACOS: out = create_neg(create_div(create_const(1), create_sqrt(create_sub(create_const(1), expr_copy(square))))); break;
+        case EXPR_ASINH: out = create_div(create_const(1), create_sqrt(create_add(expr_copy(square), create_const(1)))); break;
+        case EXPR_ACOSH: out = create_div(create_const(1), create_sqrt(create_sub(expr_copy(square), create_const(1)))); break;
+        case EXPR_ATANH: out = create_div(create_const(1), create_sub(create_const(1), expr_copy(square))); break;
         case EXPR_ERF: out = create_mul(expr_copy(two_over_root_pi), create_exp(create_neg(expr_copy(square)))); break;
         case EXPR_ERFI: out = create_mul(expr_copy(two_over_root_pi), create_exp(expr_copy(square))); break;
         case EXPR_EI: out = create_div(create_exp(expr_copy(u)), expr_copy(u)); break;
@@ -108,6 +114,15 @@ static Expr* chain(Expr* outer, const Expr* u) {
     return create_mul(outer, du);
 }
 
+// F(φ|m)' = φ'/√(1 − m·sin²φ), E(φ|m)' = φ'·√(1 − m·sin²φ), for m free of x
+static Expr* elliptic_derivative(const Expr* e) {
+    if (depends(e->elliptic.m)) return NULL;
+    Expr* s2 = create_pow(create_sin(expr_copy(e->elliptic.phi)), create_const(2));
+    Expr* delta = create_sqrt(create_sub(create_const(1), create_mul(expr_copy(e->elliptic.m), s2)));
+    Expr* outer = e->type == EXPR_ELLIPTIC_F ? create_div(create_const(1), delta) : delta;
+    return chain(outer, e->elliptic.phi);
+}
+
 Expr* tree_derivative(const Expr* e) {
     if (!depends(e)) return create_const(0);
     switch (e->type) {
@@ -118,6 +133,7 @@ Expr* tree_derivative(const Expr* e) {
         case EXPR_BINOP:
             if (e->binop.op == OP_ADD || e->binop.op == OP_SUB) return sum_derivative(e);
             return e->binop.op == OP_POW ? power_rule(e) : product_rule(e);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return elliptic_derivative(e);
         default: return chain(outer_derivative(e->type, e->fn_arg), e->fn_arg);
     }
 }

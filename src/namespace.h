@@ -96,6 +96,7 @@
 #define create_const_str ps_expr_decimal
 #define create_cos ps_expr_cos
 #define create_div ps_expr_div
+#define create_elliptic psi_create_elliptic
 #define create_exp ps_expr_exp
 #define create_function psi_create_function
 #define create_ln ps_expr_ln
@@ -219,6 +220,7 @@
 #define integrate_chebyshev psi_integrate_chebyshev
 #define integrate_definite ps_integrate_definite
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
+#define integrate_elliptic psi_integrate_elliptic
 #define integrate_error ps_integrate_error
 #define integrate_even_root psi_integrate_even_root
 #define integrate_exp ps_integrate_exp

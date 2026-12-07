@@ -34,6 +34,7 @@
 #include "polysys.h"
 #include "limit.h"
 #include "treediff.h"
+#include "elliptic.h"
 #include "paramint.h"
 #include "pfrac.h"
 #include "strbuf.h"
@@ -911,6 +912,61 @@ static void test_prop_special(void) {
     rng_state = outer;
     assert(answered >= TRIALS / 2 && points >= 3 * answered);   // compared, not skipped
     printf("  test_prop_special PASSED (%d answers in special functions, %d points checked)\n", answered, points);
+}
+
+// d/dx answer = f at points spread over [lo, hi] where both evaluate (asin past 1 and negative radicands do not: the
+// principal interval); the count compared, or -1 at a mismatch
+static int matches_on(const Expr* answer, const Expr* f, double lo, double hi) {
+    Expr* d = tree_derivative(answer);
+    if (!d) return -1;
+    int compared = 0;
+    for (int k = 1; k < 12; k++) {
+        double x0 = lo + (hi - lo) * k / 12.0 + 1e-3;
+        bool ok1 = true, ok2 = true;
+        double a = expr_eval(d, x0, &ok1), b = expr_eval(f, x0, &ok2);
+        if (!ok1 || !ok2 || !isfinite(a) || !isfinite(b)) continue;
+        if (fabs(a - b) > 1e-7 * (1 + fabs(b))) { free_expr(d); return -1; }
+        compared++;
+    }
+    free_expr(d);
+    return compared;
+}
+
+// elliptic integrals of the first and second kind: random cubics k·(x − r1)(x − r2)(x − r3) with distinct integer
+// roots, the roots written joined or apart, numerators up to x², poles at branch points; each answer differentiated
+// on its principal interval, and its negative rejected
+static void test_prop_elliptic(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x510e527fade682d1ULL;
+    static const char* SHAPES[] = { "(%4$ld + %5$ld*x)/sqrt(%6$ld*(x - %1$ld)*(x - %2$ld)*(x - %3$ld))",
+                                    "1/(sqrt(x - %1$ld)*sqrt(x - %2$ld)*sqrt(%3$ld - x))",
+                                    "x^2/sqrt(%6$ld*(x - %1$ld)*(x - %2$ld)*(x - %3$ld))",
+                                    "1/((x - %1$ld)*sqrt(%6$ld*(x - %1$ld)*(x - %2$ld)*(x - %3$ld)))",
+                                    "(x - %2$ld)^(3/2)*sqrt(x - %1$ld)*sqrt(%3$ld - x)",
+                                    "sqrt(x - %1$ld)/sqrt((x - %2$ld)*(%3$ld - x))" };
+    int answered = 0, points = 0;
+    for (int trial = 0; trial < TRIALS; trial++) {
+        long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
+        char text[200];
+        snprintf(text, sizeof text, SHAPES[trial % 6], r1, r2, r3, p0, p1, k);
+        Expr* f = parse_input(text);
+        const char* why = NULL;
+        Expr* F = integrate_elliptic(f, &why);
+        if (F) {
+            int n = matches_on(F, f, (double)r1 - 1, (double)r3 + 1);
+            if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }
+            assert(n >= 2);
+            Expr* negated = create_neg(expr_copy(F));
+            assert(matches_on(negated, f, (double)r1 - 1, (double)r3 + 1) < 0);   // the check catches a sign
+            free_expr(negated);
+            answered++; points += n;
+            free_expr(F);
+        }
+        free_expr(f);
+    }
+    rng_state = outer;
+    assert(answered >= TRIALS * 3 / 4);
+    printf("  test_prop_elliptic PASSED (%d answers in F and E, %d points checked)\n", answered, points);
 }
 
 // a random polynomial in x with a zero constant term, as text
@@ -5570,6 +5626,7 @@ void run_property_tests(void) {
     RUN(test_reg_gruntz);
     RUN(test_prop_hidden_zero);
     RUN(test_prop_special);
+    RUN(test_prop_elliptic);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

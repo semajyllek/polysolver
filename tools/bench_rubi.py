@@ -488,7 +488,7 @@ def leaf_count(e):
 def answer_lines(out):
     """The general answers of an output: every case line (no special values, no 'provided')."""
     special = lambda l: l.startswith("if ") and " = " in l.split(": ", 1)[0]
-    lines = [l for l in out.splitlines() if not l.startswith("provided ") and not special(l)]
+    lines = [l for l in out.splitlines() if not l.startswith(("provided ", "note: ")) and not special(l)]
     return [l.split(": ", 1)[1] if l.startswith("if ") else l for l in lines]
 
 

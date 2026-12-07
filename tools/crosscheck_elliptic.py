@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
+points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
+with distinct integer roots, the roots written joined or apart, numerators up to x², poles at branch points.
+
+    python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
+"""
+import argparse, os, random, subprocess, sys
+import mpmath as mp
+import sympy as sp
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import crosscheck_sympy as cs
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
+          "1/(sqrt(x - {r1})*sqrt(x - {r2})*sqrt({r3} - x))",
+          "1/(sqrt({r1} - x)*sqrt(x - {r2})*sqrt(x - {r3}))",
+          "x^2/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
+          "1/((x - {r2})*sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})))",
+          "(x - {r2})^(3/2)*sqrt(x - {r1})*sqrt({r3} - x)",
+          "sqrt(x - {r1})/sqrt((x - {r2})*({r3} - x))"]
+POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
+
+
+def check(text):
+    """(points compared, mismatches), or None when refused."""
+    out = subprocess.run([os.path.join(ROOT, "polysolver"), "integrate", text], capture_output=True, text=True).stdout
+    answer = out.split("\nnote:")[0].strip()
+    if not answer or answer.startswith("no elementary") or "elliptic" not in answer:
+        return None
+    f, F = cs.to_sympy(text.replace("^", "**")), cs.to_sympy(answer)
+    fv, dv = sp.lambdify(cs.x, f, "mpmath"), sp.lambdify(cs.x, sp.diff(F, cs.x), "mpmath")
+    compared = bad = 0
+    with mp.workdps(40):
+        for x0 in POINTS:
+            try:
+                v = mp.mpc(fv(mp.mpf(x0)))
+                if abs(v.imag) > 1e-30:
+                    continue                              # not real here
+                d = mp.mpc(dv(mp.mpf(x0)))
+            except (ZeroDivisionError, ValueError):
+                continue
+            compared += 1
+            bad += abs(d - v) > mp.mpf(10) ** -25 * (1 + abs(v))
+    return compared, bad
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--trials", type=int, default=100)
+    ap.add_argument("--seed", type=int, default=1)
+    a = ap.parse_args()
+    r = random.Random(a.seed)
+    counts = {"answered": 0, "points": 0, "wrong": 0, "refused": 0}
+    for t in range(a.trials):
+        r1 = r.randint(-4, 0); r2 = r1 + r.randint(1, 3); r3 = r2 + r.randint(1, 3)
+        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]))
+        res = check(text)
+        if res is None:
+            counts["refused"] += 1
+            continue
+        counts["answered"] += 1
+        counts["points"] += res[0]
+        if res[1]:
+            counts["wrong"] += 1
+            print(f"WRONG {text}: {res[1]} of {res[0]} points", flush=True)
+    print(counts)
+    return 1 if counts["wrong"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
