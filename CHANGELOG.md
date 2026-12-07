@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Elliptic integrals of radicands with a square factor** (`sqrt(x)*sqrt(3*x^2+5*x^4)`, `x^4/sqrt(2*x^2+3*x^5)`):
+  U = h²·V is integrated as ±h·√V through the elliptic paths above, and the sign is put back: a number when it is
+  the same wherever the integrand is real, otherwise ρ/(h·√V) itself, with the algebraic terms written over ρ (their
+  root factors' product checked as values, not only as squares). Rubi's suite with parameters specialized: 37,196
+  solved (37,078 before), 0 wrong; the 116 new answers all within twice Rubi's size, at a median of 0.34 of it.
+  Without parameters: unchanged at 7,569.
+
 - **Elliptic integrals of binomials a + b·x³ and a + b·x⁴ with irrational roots** (`1/sqrt(x^3+2)`, `x^4/sqrt(2-3*x^4)`):
   x = k·t with kⁿ = |a/b| makes the radicand a·(1 ± tⁿ), whose roots are rational. The integrand is split by
   exponent classes mod n so every integral in t stays over Q; an elementary class (a log, such as

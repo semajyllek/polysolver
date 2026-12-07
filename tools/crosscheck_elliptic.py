@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t).
+with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V).
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -33,7 +33,9 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "sqrt({C}*x)/({A} + {C}*x^2)^(3/2)", "({p0} + {p1}*x)/(sqrt({C}*x)*({A} + {B}*x^2)^(3/2))", "x^(3/2)*sqrt({A} - {p1}*x + {C}*x^2)",
           "x^{m}/sqrt({A} + {C}*x^3)", "({p0} + {p1}*x + x^2)/sqrt({A} - {C}*x^3)", "sqrt({C}*x^3 - {A})/x^{m}",   # binomials: x = k·t
           "({A} + {C}*x^3)^(3/2)*x^{m}", "x^{m}/sqrt({A} - {C}*x^4)", "({p0} + x^2)/sqrt({C}*x^4 - {A})", "({A} - {C}*x^4)^(3/2)/x^4",
-          "({p0} + {p1}*x + x^2)/(x*sqrt({A} + {C}*x^3))", "({p0} + x + x^3)*sqrt({A} + {C}*x^4)/x^3"]   # a log class beside them
+          "({p0} + {p1}*x + x^2)/(x*sqrt({A} + {C}*x^3))", "({p0} + x + x^3)*sqrt({A} + {C}*x^4)/x^3",   # a log class beside them
+          "x^{m}*sqrt(x)/sqrt({A}*x^2 + {C}*x^4)", "({A}*x^2 + {C}*x^4)^(3/2)/x^(5/2)", "x^{m}/sqrt({A}*x^2 - {C}*x^5)",   # square factors
+          "sqrt({A}*x^2 + {C}*x^5)/x^{m}", "({p0} + x)*sqrt((x - {r1})^2*{k}*(x - {r2})*(x - {r3})*(x - {r1} + 5))"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 

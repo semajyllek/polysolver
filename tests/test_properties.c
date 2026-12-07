@@ -951,11 +951,13 @@ static void test_prop_elliptic(void) {
                                     "(%4$ld + x^2)/sqrt(%5$ld + %4$ld*x^2 + 3*%5$ld*x^4)",   // C/A = 3: constants in (A·C)^(1/4)
                                     "(%4$ld + x)/sqrt(%6$ld*(x - %1$ld)*(%5$ld + x^2))",     // one rational root: u = √(±(x − r1))
                                     "(%4$ld + x)/sqrt(2*%5$ld + 3*x^3)",                     // a binomial with an irrational root: x = k·t
-                                    "(%4$ld + x^2)/sqrt(2*%5$ld - 3*x^4)" };
+                                    "(%4$ld + x^2)/sqrt(2*%5$ld - 3*x^4)",
+                                    "(%4$ld + x^2)*sqrt(x)/sqrt(%5$ld*x^2 + 3*x^4)",         // a square factor: ρ = ε·x·√V
+                                    "(%4$ld + x^3)*x/sqrt(%5$ld*x^2 + 3*x^5)" };             // ε = ±1 on either side of 0
     int answered = 0, points = 0;
     for (int trial = 0; trial < TRIALS; trial++) {
         long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
-        int shape = trial % 14;
+        int shape = trial % 16;
         bool whole_line = shape >= 9;                       // a + b·x² + c·x⁴ > 0 everywhere; the last three real on a half-line or (−0.9, 0.9)
         if (shape >= 6 && shape <= 8 && r1 == 0) r1 = -1;   // x² − 0 would square x
         if (shape >= 6 && shape <= 8 && r3 == 0) r3 = 1;
@@ -966,7 +968,7 @@ static void test_prop_elliptic(void) {
         const char* why = NULL;
         Expr* F = integrate_elliptic(f, &why);
         if (F) {
-            double lo = whole_line ? (shape == 11 ? -8.0 : shape == 12 ? -1.0 : shape == 13 ? -0.9 : -4.0) : (double)r1 - 1;
+            double lo = whole_line ? (shape == 11 ? -8.0 : shape == 12 || shape == 14 ? -1.0 : shape == 13 ? -0.9 : shape == 15 ? -0.5 : -4.0) : (double)r1 - 1;
             double hi = shape == 13 ? 0.9 : whole_line ? 4.0 : (double)r3 + 1;
             int n = matches_on(F, f, lo, hi);
             if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }

@@ -1278,15 +1278,183 @@ static Expr* elliptic_scaled(const Split* sp, const char** why) {
     return out;
 }
 
+// --- a square factor: ρ² = h²·V, so ρ = ε·h·√V with ε = ±1 on each interval where ρ is real ---
+
+// h with h² the largest square dividing U (NULL when it is a constant)
+static Polynomial* square_root_part(const Polynomial* U) {
+    SquareFreeDecomp d = square_free_decompose(U);
+    Rational one = rat_from_si(1, 1);
+    Polynomial* h = poly_constant(&one);
+    rat_clear(&one);
+    for (int i = 1; i < d.count; i++) {                 // parts[i] has multiplicity i + 1
+        Polynomial* p = poly_pow(d.parts[i], (unsigned)(i + 1) / 2), *t = poly_multiply(h, p);
+        free_polynomial(h); free_polynomial(p);
+        h = t;
+    }
+    free_square_free(&d);
+    if (polynomial_degree(h) > 0) return h;
+    free_polynomial(h);
+    return NULL;
+}
+
+// ρ/(h·√V), locally constant: ±1 on each interval where ρ is real
+static Expr* square_ratio(const Split* sp, const Polynomial* h, const Polynomial* V) {
+    Expr* hv = create_mul(create_poly_expr(poly_copy(h)), create_sqrt(create_poly_expr(poly_copy(V))));
+    return create_div(sqf_root_expr(&sp->c, sp->full), hv);
+}
+
+// how a term of ∫ B·h·√V becomes one of ε·∫ B·h·√V when ε is not one sign
+typedef struct {
+    const Polynomial* V;
+    const Expr* rho;            // replaces a factor √V, the term divided by h
+    const Polynomial* h;
+    const Expr* ratio;          // multiplies the other terms
+    const Polynomial* W;        // U's square-free part, for signs where ρ is real
+} RootSwap;
+
+// the square-root factors of a term, reached through products, numerators and negations
+enum { MAX_ROOT_SLOTS = 8 };
+typedef struct {
+    Expr** slot[MAX_ROOT_SLOTS];
+    int n;
+} RootSlots;
+
+static void collect_root_slots(Expr** e, RootSlots* rs) {
+    Expr* n = *e;
+    if (n->type == EXPR_SQRT && (n->fn_arg->type == EXPR_POLY || n->fn_arg->type == EXPR_CONST)) {
+        if (rs->n < MAX_ROOT_SLOTS) rs->slot[rs->n++] = e;
+        return;
+    }
+    if (n->type == EXPR_NEG) { collect_root_slots(&n->operand, rs); return; }
+    if (n->type != EXPR_BINOP || (n->binop.op != OP_MUL && n->binop.op != OP_DIV)) return;
+    collect_root_slots(&n->binop.left, rs);
+    if (n->binop.op == OP_MUL) collect_root_slots(&n->binop.right, rs);
+}
+
+// r > 0 with Π √(slot radicands) = r·√V; false when they are not
+static bool root_multiple(const RootSlots* rs, const Polynomial* V, Rational* r) {
+    Rational one = rat_from_si(1, 1);
+    Polynomial* prod = poly_constant(&one);
+    for (int i = 0; i < rs->n; i++) {
+        const Expr* arg = (*rs->slot[i])->fn_arg;
+        Polynomial* k = arg->type == EXPR_CONST ? poly_constant(&arg->constant) : poly_copy(arg->poly);
+        Polynomial* t = poly_multiply(prod, k);
+        free_polynomial(prod); free_polynomial(k);
+        prod = t;
+    }
+    Rational c, lv;
+    rat_init(&c); rat_init(&lv);
+    poly_coeff(&c, prod, polynomial_degree(prod)); poly_coeff(&lv, V, polynomial_degree(V));
+    rat_div(&c, &c, &lv);                               // Π = c·V with c = r²
+    Polynomial* cV = poly_scale(V, &c);
+    long sq = 0;
+    bool ok = rs->n > 0 && mpq_sgn(c.val) > 0 && sqf_same_poly(cV, prod);
+    if (ok) { square_part(&c, r, &sq); ok = sq == 1; }
+    free_polynomial(prod); free_polynomial(cV);
+    rat_clear(&c); rat_clear(&lv); rat_clear(&one);
+    return ok;
+}
+
+// a polynomial or fraction factor of *e (through products, numerators, negations) divided by h, or a polynomial
+// divisor times h; false if neither
+static bool divided_factor(Expr** e, const Polynomial* h) {
+    Expr* n = *e;
+    if (n->type == EXPR_POLY && polynomial_degree(n->poly) <= 0) return false;   // a number keeps its form
+    if (n->type == EXPR_POLY || n->type == EXPR_RATIONAL_FN) {
+        bool fn = n->type == EXPR_RATIONAL_FN;
+        QFn q = qfn_from(poly_copy(fn ? n->ratfn.num : n->poly), fn ? poly_multiply(n->ratfn.den, h) : poly_copy(h));
+        free_expr(n);
+        *e = fraction_expr(&q);
+        qfn_free(&q);
+        return true;
+    }
+    if (n->type == EXPR_NEG) return divided_factor(&n->operand, h);
+    if (n->type != EXPR_BINOP || (n->binop.op != OP_MUL && n->binop.op != OP_DIV)) return false;
+    if (divided_factor(&n->binop.left, h)) return true;
+    if (n->binop.op == OP_MUL) return divided_factor(&n->binop.right, h);
+    if (n->binop.right->type != EXPR_POLY) return false;
+    Polynomial* d = poly_multiply(n->binop.right->poly, h);   // a polynomial divisor takes h
+    free_expr(n->binop.right);
+    n->binop.right = create_poly_expr(d);
+    return true;
+}
+
+// Π √(slot radicands) = √(Π) where ρ is real, not only as squares (√(−x)·√(x + 1) = −√(−x² − x) for x < −1)
+static bool slots_agree(const RootSlots* slots, const RootSwap* rs) {
+    Expr* prod = NULL;
+    for (int i = 0; i < slots->n; i++) prod = prod ? create_mul(prod, expr_copy(*slots->slot[i])) : expr_copy(*slots->slot[i]);
+    Expr* q = create_div(prod, create_sqrt(create_poly_expr(poly_copy(rs->V))));
+    bool ok = uniform_sign(q, rs->rho, rs->W) == 1;
+    free_expr(q);
+    return ok;
+}
+
+// e times ε term by term: √V·ε = ρ/h where a term's root factors make r·√V; e taken
+static Expr* swapped_terms(Expr* e, const RootSwap* rs) {
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_ADD || e->binop.op == OP_SUB)) {
+        e->binop.left = swapped_terms(e->binop.left, rs);
+        e->binop.right = swapped_terms(e->binop.right, rs);
+        return e;
+    }
+    RootSlots slots = { .n = 0 };
+    collect_root_slots(&e, &slots);
+    Rational r;
+    rat_init(&r);
+    bool swap = root_multiple(&slots, rs->V, &r) && slots_agree(&slots, rs);
+    if (swap) {                                         // Π √ = r·√V becomes r·ρ/h
+        for (int i = 0; i < slots.n; i++) { free_expr(*slots.slot[i]); *slots.slot[i] = create_const(1); }
+        free_expr(*slots.slot[0]);
+        *slots.slot[0] = rat_is_one(&r) ? expr_copy(rs->rho) : create_mul(create_const_rat(&r), expr_copy(rs->rho));
+    }
+    rat_clear(&r);
+    if (!swap) return create_mul(expr_copy(rs->ratio), e);
+    return divided_factor(&e, rs->h) ? e : create_div(e, create_poly_expr(poly_copy(rs->h)));
+}
+
+// U/gcd(U, U′): the same real roots, each simple (sample_points needs them simple)
+static Polynomial* squarefree_part(const Polynomial* U) {
+    Polynomial* d = poly_derivative(U), *g = poly_gcd(U, d), *out = poly_divide(U, g);
+    free_polynomial(d); free_polynomial(g);
+    return out;
+}
+
+// ∫ B·h·√V = G times ε: a number when it is one sign wherever ρ is real, else term by term; G taken
+static Expr* signed_integral(const Split* sp, Expr* G, const Polynomial* h, const Polynomial* V) {
+    Expr* rho = sqf_root_expr(&sp->c, sp->full), *ratio = square_ratio(sp, h, V);
+    Polynomial* W = squarefree_part(sp->U);
+    int s = uniform_sign(ratio, rho, W);
+    Expr* out = s > 0 ? G : s < 0 ? create_neg(G) : swapped_terms(G, &(RootSwap){ V, rho, h, ratio, W });
+    free_polynomial(W); free_expr(rho); free_expr(ratio);
+    return out;
+}
+
+// ∫ f = ∫ A + ε·∫ B·h·√V, V square-free; NULL when there is no square factor or ∫ B·h·√V refuses
+static Expr* elliptic_square_part(const Split* sp, const char** why) {
+    Polynomial* h = square_root_part(sp->U);
+    if (!h) return NULL;
+    Polynomial* V = poly_divide(sp->U, h), *V2 = poly_divide(V, h);
+    const QFn* B = &sp->s.c[sp->full];
+    Expr* g = create_mul(create_rational_fn(poly_multiply(B->num, h), poly_copy(B->den)), create_sqrt(create_poly_expr(poly_copy(V2))));
+    Expr* G = integrate_elliptic(g, why), *out = NULL;
+    if (G) {
+        out = plus(rational_part(&sp->s.c[0]), fold_surd_products(signed_integral(sp, G, h, V2)));
+    }
+    free_expr(g);
+    free_polynomial(h); free_polynomial(V); free_polynomial(V2);
+    return out;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
     Expr* F = integrate_elliptic_inner(f, why);
     if (F) return F;
     const char* first = *why;                   // a binomial is scaled after any refusal (its odd classes: u = x²)
     Split sp;
     if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
-    Polynomial* L = first == NOT_HANDLED ? rational_root_line(sp.U) : NULL;
+    Polynomial* h = square_root_part(sp.U);
+    Polynomial* L = !h && first == NOT_HANDLED ? rational_root_line(sp.U) : NULL;
     const char* inner = NULL;
-    F = L ? elliptic_in_root(&sp, L, &inner) : elliptic_scaled(&sp, &inner);
+    F = h ? elliptic_square_part(&sp, &inner) : L ? elliptic_in_root(&sp, L, &inner) : elliptic_scaled(&sp, &inner);
+    if (h) free_polynomial(h);
     if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
     *why = !F && inner && first == NOT_HANDLED ? inner : first;
     if (L) free_polynomial(L);
