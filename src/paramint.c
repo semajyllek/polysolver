@@ -888,11 +888,16 @@ static void special_values(ParamIntegral* out, const Expr* e, const Level* level
 }
 
 // an integrand with exp and no parameter left: the usual Risch integrator, its answer as the only case
-static bool plain_exp_integral(const Expr* e, ParamIntegral* out) {
+// without parameters: Risch, and when it proves there is no elementary antiderivative, the special functions of
+// paramexp.c (for the integrand as given)
+static bool plain_exp_integral(const Expr* e, const Level* level, ParamIntegral* out) {
     RischResult r = integrate_exp(e);
     if (r.status != RISCH_OK) {
         out->reason = r.status == RISCH_NONELEMENTARY ? "no elementary antiderivative there" : r.reason;
         if (r.result) free_expr(r.result);
+        bool special = r.status == RISCH_NONELEMENTARY && param_special_allowed() && !expr_has_ln(e);
+        if (special && integrate_exp_params(e, level->assume, out)) return true;
+        if (special) out->reason = "no elementary antiderivative there";
         return false;
     }
     out->cases = malloc(sizeof(ParamCase));
@@ -959,7 +964,7 @@ static bool integrate_any(const Expr* e, const Level* level, ParamIntegral* out)
         return false;
     }
     bool functions = expr_has_exp(e) || expr_has_ln(e) || expr_has_trig(e);
-    if (functions && !expr_has_param(e)) return plain_exp_integral(e, out);
+    if (functions && !expr_has_param(e)) return plain_exp_integral(e, level, out);
     if (expr_has_ln(e)) return integrate_log_params(e, level->assume, out);
     if (functions) {
         if (integrate_exp_params(e, level->assume, out)) return true;
@@ -1030,12 +1035,24 @@ static bool integrate_at(const Expr* e, const Level* level, ParamIntegral* out) 
     return ok;
 }
 
+// integrals in progress through the entries below: special functions only for the first (the integrand as given),
+// not inside a substitution or integration by parts, whose walkers and integrands do not take them
+static int nesting = 0;
+
+bool param_special_allowed(void) { return nesting == 1; }
+
 bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    return integrate_at(e, &(Level){ assume, MAX_DEPTH }, out);
+    nesting++;
+    bool ok = integrate_at(e, &(Level){ assume, MAX_DEPTH }, out);
+    nesting--;
+    return ok;
 }
 
 bool integrate_params_top(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
-    return integrate_at(e, &(Level){ assume, 0 }, out);
+    nesting++;
+    bool ok = integrate_at(e, &(Level){ assume, 0 }, out);
+    nesting--;
+    return ok;
 }
 
 bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {

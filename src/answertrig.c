@@ -41,7 +41,7 @@ static const Expr* first_tan(const Expr* e) {
         case EXPR_NEG: return first_tan(e->operand);
         case EXPR_LN: return first_tan(e->ln_arg);
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return first_tan(e->fn_arg);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return first_tan(e->fn_arg);
         default: return NULL;
     }
 }
@@ -62,7 +62,7 @@ static Expr* lettered(const Expr* e, const Half* h) {
         case EXPR_NEG: return create_neg(lettered(e->operand, h));
         case EXPR_LN: return create_ln(lettered(e->ln_arg, h));
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, lettered(e->fn_arg, h));
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return create_function(e->type, lettered(e->fn_arg, h));
         default: return expr_copy(e);
     }
 }
@@ -188,7 +188,7 @@ static bool has_letter(const Expr* e, char letter) {
         case EXPR_NEG: return has_letter(e->operand, letter);
         case EXPR_LN: return has_letter(e->ln_arg, letter);
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return has_letter(e->fn_arg, letter);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return has_letter(e->fn_arg, letter);
         default: return false;
     }
 }
@@ -303,7 +303,7 @@ static Expr* rewritten(const Expr* e, const Expr* original, const Half* h, bool*
         case EXPR_NEG: return create_neg(rewritten(e->operand, original->operand, h, changed));
         case EXPR_LN: return create_ln(rewritten(e->ln_arg, original->ln_arg, h, changed));
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
             return create_function(e->type, rewritten(e->fn_arg, original->fn_arg, h, changed));
         default: return expr_copy(original);
     }

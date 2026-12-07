@@ -1,6 +1,6 @@
 # polysolver
 
-A fast C library and CLI for exact symbolic algebra: simplification, factoring, equation solving, differentiation, indefinite and definite integration (rational functions, square roots and other fractional powers, and exp, ln, sin and cos through the Risch algorithm), and linear algebra. Every number is an arbitrary-precision GMP rational, so nothing is ever rounded. When an integral has no elementary antiderivative, you get a proof of that, not a failure.
+A fast C library and CLI for exact symbolic algebra: simplification, factoring, equation solving, differentiation, indefinite and definite integration (rational functions, square roots and other fractional powers, and exp, ln, sin and cos through the Risch algorithm), and linear algebra. Every number is an arbitrary-precision GMP rational, so nothing is ever rounded. When an integral has no elementary antiderivative, you get a proof of that, not a failure, and the antiderivative in special functions (erf, erfi, Ei, Si, Ci, Fresnel) when one of them fits.
 
 ```console
 $ ./polysolver factor "x^4 + 4"
@@ -10,7 +10,8 @@ $ ./polysolver integrate "x^2*exp(3x)"
 (1/3x^2 - 2/9x + 2/27) * exp(3x)
 
 $ ./polysolver integrate "exp(x^2)"
-no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no rational solution)
+1/2 * sqrt(pi) * erfi(x)
+note: no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no rational solution)
 ```
 
 ## Contents
@@ -342,11 +343,16 @@ x * asin(c*x)^2 + 2 / c * sqrt(-c^2*x^2 + 1) * asin(c*x) - 2x
 provided c != 0
 ```
 
-When no elementary antiderivative exists for general values of the parameters, the answer says so. It does not claim a proof, since special values can still be elementary.
+When no elementary antiderivative exists for general values of the parameters, the answer is in special functions where one fits (see [Special functions](#special-functions)). Otherwise it says so, without claiming a proof, since special values can still be elementary.
 
 ```console
 $ ./polysolver integrate "sin(a*x)/x"
-Error: could not integrate expression: no elementary antiderivative for generic values of the parameters (a pole of order 1 times exp, sin or cos, as in exp(a*x)/x or sin(a*x)/x); values where it may exist are not determined.
+Si(a*x)
+provided a != 0
+if a = 0: 0
+
+$ ./polysolver integrate "exp(a*x)/(x^2+1)"
+Error: could not integrate expression: a denominator that does not split into linear factors under exp, sin or cos.
 ```
 
 ### Integrate with exp
@@ -367,11 +373,46 @@ $ ./polysolver integrate "exp(x)*exp(x^2)*(2x+1)"
 exp(x^2 + x)
 
 $ ./polysolver integrate "exp(x)/x"
-no elementary antiderivative: the part exp(x) / x (Risch: y' + k·v'·y = a has no rational solution)
+Ei(x)
+note: no elementary antiderivative: the part exp(x) / x (Risch: y' + k·v'·y = a has no rational solution)
 
 $ ./polysolver integrate "exp(x^2)"
-no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no rational solution)
+1/2 * sqrt(pi) * erfi(x)
+note: no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no rational solution)
 ```
+
+### Special functions
+
+When Risch proves there is no elementary antiderivative, the answer comes in special functions where the classical ones fit, with the proof kept as a `note:` line. SymPy's names are used:
+- `Ei`, for exp of a linear argument over poles. Higher-order poles are first moved down by parts, and each simple pole ρ gives β·exp(w(ρ))·Ei(α·(x − ρ)).
+- `Si` and `Ci`, for sin and cos of a linear argument over poles.
+- `erf` and `erfi`, for exp of a quadratic: r = Q′ + w′·Q + c reduces it to c·∫ exp(w), after completing the square.
+- `fresnels` and `fresnelc`, for sin and cos of a quadratic.
+
+With parameters, erf against erfi, and the Fresnel forms, are cases by the sign of the leading coefficient. The elementary part is checked exactly, and every special-function answer is tested by differentiating it.
+
+```console
+$ ./polysolver integrate "exp(2*x)/(x^2 - 3*x + 2)"
+-(Ei(2x - 2)) * exp(2) + Ei(2x - 4) * exp(4)
+note: no elementary antiderivative: the part exp(2x) / (x^2 - 3x + 2) (Risch: y' + k·v'·y = a has no rational solution)
+
+$ ./polysolver integrate "cos(x^2)"
+sqrt(pi) / sqrt(2) * fresnelc(sqrt(2) / sqrt(pi) * x)
+note: no elementary antiderivative: the part cos(x^2) (Risch: y' + w'·y = c has no rational solution over Q(i))
+
+$ ./polysolver integrate "exp(a*x^2)"
+if a > 0: 1/2 * sqrt(pi) * erfi(sqrt(a) * x) / sqrt(a)
+if a < 0: 1/2 * sqrt(pi) * erf(sqrt(-a) * x) / sqrt(-a)
+provided a != 0
+if a = 0: x
+```
+
+Not yet:
+- poles that are not rational, or not linear factors with parameters (`exp(a*x)/(x^2+1)`);
+- exp times sin or cos over a pole (Ei of a complex argument);
+- exponents of degree 3 or more (incomplete gamma);
+- `1/ln(x)` (li);
+- integrands that need a substitution or integration by parts first.
 
 ### Integrate with ln
 
@@ -446,7 +487,8 @@ $ ./polysolver integrate "1/(sin(x)+cos(x)^2)"
 RootSum(25t^4 - 5t^2 - 1, t -> t * ln(tan(1/2x) + t + 5 * t^2 - 10 * t^3))
 
 $ ./polysolver integrate "sin(x)/x"
-no elementary antiderivative: the part sin(x) / x (Risch: y' + w'·y = c has no rational solution over Q(i))
+Si(x)
+note: no elementary antiderivative: the part sin(x) / x (Risch: y' + w'·y = c has no rational solution over Q(i))
 
 $ ./polysolver integrate "x*tan(x)"
 no elementary antiderivative: the part x * tan(x) (Risch: p·tan(H) needs p/(2H') constant)

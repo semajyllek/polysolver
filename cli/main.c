@@ -149,12 +149,24 @@ static Expr* simplified(Expr* answer, const Expr* integrand) {
     return s;
 }
 
+// an antiderivative in special functions (erf, Ei, Si, Ci, Fresnel) printed; false when there is none
+static bool print_special(const Expr* integrand) {
+    ParamAssumptions none = { { 0 } };
+    ParamIntegral r;
+    if (!expr_has_exp(integrand) && !expr_has_trig(integrand)) return false;
+    bool ok = integrate_params(integrand, &none, &r);
+    if (ok) { char* s = param_integral_to_string(&r); printf("%s\n", s); free(s); }
+    free_param_integral(&r);
+    return ok;
+}
+
 // an antiderivative, a proof that there is none (not an error), or why it was not found; the exit code
 static int print_risch(RischResult r, const Expr* integrand) {
     if (r.status == RISCH_OK) return print_and_free(simplified(r.result, integrand));
     if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }
     char* t = expr_to_string(r.result);
-    printf("no elementary antiderivative: the part %s %s\n", t, r.reason + strlen("has no elementary antiderivative "));
+    bool special = print_special(integrand);           // an answer in special functions, then the proof as a note
+    printf("%sno elementary antiderivative: the part %s %s\n", special ? "note: " : "", t, r.reason + strlen("has no elementary antiderivative "));
     free(t);
     free_expr(r.result);
     return 0;

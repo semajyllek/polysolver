@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Answers in special functions:** where an integral has no elementary antiderivative, the answer now comes in
+  erf, erfi, Ei, Si, Ci or the Fresnel integrals when one fits (`exp(x^2)`, `exp(a + b*x)/(c + d*x)^n`,
+  `sin(a*x)/x`, `cos(a*x^2 + b)`), with parameters too (erf against erfi by the sign of a, as cases).
+  - **Output:** without parameters, the special-function answer, then the proof as a `note:` line.
+  - **How** (`paramexp.c`): under a linear exponent, the poles are moved down by parts to residues
+    β·e^(w(ρ))·Ei(α·(x − ρ)), with Ci and Si for sin and cos. Under a quadratic exponent, r = Q′ + w′·Q + c and the
+    square is completed. Elementary parts are exactly checked; the special-function terms come from these identities.
+  - **Containment:** only for the integrand as given, never inside substitutions or integration by parts. New nodes:
+    `EXPR_ERF` .. `EXPR_FRESNEL_C`, printed with SymPy's names.
+  - **Checks:** a new `treediff.c` differentiates any tree. Random answers are differentiated and compared with
+    their integrands, and the check is shown to catch erfi for erf. `crosscheck_sympy.py` and `bench_rubi.py`
+    read the new functions and `note:` lines.
+
 - **Limits with irrational growth ratios:** `(3^x + 5^x)^(1/x)` at inf is 5, `(2^(x+1) + 3^(x+1))/(2^x + 3^x)`
   is 3, `x^ln(3)/x` is inf. When Gruntz's rewrite needs ω^k with k irrational (ln 3/ln 5, e), the expansion
   switches to sparse series whose exponents are exact constants ordered by exact signs (new `gseries.c`); rational

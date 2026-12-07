@@ -17,7 +17,7 @@ static int moving;   // > 0 while integrating a moved integrand: no second move 
 static bool is_function(const Expr* e) {
     switch (e->type) {
         case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return true;
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return true;
         default: return false;
     }
 }

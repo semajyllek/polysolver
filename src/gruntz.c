@@ -77,7 +77,7 @@ static bool has_x(const Expr* e) {
         case EXPR_NEG: return has_x(e->operand);
         case EXPR_LN: return has_x(e->ln_arg);
         case EXPR_EXP: case EXPR_SQRT: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return has_x(e->fn_arg);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return has_x(e->fn_arg);
         default: return false;
     }
 }

@@ -645,7 +645,22 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
 - **Any other w** needs y with y′ + w′·y = r over K(i)(x), solved as in `risch.c`. The pole orders of y are those of r plus one, so a simple pole means no solution. Otherwise y = q/h with h = gcd(D, D′), and q is solved from the top of h·q′ + (w′·h − h′)·q = N·h²/D. Each y is checked exactly.
 - **Conjugate pairs:** the input is real, so terms come in pairs. Only the representative (F's leading coefficient positive) is solved, and the pair is written as 2·exp(E)·(Re y·cos F − Im y·sin F).
 - **When it holds:** d/dx(y·e^w) = (y′ + w′·y)·e^w for every value of the parameters, so the answer holds wherever y's coefficients are defined, even where w′ = 0.
-- **No solution:** that holds only for generic parameters, since special values can be elementary. So it is reported as a refusal, not a proof.
+- **No solution:** that holds only for generic parameters, since special values can be elementary. So it is not reported as a proof. For the integrand as given (`param_special_allowed`), the special functions below are tried first; otherwise it is a refusal.
+- **Special functions, linear w = α·x + w0 (Ei, or Ci and Si).**
+  - The real denominator D splits into linear factors L = p·x + q: Yun's squarefree parts, each linear. Without parameters, a part of higher degree is factored over Q, and every factor must be linear.
+  - At each root ρ = −q/p, the Laurent coefficients c_k of r come from the Taylor coefficients of g = r·(x − ρ)^m at ρ (`pq_at` evaluates in K). Moving the poles down by parts gives the residue β = Σ_k c_k·α^(k−1)/(k−1)!.
+  - The rest, r − Σ β/(x − ρ), keeps each higher pole, and its simple poles cancel. It goes through the same Risch differential equation, checked exactly.
+  - Each pole gives β·e^(w(ρ))·Ei(α·(x − ρ)). For w = e0 + i·(γ·x + f0), the pair is 2·Re(β·e^(w(ρ))·(Ci + i·Si)(γ·(x − ρ))), since Ei(i·t) and Ci(t) + i·Si(t) have the same derivative e^(it)/t.
+  - The slopes p and α are recorded as nonzero, so the special values (a = 0, d = 0) are integrated again.
+  - Refused: a factor that is not linear (`exp(a*x)/(x^2+1)`), and E and F both linear (Ei of a complex argument).
+- **Special functions, quadratic w (erf, erfi, Fresnel).** r must be a polynomial.
+  - r = Q′ + w′·Q + c, with Q solved from the top and c checked to be a constant. This gives Q·e^w + c·∫ e^w.
+  - After completing the square, w = q·(x + h)² + k. For real q: √π/(2√(−q))·erf(√(−q)·(x + h)) when q < 0, and erfi with √q when q > 0, as a sign split on q.
+  - For w = e0 + i·(γ2·x² + γ1·x + γ0): √π/√(2|γ2|)·(2·Re B·C(z) ∓ 2·Im B·S(z)), with B = c·e^(iψ) and z = √(2|γ2|/π)·(x + h). The sign of the S term is split on γ2.
+  - Exact square roots are taken where they exist (`root_expr`).
+- **Containment.** Only the first entry into the router answers in special functions (a nesting counter in `integrate_params_top`/`_generic`). Substitutions and integration by parts would carry such an answer through their walkers and back in as an integrand. The walkers that rebuild answers take the eight nodes anyway (`EXPR_SPECIAL_CASES`: `paramexpr.c`'s replacement, `paramexpbase.c`'s put-back of ln B, the `--simplify` rules), so `a^x/x` gives Ei(x·ln a).
+- **Without parameters**, Risch's proof stands, and `plain_exp_integral` then asks this code for the special-function form. The CLI prints it with the proof as a `note:` line.
+- **Checks.** `treediff.c` differentiates any tree, special functions included (erf(u)′ = 2/√π·e^(−u²)·u′, fresnels(u)′ = sin(π·u²/2)·u′, ...). The test differentiates 60 random answers per seed (Ei with multiple poles and two roots, Si and Ci with shifts, erf and erfi of shifted quadratics, Fresnel) and compares them with the integrand at 6 points each, and it confirms that erfi in place of erf fails.
 
 **ln (`paramlog.c`).** One argument u in K(x); f = Σ a_k·θ^k with θ = ln(u). By Liouville, ∫ f = Σ_{k=1}^{n+1} b_k·θ^k + ∫ (a_0 − b_1·η), where η = u′/u and a_k = b_k′ + (k+1)·b_{k+1}·η.
 - **The levels**, from the top, are limited integrations (`limited_integral` in `paramint.c`). The rational part R of ∫ g comes from the decomposition, and g − R′ must be d·η with d free of x. That d fixes the constant of the level above: b_{k+1} = R_{k+1} + d/(k+1).

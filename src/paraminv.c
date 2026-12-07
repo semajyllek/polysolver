@@ -458,7 +458,7 @@ Expr* param_inverse_compositions(const Expr* e, bool* changed) {
         case EXPR_NEG: return create_neg(param_inverse_compositions(e->operand, changed));
         case EXPR_LN: return create_ln(param_inverse_compositions(e->ln_arg, changed));
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, param_inverse_compositions(e->fn_arg, changed));
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return create_function(e->type, param_inverse_compositions(e->fn_arg, changed));
         default: return expr_copy(e);
     }
 }

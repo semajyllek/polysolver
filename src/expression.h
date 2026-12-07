@@ -24,7 +24,15 @@ typedef enum {
     EXPR_ACOSH,
     EXPR_ATANH,
     EXPR_PARAM,                    // a parameter: a letter other than x (var_name), only simplify and differentiate take it
-    EXPR_PFRAC                     // a rational function in x and parameters (pfrac.h), the canonical form with parameters
+    EXPR_PFRAC,                    // a rational function in x and parameters (pfrac.h), the canonical form with parameters
+    EXPR_ERF,                      // special functions (output only; fn_arg), printed with SymPy's names: erf, erfi,
+    EXPR_ERFI,                     // Ei, li, Si, Ci, fresnels, fresnelc
+    EXPR_EI,
+    EXPR_LI,
+    EXPR_SI,
+    EXPR_CI,
+    EXPR_FRESNEL_S,
+    EXPR_FRESNEL_C
 } ExprType;
 
 struct PFrac;
@@ -94,7 +102,11 @@ Expr* create_exp(Expr* arg);
 Expr* create_sin(Expr* arg);
 Expr* create_cos(Expr* arg);
 Expr* create_binop_expr(BinOp op, Expr* left, Expr* right);  // left op right; takes both
-Expr* create_function(ExprType type, Expr* arg);    // a one-argument function node: atan, exp, sin, cos, sqrt, asin .. atanh
+Expr* create_function(ExprType type, Expr* arg);
+bool  is_special_function(ExprType type);           // erf .. fresnelc
+// the special functions as switch cases, for walkers that treat every one-argument function alike
+#define EXPR_SPECIAL_CASES case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: \
+                           case EXPR_FRESNEL_S: case EXPR_FRESNEL_C    // a one-argument function node: atan, exp, sin, cos, sqrt, asin .. atanh
 bool  is_inverse_function(ExprType type);           // asin, acos, asinh, acosh, atanh (not atan)
 Expr* create_sqrt(Expr* arg);
 Expr* create_rootsum(Polynomial* q, Polynomial** s, int s_deg); // takes ownership

@@ -56,7 +56,9 @@ def to_sympy(text, extra=None):
                                         "log": sp.log, "ln": sp.log, "Abs": sp.Abs, "pi": sp.pi, "cos": sp.cos,
                                         "sin": sp.sin, "tan": sp.tan, "cot": sp.cot, "csc": sp.csc, "exp": sp.exp,
                                         "asin": sp.asin, "acos": sp.acos, "asinh": sp.asinh, "acosh": sp.acosh,
-                                        "atanh": sp.atanh, **(extra or {})},
+                                        "atanh": sp.atanh, "erf": sp.erf, "erfi": sp.erfi, "Ei": sp.Ei, "li": sp.li,
+                                        "Si": sp.Si, "Ci": sp.Ci, "fresnels": sp.fresnels, "fresnelc": sp.fresnelc,
+                                        **(extra or {})},
                       transformations=TRANSFORMS)
 
 
@@ -338,8 +340,11 @@ def compare_risch(f, ref_form=None, numeric=False, limit=120):
     except Exception:                        # SymPy's Risch can fail internally (SympifyError) or time out
         ref = None
     nonelem_ref = ref is not None and (isinstance(ref, NonElementaryIntegral) or ref.has(NonElementaryIntegral))
-    if out.startswith("no elementary antiderivative"):
+    if out.startswith("no elementary antiderivative") or "\nnote: no elementary antiderivative" in out:
         assert ref is None or nonelem_ref, f"we say non-elementary, SymPy integrates {f}: {ref}"
+        if not out.startswith("no elementary"):         # an answer in special functions first: it differentiates back
+            special = out.split("\nnote: ")[0]
+            assert numerically_zero(sp.diff(to_sympy(special), x) - f, f), f"d/dx of our {special} differs from {f}"
         return "nonelementary" if ref is not None else "unconfirmed"
     assert not nonelem_ref, f"SymPy proves {f} non-elementary, we gave {out}"
     if "RootSum" in out:                     # residues of degree >= 3; x > 1 keeps every ln real

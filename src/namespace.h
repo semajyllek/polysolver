@@ -257,6 +257,7 @@
 #define integrate_trig_root psi_integrate_trig_root
 #define integrate_x_by_parts psi_integrate_x_by_parts
 #define is_inverse_function psi_is_inverse_function
+#define is_special_function psi_is_special_function
 #define is_zero_expr psi_is_zero_expr
 #define isolate_real_roots ps_real_roots
 #define k2_accumulate psi_k2_accumulate
@@ -422,6 +423,7 @@
 #define param_sign_key psi_param_sign_key
 #define param_single_inverse psi_param_single_inverse
 #define param_spare_letter psi_param_spare_letter
+#define param_special_allowed psi_param_special_allowed
 #define param_specialize psi_param_specialize
 #define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute
@@ -677,6 +679,7 @@
 #define tower_free psi_tower_free
 #define tower_points psi_tower_points
 #define tower_points_free psi_tower_points_free
+#define tree_derivative psi_tree_derivative
 #define trig_value psi_trig_value
 #define vector_copy ps_vector_copy
 #define vector_create ps_vector_new

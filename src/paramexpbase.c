@@ -72,7 +72,7 @@ static void collect(const Expr* e, Bases* b) {
         case EXPR_NEG: collect(e->operand, b); return;
         case EXPR_LN: collect(e->ln_arg, b); return;
         case EXPR_SQRT: case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: collect(e->fn_arg, b); return;
-        default: if (is_inverse_function(e->type)) collect(e->fn_arg, b); return;
+        default: if ((is_inverse_function(e->type) || is_special_function(e->type))) collect(e->fn_arg, b); return;
     }
 }
 
@@ -147,7 +147,7 @@ static Expr* rewritten(const Expr* e, Bases* b) {
             return inner->type == EXPR_EXP ? exp_power(inner, create_div(create_const(1), create_const(2))) : create_sqrt(inner);
         }
         case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return create_function(e->type, rewritten(e->fn_arg, b));
-        default: return is_inverse_function(e->type) ? create_function(e->type, rewritten(e->fn_arg, b)) : expr_copy(e);
+        default: return (is_inverse_function(e->type) || is_special_function(e->type)) ? create_function(e->type, rewritten(e->fn_arg, b)) : expr_copy(e);
     }
 }
 
@@ -292,7 +292,7 @@ static Expr* answer_back(const Expr* e, const Bases* b) {
         }
         case EXPR_NEG: { Expr* inner = answer_back(e->operand, b); return inner ? create_neg(inner) : NULL; }
         case EXPR_LN: case EXPR_SQRT: case EXPR_ATAN: case EXPR_SIN: case EXPR_COS: return function_back(e, b);
-        default: return is_inverse_function(e->type) ? function_back(e, b) : expr_copy(e);
+        default: return (is_inverse_function(e->type) || is_special_function(e->type)) ? function_back(e, b) : expr_copy(e);
     }
 }
 

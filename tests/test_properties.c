@@ -33,6 +33,8 @@
 #include "groebner.h"
 #include "polysys.h"
 #include "limit.h"
+#include "treediff.h"
+#include "paramint.h"
 #include "pfrac.h"
 #include "strbuf.h"
 #include <complex.h>
@@ -858,6 +860,59 @@ static void test_prop_hidden_zero(void) {
     printf("  test_prop_hidden_zero PASSED (%d answered alike, %d refused)\n", answered, refused);
 }
 
+// whether d/dx answer = f at a few points (relative 1e-8; points where either is not finite skipped); the count
+// of points compared, or -1 at a mismatch
+static int tree_derivative_matches(const Expr* answer, const Expr* f) {
+    Expr* d = tree_derivative(answer);
+    if (!d) return -1;
+    static const double X[] = { 0.37, 1.31, 2.93, -0.83, -2.17, 4.41 };
+    int compared = 0;
+    for (int k = 0; k < 6; k++) {
+        bool ok1 = true, ok2 = true;
+        double a = expr_eval(d, X[k], &ok1), b = expr_eval(f, X[k], &ok2);
+        if (!ok1 || !ok2 || !isfinite(a) || !isfinite(b)) continue;
+        if (fabs(a - b) > 1e-8 * (1 + fabs(b))) { free_expr(d); return -1; }
+        compared++;
+    }
+    free_expr(d);
+    return compared;
+}
+
+// answers in special functions, checked by differentiating them: Ei with multiple poles and two roots, Si and Ci with
+// shifted arguments, erf and erfi of shifted quadratics, Fresnel integrals; and the check rejects erfi for erf
+static void test_prop_special(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x3c6ef372fe94f82bULL;
+    static const char* SHAPES[] = { "exp(%1$ld*x + %2$ld)/(%3$ld*x + %4$ld)^%5$ld", "exp(%1$ld*x)/((x - %3$ld)*(x + %4$ld))",
+                                    "sin(%1$ld*x + %2$ld)/(%3$ld*x + %4$ld)^%5$ld", "cos(%1$ld*x + %2$ld)/(%3$ld*x + %4$ld)",
+                                    "x^%5$ld*exp(%1$ld*x^2 + %2$ld*x + %4$ld)", "x^%5$ld*sin(%1$ld*x^2 + %2$ld*x + %4$ld)",
+                                    "(x + %4$ld)*cos(%1$ld*x^2 + %2$ld)" };
+    ParamAssumptions none = { { 0 } };
+    int answered = 0, points = 0;
+    for (int trial = 0; trial < TRIALS; trial++) {
+        long a = rnd(1, 3) * (rnd(0, 1) ? 1 : -1), b = rnd(-2, 2), c = rnd(1, 3), d = rnd(-3, 3), m = rnd(1, 3);
+        char text[200];
+        snprintf(text, sizeof text, SHAPES[trial % 7], a, b, c, d, m);
+        Expr* f = parse_input(text);
+        ParamIntegral r;
+        if (integrate_params(f, &none, &r) && r.n_cases == 1) {
+            int n = tree_derivative_matches(r.cases[0].answer, f);
+            if (n < 0) { char* t = expr_to_string(r.cases[0].answer); printf("mismatch: %s -> %s\n", text, t); free(t); }
+            assert(n >= 0);
+            answered++; points += n;
+        }
+        free_param_integral(&r);
+        free_expr(f);
+    }
+    Expr* g = parse_input("exp(-x^2)");                 // the check itself: erfi in place of erf is caught
+    Expr* wrong = create_mul(create_div(create_sqrt(create_pi()), create_const(2)), create_function(EXPR_ERFI, create_var("x")));
+    assert(tree_derivative_matches(wrong, g) < 0);
+    free_expr(g); free_expr(wrong);
+    rng_state = outer;
+    assert(answered >= TRIALS / 2 && points >= 3 * answered);   // compared, not skipped
+    printf("  test_prop_special PASSED (%d answers in special functions, %d points checked)\n", answered, points);
+}
+
 // a random polynomial in x with a zero constant term, as text
 static void random_small_poly(StrBuf* sb) {
     for (int k = 1; k <= 3; k++) sb_appendf(sb, " + (%ld)*x^%d", rnd(-3, 3), k);
@@ -1088,7 +1143,10 @@ static void test_reg_param_integrals(void) {
     const char* reason = NULL;
     assert(!ps_integrate_cases(f, "a >= 0", &reason) && reason);
     free_expr(f);
-    const char* refused[] = { "1/(x^3+a*x+1)", "sin(a*x)/x", "x^a" };
+    char* si = param_integral_str("sin(a*x)/x", NULL);                   // a special function now: Si
+    assert(si && strstr(si, "Si(a*x)"));
+    free(si);
+    const char* refused[] = { "1/(x^3+a*x+1)", "exp(x)*sin(a*x)/x", "x^a" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     ParamAssumptions assume;
     const char* why = NULL;
@@ -1234,7 +1292,8 @@ static void test_reg_param_exp(void) {
         { "x/(x^2+a)+exp(a*x)", "1/2 * ln(abs(x^2 + a)) + 1 / a * exp(a*x)\nprovided a != 0\nif a = 0: x + ln(abs(x))" },
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
-    const char* refused[] = { "exp(a*x)/x", "exp(a*x)*sqrt(x)", "exp(a/x)", "exp(a*x)/(1+exp(x))" };
+    expect_str(param_integral_str("exp(a*x)/x", NULL), "Ei(a*x)\nprovided a != 0\nif a = 0: ln(abs(x))");   // special
+    const char* refused[] = { "exp(a*x)/(x^2+1)", "exp(a*x)*sqrt(x)", "exp(a/x)", "exp(a*x)/(1+exp(x))" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     printf("  test_reg_param_exp PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
 }
@@ -1354,7 +1413,7 @@ static void test_reg_param_trig(void) {
         { "cos(a)*x", "1/2x^2 * cos(a)" },                                     // a constant factor
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
-    const char* refused[] = { "sin(a*x)/x", "x*tan(a*x)", "sin(a/x)", "sin(a*x)*ln(x)" };
+    const char* refused[] = { "exp(x)*sin(a*x)/x", "x*tan(a*x)", "sin(a/x)", "sin(a*x)*ln(x)" };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     printf("  test_reg_param_trig PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
 }
@@ -5510,6 +5569,7 @@ void run_property_tests(void) {
     RUN(test_reg_limits);
     RUN(test_reg_gruntz);
     RUN(test_prop_hidden_zero);
+    RUN(test_prop_special);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

@@ -79,7 +79,7 @@ static void collect(Roots* R, const Expr* e) {
         case EXPR_LN: collect(R, e->ln_arg); return;
         case EXPR_SQRT: return;
         case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH:
-        case EXPR_ACOSH: case EXPR_ATANH: collect(R, e->fn_arg); return;
+        case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: collect(R, e->fn_arg); return;
         default: return;
     }
 }
@@ -135,7 +135,7 @@ static Expr* in_u(const InU* s, const Expr* e) {
         case EXPR_VAR: return expr_copy(s->x);
         case EXPR_PFRAC: case EXPR_POLY: case EXPR_RATIONAL_FN: return param_subst_x(e, s->x);
         case EXPR_BINOP: case EXPR_NEG: case EXPR_LN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN:
-        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
             return node_in_u(s, e);
         default: return expr_copy(e);
     }
@@ -348,7 +348,7 @@ bool param_has_root(const Expr* e) {
         case EXPR_NEG: return param_has_root(e->operand);
         case EXPR_LN: return param_has_root(e->ln_arg);
         case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH:
-        case EXPR_ACOSH: case EXPR_ATANH: return param_has_root(e->fn_arg);
+        case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return param_has_root(e->fn_arg);
         default: return false;
     }
 }

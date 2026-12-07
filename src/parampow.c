@@ -211,7 +211,7 @@ static bool tree_gcd(const Expr* e, long* g) {
         case EXPR_NEG: return tree_gcd(e->operand, g);
         case EXPR_LN: return tree_gcd(e->ln_arg, g);
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return tree_gcd(e->fn_arg, g);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return tree_gcd(e->fn_arg, g);
         default: return false;
     }
 }
@@ -274,7 +274,7 @@ static Expr* deflated_tree(const Expr* e, long n) {
         case EXPR_NEG: return create_neg(deflated_tree(e->operand, n));
         case EXPR_LN: return create_ln(deflated_tree(e->ln_arg, n));
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, deflated_tree(e->fn_arg, n));
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return create_function(e->type, deflated_tree(e->fn_arg, n));
         default: return expr_copy(e);
     }
 }
@@ -328,7 +328,7 @@ Expr* param_without_zero_powers(const Expr* e, bool* changed) {
         case EXPR_NEG: return create_neg(param_without_zero_powers(e->operand, changed));
         case EXPR_LN: return create_ln(param_without_zero_powers(e->ln_arg, changed));
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_function(e->type, param_without_zero_powers(e->fn_arg, changed));
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return create_function(e->type, param_without_zero_powers(e->fn_arg, changed));
         default: return expr_copy(e);
     }
 }

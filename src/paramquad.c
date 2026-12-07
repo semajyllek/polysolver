@@ -836,7 +836,7 @@ void param_letters_in(const Expr* e, bool* used) {
         case EXPR_NEG: param_letters_in(e->operand, used); return;
         case EXPR_LN: param_letters_in(e->ln_arg, used); return;
         case EXPR_SQRT: case EXPR_ATAN: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: param_letters_in(e->fn_arg, used); return;
-        default: if (is_inverse_function(e->type)) param_letters_in(e->fn_arg, used); return;
+        default: if ((is_inverse_function(e->type) || is_special_function(e->type))) param_letters_in(e->fn_arg, used); return;
     }
 }
 

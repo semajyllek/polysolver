@@ -432,6 +432,7 @@ def verdict(prob, code, out, err):
         return "timeout"                                   # killed at the CPU limit
     if code != 0:
         return "unsupported" if "not supported" in err or "could not" in err else "rejected"
+    out = "\n".join(l for l in out.splitlines() if not l.startswith("note: "))   # a proof beside a special-function answer
     if out.startswith("no elementary antiderivative"):
         if prob.get("params"):
             return params_proof_verdict(prob)

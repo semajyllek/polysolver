@@ -77,7 +77,7 @@ static int count(const Expr* e) {
         case EXPR_SQRT: return 2 + count(e->fn_arg);
         case EXPR_LN: return 1 + count(e->ln_arg);
         case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH:
-        case EXPR_ACOSH: case EXPR_ATANH: return 1 + count(e->fn_arg);
+        case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return 1 + count(e->fn_arg);
         default: return 1;
     }
 }

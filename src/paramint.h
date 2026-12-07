@@ -106,6 +106,8 @@ void  answer_merge(ParamAnswer* a, ParamAnswer* from);                         /
 
 // --- shared by paramint.c and paramexp.c ---
 
+bool param_special_allowed(void);                // special functions in answers: only for the integrand as given
+
 struct PFrac;
 // ∫ f dx for f in K(x) added to a (e: the integrand as written, for the factors it shows); NULL, or why not
 const char* add_rational_integral(ParamAnswer* a, const struct PFrac* f, const Expr* e);

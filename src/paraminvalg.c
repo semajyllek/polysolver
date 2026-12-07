@@ -24,7 +24,7 @@ static bool mentions(const Expr* e, char letter) {
         case EXPR_BINOP: return mentions(e->binop.left, letter) || mentions(e->binop.right, letter);
         case EXPR_LN: return mentions(e->ln_arg, letter);
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return mentions(e->fn_arg, letter);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return mentions(e->fn_arg, letter);
         default: return false;
     }
 }

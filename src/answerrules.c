@@ -21,7 +21,7 @@ bool answer_has_x(const Expr* e) {
         case EXPR_NEG: return answer_has_x(e->operand);
         case EXPR_LN: return answer_has_x(e->ln_arg);
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return answer_has_x(e->fn_arg);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: return answer_has_x(e->fn_arg);
         case EXPR_ROOTSUM: return true;
         default: return false;
     }
@@ -35,7 +35,7 @@ Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleCon
         case EXPR_NEG: rebuilt = create_neg(answer_map(e->operand, node, c, changed)); break;
         case EXPR_LN: rebuilt = create_ln(answer_map(e->ln_arg, node, c, changed)); break;
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
             rebuilt = create_function(e->type, answer_map(e->fn_arg, node, c, changed)); break;
         default: rebuilt = expr_copy(e); break;
     }
@@ -76,7 +76,7 @@ static void collect_bases(RuleContext* c, const Expr* e) {
         case EXPR_BINOP: collect_bases(c, e->binop.left); collect_bases(c, e->binop.right); return;
         case EXPR_NEG: collect_bases(c, e->operand); return;
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: collect_bases(c, e->fn_arg); return;
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: collect_bases(c, e->fn_arg); return;
         case EXPR_LN: collect_bases(c, e->ln_arg); return;
         default: return;
     }
@@ -483,7 +483,7 @@ static Expr* roots_in_logs(const Expr* e, const char* q, const Expr* roots, bool
         case EXPR_NEG: return create_neg(roots_in_logs(e->operand, q, roots, in_log, inside, outside));
         case EXPR_LN: return create_ln(roots_in_logs(e->ln_arg, q, roots, true, inside, outside));
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
             return create_function(e->type, roots_in_logs(e->fn_arg, q, roots, in_log, inside, outside));
         default: return expr_copy(e);
     }

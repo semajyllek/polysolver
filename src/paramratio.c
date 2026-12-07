@@ -93,7 +93,7 @@ static Expr* rewritten(const Expr* e, const Merging* M) {
         case EXPR_LN: return create_ln(rewritten(e->ln_arg, M));
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: return create_function(e->type, rewritten(e->fn_arg, M));
         default:
-            if (is_inverse_function(e->type)) return create_function(e->type, rewritten(e->fn_arg, M));
+            if ((is_inverse_function(e->type) || is_special_function(e->type))) return create_function(e->type, rewritten(e->fn_arg, M));
             return expr_copy(e);
     }
 }
@@ -135,7 +135,7 @@ static void bases_in(const Expr* e, PFrac* bases, int* n, int max) {
         case EXPR_NEG: bases_in(e->operand, bases, n, max); return;
         case EXPR_LN: bases_in(e->ln_arg, bases, n, max); return;
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: bases_in(e->fn_arg, bases, n, max); return;
-        default: if (is_inverse_function(e->type)) bases_in(e->fn_arg, bases, n, max); return;
+        default: if ((is_inverse_function(e->type) || is_special_function(e->type))) bases_in(e->fn_arg, bases, n, max); return;
     }
 }
 

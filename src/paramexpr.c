@@ -229,6 +229,7 @@ static Expr* replaced(const Expr* e, const Replacement* r) {
         case EXPR_PFRAC: return replaced_pfrac(e->pfrac, r);
         case EXPR_BINOP: case EXPR_NEG: case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN:
         case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
+        case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C:
             return replaced_node(e, r);
         default: return expr_copy(e);
     }
