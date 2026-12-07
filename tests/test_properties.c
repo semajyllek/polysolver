@@ -946,23 +946,25 @@ static void test_prop_elliptic(void) {
                                     "sqrt(x - %1$ld)/sqrt((x - %2$ld)*(%3$ld - x))",
                                     "(%4$ld + x^2)/sqrt(%6$ld*(x^2 - %3$ld)*(x^2 - %1$ld))",          // biquadratics: p = r3 > q = r1
                                     "1/(sqrt(%3$ld - x^2)*sqrt(x^2 - %1$ld))",
-                                    "(%6$ld*(x^2 - %3$ld)*(x^2 - %1$ld))^(3/2)" };
+                                    "(%6$ld*(x^2 - %3$ld)*(x^2 - %1$ld))^(3/2)",
+                                    "(%4$ld + x^2)/sqrt(%5$ld + %4$ld*x^2 + %5$ld*x^4)" };   // complex roots: |p0| < 2·p1
     int answered = 0, points = 0;
     for (int trial = 0; trial < TRIALS; trial++) {
         long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
         if (trial % 9 >= 6 && r1 == 0) r1 = -1;           // x² − 0 would square x
         if (trial % 9 >= 6 && r3 == 0) r3 = 1;
         char text[200];
-        snprintf(text, sizeof text, SHAPES[trial % 9], r1, r2, r3, p0, p1, k);
+        if (trial % 10 == 9) p1 = rnd(2, 3);                // p0² < 4·p1²: complex roots in x²
+        snprintf(text, sizeof text, SHAPES[trial % 10], r1, r2, r3, p0, p1, k);
         Expr* f = parse_input(text);
         const char* why = NULL;
         Expr* F = integrate_elliptic(f, &why);
         if (F) {
-            int n = matches_on(F, f, (double)r1 - 1, (double)r3 + 1);
+            int n = matches_on(F, f, trial % 10 == 9 ? -4.0 : (double)r1 - 1, trial % 10 == 9 ? 4.0 : (double)r3 + 1);
             if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }
             assert(n >= 2);
             Expr* negated = create_neg(expr_copy(F));
-            assert(matches_on(negated, f, (double)r1 - 1, (double)r3 + 1) < 0);   // the check catches a sign
+            assert(matches_on(negated, f, trial % 10 == 9 ? -4.0 : (double)r1 - 1, trial % 10 == 9 ? 4.0 : (double)r3 + 1) < 0);   // the check catches a sign
             free_expr(negated);
             answered++; points += n;
             free_expr(F);

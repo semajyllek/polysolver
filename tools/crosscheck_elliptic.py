@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots and biquadratics k·(x²−p)(x²−q), the roots written joined or apart, numerators up to x², poles at branch points.
+with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ with complex roots (c/a a square), the roots written joined or apart, numerators up to x², poles at branch points.
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -22,7 +22,11 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "sqrt(x - {r1})/sqrt((x - {r2})*({r3} - x))",
           "1/sqrt({k}*(x^2 - {p})*(x^2 - {q}))", "({p0} + {p1}*x + x^2)/sqrt({k}*(x^2 - {p})*(x^2 - {q}))",
           "1/(sqrt({k}*(x^2 - {p}))*sqrt(x^2 - {q}))", "({k}*(x^2 - {p})*(x^2 - {q}))^(3/2)", "sqrt({p} - x^2)*sqrt(x^2 - {q})",
-          "1/((x^2 - {p})*sqrt({k}*(x^2 - {p})*(x^2 - {q})))"]
+          "1/((x^2 - {p})*sqrt({k}*(x^2 - {p})*(x^2 - {q})))",
+          "1/sqrt({a} + {b}*x^2 + {c}*x^4)", "({a} + {b}*x^2 + {c}*x^4)^(3/2)",                # complex roots in x², c/a a square
+          "({p0} + {p1}*x + x^2)/sqrt({a} + {b}*x^2 + {c}*x^4)", "1/(x^2*sqrt({a} + {b}*x^2 + {c}*x^4))",
+          "x^2/(({a} + {s}*x^2)*sqrt({a} + {b}*x^2 + {c}*x^4))", "sqrt({a} + {b}*x^2 + {c}*x^4)/({a} - {s}*x^2)",   # poles at x² = ∓1/q²
+          "1/(({a} + {s}*x^2)^2*sqrt({a} + {b}*x^2 + {c}*x^4))"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 
@@ -59,7 +63,10 @@ def main():
     for t in range(a.trials):
         r1 = r.randint(-4, 0); r2 = r1 + r.randint(1, 3); r3 = r2 + r.randint(1, 3)
         q, p = sorted(r.sample([-3, -2, -1, 1, 2, 3, 4], 2))   # biquadratics: p > q, both nonzero
-        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]), p=p, q=q)
+        a = r.choice([1, 2, 4]); sq = r.choice([1, 2, 3]); c = a * sq * sq; lim = 2 * int((a * c) ** 0.5)   # b² < 4ac
+        s_ = a * sq                                     # a·(1 + q²·x²) with q² = √(c/a) = sq
+        b = r.randint(-lim + 1, lim - 1)
+        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]), p=p, q=q, a=a, b=b, c=c, s=s_)
         res = check(text)
         if res is None:
             counts["refused"] += 1

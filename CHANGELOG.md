@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Elliptic integrals of A + B·x² + C·x⁴ with complex roots in x²** (C/A a rational square): Rubi's form
+  φ = 2·atan(q·x), valid on the whole line (`1/sqrt(1+x^4)` is `1/2 * elliptic_f(2 * atan(x), 1/2)`). The third kinds
+  at x² = ∓1/q² reduce to atan(c·x/ρ) and atanh(c′·x/ρ) terms. Identities are checked exactly, and F and E evaluate
+  past π/2. The CLI also tries elliptic integrals after a refusal that is not a proof (an odd term beside them).
+  Rubi's suite without parameters: 7,433 solved (7,367 before), 0 wrong; the 66 new answers at a median of 0.44 of
+  Rubi's size, all within twice it.
+
 - **Elliptic integrals of biquadratics:** `C·(x² − p)·(x² − q)` with rational p and q, in every sign configuration
   where it is real (`(1+x^2)/sqrt(1-x^4)` is `elliptic_e(asin(x), -1)`).
   - **How** (`elliptic.c` generalized): w is a rational function, the second kind is g = 1 − m·w, x/ρ is a third

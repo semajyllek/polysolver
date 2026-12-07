@@ -170,6 +170,12 @@ static bool print_special(const Expr* integrand) {
 // an antiderivative, a proof that there is none (not an error), or why it was not found; the exit code
 static int print_risch(RischResult r, const Expr* integrand) {
     if (r.status == RISCH_OK) return print_and_free(simplified(r.result, integrand));
+    if (r.status != RISCH_NONELEMENTARY && expr_has_sqrt(integrand) && !expr_has_exp(integrand) && !expr_has_trig(integrand) &&
+        !expr_has_ln(integrand)) {                      // refused without a proof: an elliptic integral, maybe
+        const char* why = NULL;
+        Expr* e = integrate_elliptic(integrand, &why);
+        if (e) { if (r.result) free_expr(r.result); return print_and_free(e); }
+    }
     if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }
     char* t = expr_to_string(r.result);
     bool special = print_special(integrand);           // an answer in special functions, then the proof as a note

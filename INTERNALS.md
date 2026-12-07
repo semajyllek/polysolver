@@ -672,6 +672,13 @@ Pure-number integrands (all parameters cancelled) go to the usual `integrate`.
   - C > 0, p < 0: w = x²/(x² − q), m = (p − q)/p.
   
   A wrong case would fail the identity and be refused, not answered. φ = asin(s) with s² = w, even powers of x taken out of w (s = x/√q, √(x² − p)/x, x/√(x² + 2)).
+- **Complex roots in x² (the atan form).** A + B·x² + C·x⁴ with B² < 4AC, A, C > 0 and C/A a rational square, so q² = √(C/A) is rational. With φ = 2·atan(q·x), m = 1/2 − B·q²/(4C) and w = sin²φ = 4q²x²/(1 + q²x²)²:
+  - 1 − m·w = U/(A·(1 + q²x²)²), checked exactly. So F′ = 2q·√A/√U on the whole line, with no R; the sign of ρ is read at x = 0.
+  - The kinds are 1, g = 1 − m·w, x, and two third kinds whose poles reduce: (U − x·U′/2)/(U ± c²x²) with U + c²x² = A·(1 + q²x²)² (c² = 2Aq² − B) and U − c′²x² = A·(1 − q²x²)² (c′² = 2Aq² + B).
+  - These are the derivatives over ρ of atan(c·x/ρ)/c and atanh(c′·x/ρ)/c′, and give Rubi's ArcTan terms (`x^2/((1 + x^2)*sqrt(1 + x^4))`).
+  - `expr_eval` takes F and E past |φ| = π/2 by F(φ + kπ) = F(φ) + 2k·K(m), since 2·atan(q·x) runs over (−π, π).
+  - In Rubi's suite: 66 more solved (7,433), all within twice Rubi's size, with a median ratio of 0.44.
+- **Also after "unsupported".** The CLI tries this code after a refusal that is not a proof too, for algebraic integrands. This covers an odd term beside an elliptic part, which Trager refuses rather than proves.
 - **Kinds.** The reduction is now N/(D·ρ) = (P/W·ρ)′ + Σ c_i·K_i/ρ with K = 1 and g = 1 − m·w (a rational function), plus x for a biquadratic. That last one is elementary through u = x², and is integrated by `integrate_sqrt`. One system multiplied through by den(g); W also holds den(g)'s poles.
 - **R's sign.** R is ±√K on each interval where the integrand is real. Its sign there is found exactly: each factor at a rational point inside the interval (between the isolated real roots of U) is a power of i, with √ of a negative rational being i. When the sign is the same on every interval where ρ is real, R is replaced by that constant σ·√K, as Rubi writes it (`elliptic_e(asin(x), -1)` for `(1+x^2)/sqrt(1-x^4)`).
 - **The reduction.** B·ρ = N/(D·ρ) with N = num(B)·U. N/(D·ρ) = (P/W·ρ)′ + (α + β·x)/ρ, where W holds D's factors that divide U to their power and the others to one less. This is one linear system for P's coefficients, α and β (`linsys_solve`), and the identity 2·N·W² = D·(2·(P′W − PW′)·U + P·U′·W) + 2·D·W²·(α + β·x) is re-checked exactly. No solution means a simple pole off the branch points (the third kind): the proof is kept.

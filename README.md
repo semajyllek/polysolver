@@ -409,7 +409,7 @@ if a = 0: x
 
 ### Elliptic integrals
 
-A square root of a cubic with three rational roots, or of a biquadratic C·(x² − p)·(x² − q) with rational p and q, gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
+A square root of a cubic with three rational roots, of a biquadratic C·(x² − p)·(x² − q) with rational p and q, or of A + B·x² + C·x⁴ with complex roots in x² and C/A a rational square, gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
 
 The answer comes in Legendre's integrals of the first and second kind, as SymPy names them: `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with m = k² the parameter. How it is reached:
 1. An exact linear system splits off the algebraic part Q·ρ, where ρ is the product of the written roots, leaving (α + β·x)/ρ.
@@ -437,9 +437,21 @@ elliptic_f(asin(x / sqrt(x^2 + 2)), -1)
 note: no elementary antiderivative: the part sqrt(x^4 + 3x^2 + 2) / (x^4 + 3x^2 + 2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 ```
 
+For A + B·x² + C·x⁴ with complex roots in x², the answer takes Rubi's form φ = 2·atan(q·x), q² = √(C/A). It holds on the whole line with no extra factor. Poles at x² = ∓1/q², where the third kind reduces, give an atan or atanh term.
+
+```console
+$ ./polysolver integrate "1/sqrt(1+x^4)"
+1/2 * elliptic_f(2 * atan(x), 1/2)
+note: no elementary antiderivative: the part sqrt(x^4 + 1) / (x^4 + 1) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
+
+$ ./polysolver integrate "x^2/((1 + x^2)*sqrt(1 + x^4))"
+1/4 * elliptic_f(2 * atan(x), 1/2) - 1/4 * sqrt(2) * atan(sqrt(2) * x / sqrt(x^4 + 1))
+note: no elementary antiderivative: the part x^2 * sqrt(x^4 + 1) / (x^6 + x^4 + x^2 + 1) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
+```
+
 Not yet:
 - the third kind (EllipticPi), for a simple pole off the branch points (`1/((x+3)*sqrt(x*(x-1)*(x-2)))` keeps its proof);
-- biquadratics whose roots in x² are irrational or complex (`1/sqrt(1 + x^4)`), and other quartics;
+- biquadratics whose roots in x² are irrational, or complex with C/A not a rational square (`1/sqrt(2 + 3*x^4)`), and other quartics;
 - cubics with irrational or complex roots (`1/sqrt(1 - x^3)`);
 - parameters, and the trig forms such as `sqrt(a + b*sin(x))`.
 

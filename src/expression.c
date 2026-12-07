@@ -1241,13 +1241,20 @@ static double carlson_rd(double x, double y, double z) {
     return 3 * sum + scale * series / (mu * sqrt(mu));
 }
 
-// F(φ|m) = sin φ·R_F(cos²φ, Δ², 1), E(φ|m) = F − (m/3)·sin³φ·R_D(cos²φ, Δ², 1), Δ² = 1 − m·sin²φ; |φ| <= π/2 only
+// F(φ|m) = sin φ·R_F(cos²φ, Δ², 1), E(φ|m) = F − (m/3)·sin³φ·R_D(cos²φ, Δ², 1), Δ² = 1 − m·sin²φ, for |φ| <= π/2;
+// beyond, F(φ + kπ) = F(φ) + 2k·K(m) and E(φ + kπ) = E(φ) + 2k·E(m) (m < 1)
+static double elliptic_reduced(bool first, double phi, double m) {
+    double s = sin(phi), c2 = cos(phi) * cos(phi), d2 = 1 - m * s * s;
+    double f = s * carlson_rf(c2, d2, 1);
+    return first ? f : f - m / 3 * s * s * s * carlson_rd(c2, d2, 1);
+}
+
 static double elliptic_value(const Expr* e, double x, bool* ok) {
     double phi = expr_eval(e->elliptic.phi, x, ok), m = expr_eval(e->elliptic.m, x, ok);
-    double s = sin(phi), c2 = cos(phi) * cos(phi), d2 = 1 - m * s * s;
-    if (!*ok || fabs(phi) > M_PI / 2 || d2 < 0) { *ok = false; return 0; }
-    double f = s * carlson_rf(c2, d2, 1);
-    return e->type == EXPR_ELLIPTIC_F ? f : f - m / 3 * s * s * s * carlson_rd(c2, d2, 1);
+    if (!*ok || !isfinite(phi) || m >= 1 || fabs(phi) > 1e6) { *ok = false; return 0; }
+    bool first = e->type == EXPR_ELLIPTIC_F;
+    double k = round(phi / M_PI);
+    return elliptic_reduced(first, phi - k * M_PI, m) + 2 * k * elliptic_reduced(first, M_PI / 2, m);
 }
 
 double expr_eval(const Expr* e, double x, bool* ok) {
