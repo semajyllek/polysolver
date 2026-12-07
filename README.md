@@ -409,13 +409,13 @@ if a = 0: x
 
 ### Elliptic integrals
 
-A square root of a cubic with three rational roots gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
+A square root of a cubic with three rational roots, or of a biquadratic C·(x² − p)·(x² − q) with rational p and q, gives an elliptic integral, which Risch or Chebyshev proves non-elementary. The roots may be written together or apart, under powers, and with poles at the branch points.
 
 The answer comes in Legendre's integrals of the first and second kind, as SymPy names them: `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with m = k² the parameter. How it is reached:
 1. An exact linear system splits off the algebraic part Q·ρ, where ρ is the product of the written roots, leaving (α + β·x)/ρ.
-2. On the bounded interval (a, b) where the radicand is positive, w = (x − a)/(b − a) and φ = asin(√w) give F and E.
+2. A rational function w with values in (0, 1) where the radicand is positive gives F and E through φ = asin(√w). For a cubic, w = (x − a)/(b − a) on its bounded interval (a, b). For a biquadratic, w is one of x²/q, (p − x²)/(p − q), x²/p, (x² − p)/x² or x²/(x² − q), by the signs.
 3. A factor R = 2·(b − a)·√w·√(1 − w)·√(1 − m·w)/ρ is constant on every interval where the integrand is real. Times R, the derivative is the integrand on each of those intervals, not only on (a, b); elsewhere the value is complex, with a constant imaginary part.
-4. R is built from the written roots, and it cancels to a constant where the written roots are these linear factors, as Rubi writes it.
+4. R is built from the written roots, and those that match its factors cancel. When R has one sign on every interval where the integrand is real, it is that constant, ±√(R²), and the answer is as short as Rubi's. That sign is decided exactly, at a rational point in each interval.
 
 The identities behind each answer are checked exactly. The tests differentiate random answers at points on every real interval.
 
@@ -425,13 +425,21 @@ $ ./polysolver integrate "1/(sqrt(x)*sqrt(1 - x)*sqrt(1 + x))"
 note: no elementary antiderivative: the part -sqrt(x) * sqrt(-x + 1) * sqrt(x + 1) / (x^3 - x) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
 $ ./polysolver integrate "x/sqrt(x*(x-1)*(x-2))"
-sqrt(x) * sqrt(-x + 1) * sqrt(-1/2x + 1) / sqrt(x^3 - 3x^2 + 2x) * (4 * elliptic_f(asin(sqrt(x)), 1/2) - 4 * elliptic_e(asin(sqrt(x)), 1/2))
+2 * sqrt(x) * sqrt(-x + 1) * sqrt(-1/2x + 1) / sqrt(x^3 - 3x^2 + 2x) * (2 * elliptic_f(asin(sqrt(x)), 1/2) - 2 * elliptic_e(asin(sqrt(x)), 1/2))
 note: no elementary antiderivative: the part sqrt(x^3 - 3x^2 + 2x) / (x^2 - 3x + 2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
+
+$ ./polysolver integrate "(1+x^2)/sqrt(1-x^4)"
+elliptic_e(asin(x), -1)
+note: no elementary antiderivative: the part -sqrt(-x^4 + 1) / (x^2 - 1) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
+
+$ ./polysolver integrate "1/sqrt((1+x^2)*(2+x^2))"
+elliptic_f(asin(x / sqrt(x^2 + 2)), -1)
+note: no elementary antiderivative: the part sqrt(x^4 + 3x^2 + 2) / (x^4 + 3x^2 + 2) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 ```
 
 Not yet:
 - the third kind (EllipticPi), for a simple pole off the branch points (`1/((x+3)*sqrt(x*(x-1)*(x-2)))` keeps its proof);
-- quartics, including the biquadratic `a + b*x^2 + c*x^4`;
+- biquadratics whose roots in x² are irrational or complex (`1/sqrt(1 + x^4)`), and other quartics;
 - cubics with irrational or complex roots (`1/sqrt(1 - x^3)`);
 - parameters, and the trig forms such as `sqrt(a + b*sin(x))`.
 

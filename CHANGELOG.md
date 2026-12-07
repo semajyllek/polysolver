@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Elliptic integrals of biquadratics:** `C·(x² − p)·(x² − q)` with rational p and q, in every sign configuration
+  where it is real (`(1+x^2)/sqrt(1-x^4)` is `elliptic_e(asin(x), -1)`).
+  - **How** (`elliptic.c` generalized): w is a rational function, the second kind is g = 1 − m·w, x/ρ is a third
+    elementary kind, and the identity 4·w·(1 − w)·g/(w′²·U) = constant is checked exactly for every case.
+  - **Shorter answers:** R folds to the constant ±√(R²) when its sign, decided exactly per real interval, is the
+    same on all of them.
+  - **Rubi's suite without parameters:** 7,367 solved (7,186 before; all 181 real such biquadratics), 0 wrong; the
+    662 elliptic answers at a median of 0.66 of Rubi's size.
+
 - **Elliptic integrals (first and second kind):** a square root of a cubic with three rational roots, written
   joined or apart, under powers or with poles at the branch points, now integrates in Legendre's form:
   `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with the proof kept as a `note:` line.

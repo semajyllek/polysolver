@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots, the roots written joined or apart, numerators up to x², poles at branch points.
+with distinct integer roots and biquadratics k·(x²−p)(x²−q), the roots written joined or apart, numerators up to x², poles at branch points.
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -19,7 +19,10 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "x^2/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "1/((x - {r2})*sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})))",
           "(x - {r2})^(3/2)*sqrt(x - {r1})*sqrt({r3} - x)",
-          "sqrt(x - {r1})/sqrt((x - {r2})*({r3} - x))"]
+          "sqrt(x - {r1})/sqrt((x - {r2})*({r3} - x))",
+          "1/sqrt({k}*(x^2 - {p})*(x^2 - {q}))", "({p0} + {p1}*x + x^2)/sqrt({k}*(x^2 - {p})*(x^2 - {q}))",
+          "1/(sqrt({k}*(x^2 - {p}))*sqrt(x^2 - {q}))", "({k}*(x^2 - {p})*(x^2 - {q}))^(3/2)", "sqrt({p} - x^2)*sqrt(x^2 - {q})",
+          "1/((x^2 - {p})*sqrt({k}*(x^2 - {p})*(x^2 - {q})))"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 
@@ -55,7 +58,8 @@ def main():
     counts = {"answered": 0, "points": 0, "wrong": 0, "refused": 0}
     for t in range(a.trials):
         r1 = r.randint(-4, 0); r2 = r1 + r.randint(1, 3); r3 = r2 + r.randint(1, 3)
-        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]))
+        q, p = sorted(r.sample([-3, -2, -1, 1, 2, 3, 4], 2))   # biquadratics: p > q, both nonzero
+        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]), p=p, q=q)
         res = check(text)
         if res is None:
             counts["refused"] += 1
