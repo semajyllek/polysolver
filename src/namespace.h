@@ -107,6 +107,10 @@
 #define dpoly_eval psi_dpoly_eval
 #define dpoly_free psi_dpoly_free
 #define dpoly_from psi_dpoly_from
+#define elimination_add psi_elimination_add
+#define elimination_express psi_elimination_express
+#define elimination_free psi_elimination_free
+#define elimination_init psi_elimination_init
 #define exp_form psi_exp_form
 #define exp_form_free psi_exp_form_free
 #define exp_form_in psi_exp_form_in
@@ -142,6 +146,7 @@
 #define free_bezout ps_bezout_free
 #define free_expr ps_expr_free
 #define free_factorization ps_factorization_free
+#define free_matrix psi_free_matrix
 #define free_param_integral psi_free_param_integral
 #define free_param_lines psi_free_param_lines
 #define free_pf_decomp psi_free_pf_decomp
@@ -149,6 +154,7 @@
 #define free_rule_context psi_free_rule_context
 #define free_solutions ps_solutions_free
 #define free_square_free ps_square_free_free
+#define free_vector psi_free_vector
 #define from_power_sums psi_from_power_sums
 #define gb_basis_to_string psi_gb_basis_to_string
 #define gb_parse psi_gb_parse
@@ -163,6 +169,7 @@
 #define gp_free psi_gp_free
 #define gp_monic psi_gp_monic
 #define gp_mono_cmp psi_gp_mono_cmp
+#define gp_normal_form psi_gp_normal_form
 #define gp_primitive_integers psi_gp_primitive_integers
 #define gp_reduce psi_gp_reduce
 #define gp_sort psi_gp_sort
@@ -304,6 +311,7 @@
 #define matrix_parse ps_matrix_parse
 #define matrix_rank ps_matrix_rank
 #define matrix_rref ps_matrix_rref
+#define matrix_times psi_matrix_times
 #define matrix_to_string ps_matrix_to_string
 #define merge_equal_cases psi_merge_equal_cases
 #define modular_gcd psi_modular_gcd
@@ -478,6 +486,12 @@
 #define quad_root_base psi_quad_root_base
 #define quad_roots_clear psi_quad_roots_clear
 #define quartic_as_cubic psi_quartic_as_cubic
+#define quotient_free psi_quotient_free
+#define quotient_make psi_quotient_make
+#define quotient_matrix psi_quotient_matrix
+#define quotient_multiply psi_quotient_multiply
+#define quotient_one psi_quotient_one
+#define quotient_vector psi_quotient_vector
 #define rat_abs ps_rat_abs
 #define rat_add ps_rat_add
 #define rat_clear ps_rat_clear
@@ -551,6 +565,7 @@
 #define solutions_to_string ps_solutions_to_string
 #define solve_log_levels psi_solve_log_levels
 #define solve_polynomial ps_solve
+#define solve_polynomial_system psi_solve_polynomial_system
 #define sqf_constant_of psi_sqf_constant_of
 #define sqf_ctx_copy psi_sqf_ctx_copy
 #define sqf_ctx_free psi_sqf_ctx_free

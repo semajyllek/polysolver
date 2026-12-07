@@ -46,6 +46,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - every exact value compared with numeric quadrature at run time.
 - **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`), roots of a linear expression or a quadratic (`x*sqrt(a+b*x)`, `1/sqrt(a+b*x^2)`, `1/((d+f*x^2)*sqrt(a+c*x^2))`) and of tan, sec and exp expressions that become one (`1/sqrt(a+b*tan(x)^2)`, `sqrt(a+b*exp(x))`), and one inverse function (`x*atan(a*x)`, `x^2*asin(c*x)`, `asin(c*x)^2`).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
+- **Polynomial systems** with finitely many solutions, solved exactly over C: `solve "x^2 + y^2 - 1, x - y"`. Rational points and points in Q(√m) are printed exactly; others as `y = h(x), where q(x) = 0` with certified decimals. Every component is checked exactly against the equations, and the counts match Katsura-n's 2^n, Cyclic-5's 70 and Bézout's bound for dense systems (`bench/POLYSYS.md`; Katsura-6's 64 solutions in 16 s, where SymPy runs past 60 s from Katsura-5 on).
 - **Gröbner bases** over Q of polynomial systems in up to 24 variables, in lex, grlex or grevlex order: Buchberger's algorithm with Gebauer–Möller's criteria, exact, and checked against SymPy on Katsura-n, Cyclic-n and random systems (`bench/GROEBNER.md`: the same reduced bases, Katsura-6 in 0.2 s against SymPy's 11 s).
 
 ## Build
@@ -82,6 +83,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ./polysolver integrate "<expression>" --simplify               # with parameters: answers rewritten shorter (Rubi's forms)
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
 ./polysolver groebner "<f1>, <f2>, ..." --order grevlex  # reduced Groebner basis (lex by default; grlex too)
+./polysolver solve "<f1>, <f2>, ..."                 # a polynomial system: its solutions over C
 ```
 
 Every output below was produced by the current build. A trailing `~ 1.234` is a decimal beside an exact value. Answers write `ln(abs(u))`, which is valid on both sides of a sign change of `u`.
@@ -823,6 +825,35 @@ $ ./polysolver groebner "x^3 - 2*x*y, x^2*y - 2*y^2 + x" --order grlex
 [x^2, x*y, 2*y^2 - x]
 ```
 
+### Polynomial systems
+
+`solve` with a list of polynomials (a comma at the top level, or any letter other than `x`) solves the system they set to zero, over the complex numbers. Every letter is a variable, ordered as for `groebner`. Each solution is printed on its own line. A rational point or a point in Q(√m) is exact, with complex ones written with `i`. The other solutions come as `y = h(x), where q(x) = 0`, where q is irreducible over Q, followed by the decimals of its real roots and a count of the non-real ones. Each such component is certified exactly: every equation vanishes modulo q, and the degrees add up to the number of solutions.
+
+```console
+$ ./polysolver solve "x^2 + y^2 - 1, x - y"
+x = -1/2*sqrt(2), y = -1/2*sqrt(2)
+x = 1/2*sqrt(2), y = 1/2*sqrt(2)
+
+$ ./polysolver solve "x+y+z, x*y+y*z+z*x, x*y*z-1"
+x = -1/2 + 1/2*sqrt(3)*i, y = -1/2 - 1/2*sqrt(3)*i, z = 1
+x = -1/2 - 1/2*sqrt(3)*i, y = -1/2 + 1/2*sqrt(3)*i, z = 1
+x = -1/2 + 1/2*sqrt(3)*i, y = 1, z = -1/2 - 1/2*sqrt(3)*i
+x = -1/2 - 1/2*sqrt(3)*i, y = 1, z = -1/2 + 1/2*sqrt(3)*i
+x = 1, y = -1/2 + 1/2*sqrt(3)*i, z = -1/2 - 1/2*sqrt(3)*i
+x = 1, y = -1/2 - 1/2*sqrt(3)*i, z = -1/2 + 1/2*sqrt(3)*i
+
+$ ./polysolver solve "x^2+y^2-1, x^2-y"
+y = x^2, where x^4 + x^2 - 1 = 0
+  x ~ -0.7861513777, y ~ 0.6180339887
+  x ~ 0.7861513777, y ~ 0.6180339887
+  (2 non-real solutions)
+
+$ ./polysolver solve "x*y - 1, x"
+no solutions
+```
+
+Each distinct solution is listed once: multiplicities are dropped (`x^2, x*y, y^2` gives `x = 0, y = 0`). A system with infinitely many solutions (`x*y`) is refused with that reason, as is one with more than 256 solutions.
+
 ### Very large (and very small) numbers
 
 Nothing is limited by machine precision: 20- and 40-digit numbers factor and solve exactly, a determinant of `1e300` against `1e-300` is exactly 0, and `2` vs `4.0000000000000000000000001` is a genuine rank difference. Roots near zero are refined to relative precision and printed in scientific form.
@@ -1484,7 +1515,7 @@ What is planned for each of these is in [ROADMAP.md](ROADMAP.md).
   - definite integrals with square roots at multiples of π. Those whose antiderivative has a RootSum give the number only.
 
   `sqrt(x^2)` is `|x|`, which is not supported.
-- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are taken one at a time: to the first power times a rational function whose integral is rational (by parts), or asin, acos, asinh and acosh of a linear argument to any power times a polynomial and the matching square root (u = F(L)); powers of atan and atanh, and two different inverse functions, are not supported yet. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Roots with parameters must all be powers of one linear expression (`sqrt(a+b*x)`, `(a+b*x)^(2/3)`), or one square root of a quadratic (`sqrt(a+b*x^2)`, by Euler's substitutions), or roots of tan, sec and exp expressions that t = tan(c + d*x) or exp(c + d*x) turns into one of those (`1/sqrt(a+b*tan(x)^2)`; roots of a + b*tan with parameters need sqrt(a ± i*b) and are refused), or roots of half-angle squares such as `sqrt(a+a*cos(x))` as factors of a product. Roots of cubics and higher, several different radicands, and symbolic exponents (`x^a`) are not supported yet, nor are `factor`, `solve` or definite integrals yet. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
+- Parameters: only `simplify`, `differentiate` and indefinite `integrate`, of rational functions in `x` and the parameters. `integrate` also takes exp, sin and cos of polynomials in x and ln of one rational function. exp, sin and cos can be in a denominator only when all their arguments are multiples of one `c + d*x` and x appears nowhere else. Inverse functions are taken one at a time: to the first power times a rational function whose integral is rational (by parts), or asin, acos, asinh and acosh of a linear argument to any power times a polynomial and the matching square root (u = F(L)); powers of atan and atanh, and two different inverse functions, are not supported yet. Where there is no elementary antiderivative for general values, it says so without claiming a proof. Roots with parameters must all be powers of one linear expression (`sqrt(a+b*x)`, `(a+b*x)^(2/3)`), or one square root of a quadratic (`sqrt(a+b*x^2)`, by Euler's substitutions), or roots of tan, sec and exp expressions that t = tan(c + d*x) or exp(c + d*x) turns into one of those (`1/sqrt(a+b*tan(x)^2)`; roots of a + b*tan with parameters need sqrt(a ± i*b) and are refused), or roots of half-angle squares such as `sqrt(a+a*cos(x))` as factors of a product. Roots of cubics and higher, several different radicands, and symbolic exponents (`x^a`) are not supported yet, nor are `factor` or definite integrals yet; `solve` takes letters other than `x` as the variables of a polynomial system. `simplify` and `differentiate` assume that a divisor in the parameters is not zero, as `x/x` is `1`. `integrate` says which ones it needs on a `provided` line, and gives the answer at those special values when the condition can be solved for one letter with a constant coefficient (`a = 0`, `a = b`, two levels deep), but not otherwise (`4*a*c - b^2 = 0`). A denominator factor of degree 3 or more with parameters in it that the input does not split is refused (`1/(x^3+a)`); without parameters it goes to the usual integrator (`(a+b*x)/(x^3+2)`). Answers with more than 3 independent sign conditions are refused; `--assume` can decide some of them.
 - Complex roots of other irreducible factors of degree 3 or more (for example `x^3 + x + 1`, or the Capelli factors `x^4 ± 2x^2 + 2` of `x^8 + 4`) are counted but not located.
 - Inverse trig and hyperbolic functions need one function of one argument (a·x + b)/(c·x + d): `asin(x^2)`, `asin(x)*acos(x)` and `atan(exp(x))` are not supported yet, nor definite integrals with them; an integrand that is also real through a branch cut (`exp(3*atanh(1/(2x)))*sqrt(5-5/(2x))`) is refused when the answer is not confirmed there.
 - Powers of numbers such as `13^(2+3x^2)` or `x*(1/2)^x` are integrated with `ln(13)` in the answer, or proved non-elementary (`13^x/x`), when all bases are powers of one number (`4^x/2^x`) and no sum of them is in a denominator; `2^x*3^x`, `2^x/(1+4^x)` and powers together with exp, ln, sin or cos are not supported yet, and `simplify`/`differentiate` do not take them.

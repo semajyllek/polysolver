@@ -16,7 +16,7 @@ A comprehensive guide to how every algorithm, data structure, and module in poly
 8. [Canonicalization](#8-canonicalization)
 9. [Polynomial Factoring](#9-polynomial-factoring)
 10. [Equation Solving](#10-equation-solving)
-11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4)
+11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4, polynomial systems: §10.5)
 12. [CLI Pipeline](#12-cli-pipeline)
 
 ---
@@ -1235,6 +1235,22 @@ For compatibility, `Solutions` still exposes `irrational_roots` (doubles from th
 - **Text (`gbio.c`).** Each piece is read by the usual parser into a fraction over Q; a variable in a denominator is refused, and a number below is cleared. Every letter is a variable, ordered x first, then a to z (e and i are reserved by the parser). Output polynomials are primitive over Z with a positive leading coefficient, their terms in the chosen order.
 - **Certificate (`groebner_certified`).** Every input reduces to 0, every S-pair of the result reduces to 0 with no criterion, and no term of one basis polynomial is divisible by another's leading monomial. The property test certifies about 180 random bases per seed in all three orders. For systems with finitely many solutions, it also checks that the number of monomials under the staircase is the same in lex and grevlex.
 - **Benchmark (`tools/bench_groebner.py`, `bench/GROEBNER.md`).** Katsura-2..7 and Cyclic-3..6, generated from their definitions, and 20 seeded random systems, in grevlex (and lex up to 4 variables). Every basis is the same as SymPy's, compared exactly after both are written primitive. Katsura-6 takes 0.20 s against SymPy's 11.2 s, Cyclic-6 4.5 s against 46 s. Cyclic-7 is past the budget after 90 s; it needs F4 or modular methods.
+
+### 10.5 Polynomial systems (`polysys.h`, `polysys.c`, `gquot.h`, `gquot.c`)
+
+`solve "f1, f2, ..."` (a top-level comma, or any letter other than x) solves a system with finitely many solutions over C:
+
+1. **The grevlex basis** (§10.4). `[1]` means no solution; a variable with no pure power among the leading monomials means infinitely many, refused with that reason.
+2. **The quotient (`gquot.c`).** The standard monomials are found breadth first from 1 and sorted, D of them (at most 256). Normal forms become vectors of D rationals (`gp_normal_form`, which does not rescale, so it is linear). The multiplication matrices M_v hold NF(x_v·b_j) in column j and are built once.
+3. **A separating element.** The candidates are each variable, the last first, then Σ m^i·x_i for m = 2, 3, .... A candidate's minimal polynomial comes from the Krylov sequence M_t^k·e_1, by incremental Gaussian elimination that keeps each row's combination of powers. When it has degree D and is squarefree, Q[x]/I ≅ Q[t]/(q) is reduced, so I is radical, and each x_v = h_v(t) is M_v·e_1 expressed in the powers of t. x + y does not separate x² = y² = 2, while x + 2y does.
+4. **The radical,** only when no candidate works. Each variable's minimal polynomial is made squarefree and added (Seidenberg's lemma), and step 3 runs again. Multiplicities are dropped: `x^2, x*y, y^2` gives one point.
+5. **Components.** q is factored over Q (`factorize`).
+   - A linear factor gives a rational point.
+   - A quadratic gives two points: t = P ± R·√M and h_v mod p = a + b·t, so x_v = (a + b·P) ± b·R·√M, or complex ones with `i`.
+   - Degree 3 or more prints the h_v mod p and q in t, where t is named by its variable when it is one. Each real root's coordinates follow to 10 digits, the isolating interval refined 20 digits at a time until every h_v agrees at both ends to 10⁻¹⁴ relative (a degree-27 component's h_v carry thousand-digit coefficients). Then comes a count of the non-real roots.
+6. **Certificate.** For every factor p: each input f(h(t)) ≡ 0 and ℓ(h(t)) ≡ t mod p, by products reduced mod p one at a time (raising the unreduced h_v to powers first took 35 of Katsura-6's 39 s). The factors' degrees must also add up to D. A failure refuses the whole answer.
+
+Tests: rational points without shape position (`x^2-1, y^2-1`), a non-separating x + y, a triple point, infinitely many solutions, none, Cyclic-3's six complex points, and a quartic component. A property test builds systems from up to 4 known rational points (Π (x − a_k), y − L(x) with Lagrange's L) and checks that exactly those points come back. `tools/bench_polysys.py` (`bench/POLYSYS.md`) checks the counts against Katsura-n's 2^n, Cyclic-5's 70 and Bézout's bound for dense systems, and substitutes every printed point back at 50 digits (or 10 for decimals). All counts are right and all points satisfy their equations; Katsura-6 takes 16 s, Cyclic-5 0.16 s. SymPy's `solve_poly_system` runs past 60 s from Katsura-5 on, and returns too few solutions for many of the others.
 
 ---
 

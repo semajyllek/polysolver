@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Polynomial systems:** `solve "x^2 + y^2 - 1, x - y"` solves a system with finitely many solutions over C:
+  rational points and points in Q(√m) exactly, the others as `y = h(x), where q(x) = 0` with certified decimals of
+  the real ones and a count of the rest.
+  - **How** (new `polysys.c`, `gquot.c`): the grevlex basis, the quotient's multiplication matrices, a separating
+    linear form whose minimal polynomial (by a Krylov sequence) is squarefree of degree D, x_v = h_v(t), q factored
+    over Q; the radical (Seidenberg) only when no candidate separates, so multiplicities are dropped. Every component
+    is certified exactly (each equation ≡ 0 modulo the factor, degrees summing to the number of solutions).
+  - **Checks:** known cases (no shape position, a non-separating x + y, a triple point, Cyclic-3, a quartic), a
+    property test from known rational points, and `tools/bench_polysys.py` (`bench/POLYSYS.md`): every count right
+    (Katsura-2..6: 2^n; Cyclic-5: 70; dense systems: Bezout's bound) and every printed point satisfies its system;
+    Katsura-6 in 16 s, Cyclic-5 in 0.16 s, where SymPy's `solve_poly_system` runs past 60 s from Katsura-5 on.
+  - Infinitely many solutions, or more than 256, are refused with the reason.
+
 - **Gröbner bases:** `groebner "f1, f2, ..." [--order lex|grlex|grevlex]` gives the reduced Gröbner basis over Q,
   the first step toward solving polynomial systems.
   - **How** (new `groebner.h`, `gpoly.c`, `groebner.c`, `gbio.c`): Buchberger's algorithm over Q with monic

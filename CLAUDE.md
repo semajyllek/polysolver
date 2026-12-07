@@ -29,6 +29,7 @@ python3 tools/bench_rubi.py --fetch; python3 tools/bench_rubi.py   # Rubi's 72,6
 python3 tools/bench_rubi.py --params        # Rubi's problems with parameters, each specialized once: bench/RUBI-PARAMS.md (~11 min; --sample N)
 python3 tools/bench_rubi.py --symbolic      # the same problems with parameters kept: bench/RUBI-SYMBOLIC.md (cases judged at two specializations)
 python3 tools/bench_groebner.py             # Groebner bases beside SymPy (Katsura, Cyclic, random): bench/GROEBNER.md
+python3 tools/bench_polysys.py              # polynomial systems: counts and every point checked, beside SymPy: bench/POLYSYS.md
                                             # each table also gives answer size: leaf counts beside Rubi's, within 2x (Abbasi's grade A) or larger
 ./test_symbolic_solver  # Run all tests (assert-based, exits on first failure)
                         # unit tests: tests/test_symbolic_solver.c; regression + property tests: tests/test_properties.c
@@ -69,6 +70,7 @@ CLI usage:
 ./polysolver integrate "(a+b*x^2)^(9/2)/x^12" --simplify   # answers rewritten shorter (Rubi's forms), each rewrite checked
 ./polysolver solve "x^3 - 6x^2 + 11x - 6"
 ./polysolver groebner "x^2 + y^2 - 1, x - y" --order grevlex   # reduced Groebner basis over Q (lex by default)
+./polysolver solve "x^2 + y^2 - 1, x - y"         # a polynomial system: its solutions over C, exact or certified decimals
 ./polysolver solve_system "[[1,2],[3,4]]" "[5,11]"
 ./polysolver det "[[1,2],[3,4]]"
 ./polysolver inverse "[[1,2],[3,4]]"
@@ -96,7 +98,7 @@ Symbolic algebra engine, layered bottom-up (INTERNALS.md has the details):
 
 8. **Linear algebra** (`matrix.c/h`): dense row-major `Matrix` of `Rational`; Gaussian elimination to RREF; solve, det, inverse, rank; bracket-notation parser using the exact literal parser.
 
-9. **Gröbner bases** (`groebner.h`, `gpoly.c`, `groebner.c`, `gbio.c`): `GPoly` of `GTerm` (mpq coefficient, exponent vector over at most 24 variables, total degree) in lex, grlex or grevlex; Buchberger over Q with monic polynomials (f − c·m·g; fraction-free over Z swelled), each new polynomial fully reduced, pairs by sugar in degree orders and by least lcm (normal strategy) in lex, Gebauer–Möller's update (new pairs pruned by proper lcm division and coprime leading monomials, old ones by the chain criterion), interreduced and sorted at the end; a deterministic budget (20,000 pairs, 20,000 terms, 200,000 bits) refuses, never a partial basis; `groebner_certified` checks every input and S-pair reduces to 0 and the basis is reduced. Every letter is a variable, x first then a .. z; output primitive over Z. `tools/bench_groebner.py` compares bases exactly with SymPy (`bench/GROEBNER.md`).
+9. **Gröbner bases** (`groebner.h`, `gpoly.c`, `groebner.c`, `gbio.c`): `GPoly` of `GTerm` (mpq coefficient, exponent vector over at most 24 variables, total degree) in lex, grlex or grevlex; Buchberger over Q with monic polynomials (f − c·m·g; fraction-free over Z swelled), each new polynomial fully reduced, pairs by sugar in degree orders and by least lcm (normal strategy) in lex, Gebauer–Möller's update (new pairs pruned by proper lcm division and coprime leading monomials, old ones by the chain criterion), interreduced and sorted at the end; a deterministic budget (20,000 pairs, 20,000 terms, 200,000 bits) refuses, never a partial basis; `groebner_certified` checks every input and S-pair reduces to 0 and the basis is reduced. Every letter is a variable, x first then a .. z; output primitive over Z. `tools/bench_groebner.py` compares bases exactly with SymPy (`bench/GROEBNER.md`). Systems (`polysys.c`, `gquot.c`): `solve` with a list (or letters other than x) takes the grevlex basis, refuses infinitely many solutions, builds the multiplication matrices of the quotient (at most 256 standard monomials), finds a separating linear form (variables, then Σ m^i·x_i) whose Krylov minimal polynomial is squarefree of degree D (else the radical by Seidenberg's lemma first, multiplicities dropped), writes x_v = h_v(t), factors q over Q into rational points, points in Q(√m), or `y = h(x), where q(x) = 0` with decimals refined until every coordinate settles; each factor certified exactly (inputs ≡ 0 and ℓ(h) ≡ t mod p, degrees summing to D). `tools/bench_polysys.py` → `bench/POLYSYS.md`.
 
 ## Key Design Invariants
 

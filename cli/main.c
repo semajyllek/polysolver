@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <math.h>
 #include "parser.h"
 #include "expression.h"
@@ -16,6 +17,7 @@
 #include "paramint.h"
 #include "answersimp.h"
 #include "groebner.h"
+#include "polysys.h"
 
 static bool simplify_answers;   // --simplify: answers rewritten shorter (answersimp.c)
 
@@ -28,7 +30,7 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "  integrate     - Integrate the expression (add bounds a b for a definite integral; inf/-inf allowed;\n");
     fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases; --simplify writes\n");
     fprintf(stderr, "                  the answers shorter, as Rubi would)\n");
-    fprintf(stderr, "  solve         - Solve polynomial equation (= 0)\n");
+    fprintf(stderr, "  solve         - Solve polynomial equation (= 0); a list \"f1, f2, ...\" solves the system\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
     fprintf(stderr, "  groebner      - Reduced Groebner basis: groebner \"f1, f2, ...\" [--order lex|grlex|grevlex]\n");
     fprintf(stderr, "                  (every letter a variable, x first, then a .. z; lex by default)\n");
@@ -246,6 +248,39 @@ static int without_simplify_flag(int argc, char* argv[]) {
     return kept;
 }
 
+// whether text is a list "f1, f2" or "[...]": a comma outside parentheses
+static bool is_list(const char* text) {
+    int depth = 0;
+    for (const char* c = text; *c; c++) {
+        if (*c == '(') depth++;
+        else if (*c == ')') depth--;
+        else if ((*c == ',' && depth == 0) || *c == '[') return true;
+    }
+    return false;
+}
+
+// whether text names a letter other than x outside function names (y in "x*y"): then solve takes it as a system
+static bool has_other_letters(const char* text) {
+    for (const char* c = text; *c; c++) {
+        if (!isalpha((unsigned char)*c)) continue;
+        int n = 0;
+        while (isalpha((unsigned char)c[n])) n++;
+        if (n == 1 && *c != 'x' && *c != 'e' && *c != 'i') return true;
+        c += n - 1;
+    }
+    return false;
+}
+
+// solve "f1, f2, ...": the solutions, one point per line, or why not
+static int handle_polysys(const char* text) {
+    const char* why = NULL;
+    char* out = solve_polynomial_system(text, &why);
+    if (!out) { fprintf(stderr, "Error: %s.\n", why); return 1; }
+    printf("%s\n", out);
+    free(out);
+    return 0;
+}
+
 // the order named on the command line; false for an unknown name
 static bool order_named(const char* name, MonoOrder* order) {
     if (strcmp(name, "lex") == 0) *order = ORDER_LEX;
@@ -292,6 +327,9 @@ int main(int argc, char* argv[]) {
 
     // groebner "f1, f2, ..." [--order lex|grlex|grevlex]
     if (strcmp(action, "groebner") == 0) return handle_groebner(argc, argv);
+
+    // solve "f1, f2, ...": a polynomial system (a comma at the top level), its solutions over C
+    if (strcmp(action, "solve") == 0 && argc == 3 && (is_list(argv[2]) || has_other_letters(argv[2]))) return handle_polysys(argv[2]);
 
     // solve_system needs 4 args: program action matrix vector
     if (strcmp(action, "solve_system") == 0) {

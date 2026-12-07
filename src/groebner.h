@@ -56,6 +56,7 @@ typedef struct {
 // false with out->reason when it is past the budget
 bool  groebner_basis(const GRing* r, const GPoly* inputs, int n, GBasis* out);
 GPoly gp_reduce(const GRing* r, const GPoly* f, const GPoly* basis, int n);   // f's normal form (monic)
+GPoly gp_normal_form(const GRing* r, const GPoly* f, const GPoly* basis, int n);   // the same, not rescaled (linear)
 bool  groebner_certified(const GRing* r, const GPoly* inputs, int n, const GBasis* g);   // every input and S-pair → 0, reduced
 void  free_basis(GBasis* g);
 

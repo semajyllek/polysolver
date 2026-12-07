@@ -31,6 +31,7 @@
 #include "paramint.h"
 #include "answersimp.h"
 #include "groebner.h"
+#include "polysys.h"
 #include "pfrac.h"
 #include "strbuf.h"
 #include <complex.h>
@@ -679,6 +680,70 @@ static void test_reg_groebner(void) {
     expect_str(basis_str("x*y - 1, x, y", ORDER_GREVLEX), "[1]");                // the unit ideal
     expect_str(basis_str("[2*x + 4*y - 2, x - y + 1/2]", ORDER_LEX), "[x, 2*y - 1]");   // linear: x = 0, y = 1/2 (RREF), denominators cleared
     printf("  test_reg_groebner PASSED (5 bases)\n");
+}
+
+// polynomial systems: rational points without shape position, x + y not separating x² = y² = 2, a triple point,
+// infinitely many solutions, none, cyclic-3's six complex points, a quartic's component with decimals
+static void test_reg_polysys(void) {
+    const char* why = NULL;
+    expect_str(solve_polynomial_system("x^2 + y^2 - 1, x - y", &why), "x = -1/2*sqrt(2), y = -1/2*sqrt(2)\nx = 1/2*sqrt(2), y = 1/2*sqrt(2)");
+    expect_str(solve_polynomial_system("x^2-1, y^2-1", &why), "x = -1, y = -1\nx = 1, y = -1\nx = -1, y = 1\nx = 1, y = 1");
+    char* two = solve_polynomial_system("x^2-2, y^2-2", &why);              // four points in Q(√2)
+    assert(two && strstr(two, "x = sqrt(2), y = -sqrt(2)") && strstr(two, "x = -sqrt(2), y = -sqrt(2)"));
+    free(two);
+    expect_str(solve_polynomial_system("x^2, x*y, y^2", &why), "x = 0, y = 0");   // multiplicity 3, one point
+    assert(!solve_polynomial_system("x*y", &why) && strstr(why, "infinitely many"));
+    expect_str(solve_polynomial_system("x*y - 1, x", &why), "no solutions");
+    char* cyclic = solve_polynomial_system("x+y+z, x*y+y*z+z*x, x*y*z-1", &why);
+    int lines = 1;
+    for (const char* c = cyclic; *c; c++) lines += *c == '\n';
+    assert(cyclic && lines == 6 && strstr(cyclic, "x = 1, y = -1/2 + 1/2*sqrt(3)*i, z = -1/2 - 1/2*sqrt(3)*i"));
+    free(cyclic);
+    expect_str(solve_polynomial_system("x^2+y^2-1, x^2-y", &why),
+               "y = x^2, where x^4 + x^2 - 1 = 0\n  x ~ -0.7861513777, y ~ 0.6180339887\n  x ~ 0.7861513777, y ~ 0.6180339887\n  (2 non-real solutions)");
+    printf("  test_reg_polysys PASSED (8 systems)\n");
+}
+
+// systems with known rational points: Π (x − a_k) and y − L(x), L interpolating b_k at the distinct a_k; every
+// point is found, and nothing else
+static void test_prop_polysys(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0x6a09e667f3bcc909ULL;
+    int found = 0;
+    for (int trial = 0; trial < TRIALS; trial++) {
+        int m = (int)rnd(1, 4);
+        long a[4], b[4];
+        for (int k = 0; k < m; k++) {
+            bool fresh;
+            do { a[k] = rnd(-5, 5); fresh = true; for (int j = 0; j < k; j++) fresh = fresh && a[j] != a[k]; } while (!fresh);
+            b[k] = rnd(-5, 5);
+        }
+        StrBuf sb = sb_new();                           // Π (x − a_k), then y − Σ b_k·Π_{j≠k} (x − a_j)/(a_k − a_j)
+        for (int k = 0; k < m; k++) sb_appendf(&sb, "%s(x - (%ld))", k ? "*" : "", a[k]);
+        sb_append(&sb, ", y");
+        for (int k = 0; k < m; k++) {
+            long den = 1;
+            for (int j = 0; j < m; j++) if (j != k) den *= a[k] - a[j];
+            sb_appendf(&sb, " - (%ld)/(%ld)", b[k], den);
+            for (int j = 0; j < m; j++) if (j != k) sb_appendf(&sb, "*(x - (%ld))", a[j]);
+        }
+        char* text = sb_finish(&sb);
+        const char* why = NULL;
+        char* out = solve_polynomial_system(text, &why);
+        assert(out);
+        int lines = 1;
+        for (const char* c = out; *c; c++) lines += *c == '\n';
+        assert(lines == m);
+        for (int k = 0; k < m; k++) {
+            char point[64];
+            snprintf(point, sizeof point, "x = %ld, y = %ld", a[k], b[k]);
+            assert(strstr(out, point));
+            found++;
+        }
+        free(out); free(text);
+    }
+    rng_state = outer;
+    printf("  test_prop_polysys PASSED (%d points found)\n", found);
 }
 
 // a random polynomial in x, y (and z), small degree and coefficients, as text
@@ -5233,6 +5298,7 @@ void run_property_tests(void) {
     RUN(test_prop_params);
     RUN(test_prop_mpoly_gcd);
     RUN(test_prop_groebner);
+    RUN(test_prop_polysys);
     RUN(test_prop_mpoly_gcd_modular);
     RUN(test_reg_param_integrals);
     RUN(test_prop_param_integrals);
@@ -5278,6 +5344,7 @@ void run_property_tests(void) {
     RUN(test_reg_answer_cost_and_check);
     RUN(test_reg_answer_simplify);
     RUN(test_reg_groebner);
+    RUN(test_reg_polysys);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

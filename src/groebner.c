@@ -35,7 +35,7 @@ static void eliminate(const GRing* r, GPoly* f, int i, const GPoly* g) {
     mpq_clear(c);
 }
 
-// f reduced: leading terms only (top) or every term (full), made monic
+// f reduced: leading terms only (top) or every term (full); not rescaled (the normal form is linear in f)
 static bool reduce(const GRing* r, GPoly* f, const GPoly* basis, const bool* active, int n, bool full) {
     int i = 0;
     while (i < f->n) {
@@ -44,13 +44,17 @@ static bool reduce(const GRing* r, GPoly* f, const GPoly* basis, const bool* act
         eliminate(r, f, i, &basis[k]);
         if (f->n > MAX_TERMS || gp_coefficient_bits(f) > MAX_BITS) return false;
     }
-    gp_monic(f);
     return true;
 }
 
 GPoly gp_reduce(const GRing* r, const GPoly* f, const GPoly* basis, int n) {
-    GPoly g = gp_copy(f);
+    GPoly g = gp_normal_form(r, f, basis, n);
     gp_monic(&g);
+    return g;
+}
+
+GPoly gp_normal_form(const GRing* r, const GPoly* f, const GPoly* basis, int n) {
+    GPoly g = gp_copy(f);
     reduce(r, &g, basis, NULL, n, true);
     return g;
 }
@@ -200,6 +204,7 @@ static void interreduced(const GRing* r, State* s, GBasis* out) {
         GPoly f = kept[k];
         kept[k] = gp_zero();
         reduce(r, &f, kept, NULL, n, true);
+        gp_monic(&f);
         kept[k] = f;
     }
     for (int a = 0; a < n; a++)                         // descending leading monomials
@@ -224,6 +229,7 @@ bool groebner_basis(const GRing* r, const GPoly* inputs, int n, GBasis* out) {
         f.sugar = f.n ? f.t[0].deg : 0;
         for (int i = 1; i < f.n; i++) if (f.t[i].deg > f.sugar) f.sugar = f.t[i].deg;
         reduce(r, &f, s.polys, s.active, s.n, false);
+        gp_monic(&f);
         if (f.n == 0) { gp_free(&f); continue; }
         update(r, &s, add_poly(&s, f), &B);
     }
@@ -236,6 +242,7 @@ bool groebner_basis(const GRing* r, const GPoly* inputs, int n, GBasis* out) {
         h.sugar = p.sugar;
         if (!reduce(r, &h, s.polys, s.active, s.n, true)) { gp_free(&h); ok = false; out->reason = "coefficients or terms past the budget"; break; }
         if (h.n == 0) { gp_free(&h); continue; }
+        gp_monic(&h);
         update(r, &s, add_poly(&s, h), &B);
     }
     if (ok) interreduced(r, &s, out);
