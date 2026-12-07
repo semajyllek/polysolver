@@ -1,13 +1,13 @@
 # Rubi benchmark
 
-polysolver 0.1.0 (a9cb8ae) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
+polysolver 0.1.0 (e1460eb) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
 
 *ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). *solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is an honest refusal; *rejected* is input the parser or simplifier does not take (such as 2^x). *real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both non-elementary verdicts.
 
 | group | problems | ours | solved | nonelementary | nonelementary-unconfirmed | unsupported | rejected | timeout | wrong | wrong-nonelementary | real-nowhere | unchecked | answered % | CPU s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0 Independent test suites / Apostol Problems | 175 | 138 | 131 | 0 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 0.4 |
-| 0 Independent test suites / Bondarenko Problems | 35 | 34 | 18 | 10 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.1 |
+| 0 Independent test suites / Bondarenko Problems | 35 | 34 | 18 | 10 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.2 |
 | 0 Independent test suites / Bronstein Problems | 14 | 14 | 9 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 79 | 0.0 |
 | 0 Independent test suites / Charlwood Problems | 50 | 50 | 41 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.2 |
 | 0 Independent test suites / Hearn Problems | 284 | 173 | 156 | 8 | 1 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 0.6 |
@@ -18,7 +18,7 @@ polysolver 0.1.0 (a9cb8ae) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s
 | 0 Independent test suites / Timofeev Problems | 705 | 551 | 485 | 9 | 0 | 56 | 0 | 0 | 0 | 0 | 1 | 0 | 90 | 2.1 |
 | 0 Independent test suites / Welz Problems | 99 | 59 | 39 | 1 | 0 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 4.2 |
 | 0 Independent test suites / Wester Problems | 9 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 5359 | 4919 | 181 | 0 | 259 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 23.9 |
+| 1 Algebraic functions | 25876 | 5359 | 4919 | 181 | 0 | 259 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 23.8 |
 | 2 Exponentials | 965 | 142 | 94 | 13 | 3 | 32 | 0 | 0 | 0 | 0 | 0 | 0 | 77 | 0.4 |
 | 3 Logarithms | 3088 | 119 | 81 | 14 | 5 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 84 | 0.4 |
 | 4 Trig functions | 22634 | 691 | 585 | 18 | 8 | 80 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 2.8 |
@@ -37,6 +37,6 @@ Answer size (leaf count beside Rubi's, 7517 solved answers where both read): 673
 | polysolver | 885 | - | 48 | 0 | 0 | 0 | 67 |
 | SymPy | 539 | 8 | - | 17 | 9 | 6 | 421 |
 
-CPU on the sample: polysolver 4.3 s, SymPy 3636 s (less 0.21 s of Python start-up a call); 124 of SymPy's no answers are timeouts.
+CPU on the sample: polysolver 4.3 s, SymPy 3637 s (less 0.21 s of Python start-up a call); 124 of SymPy's no answers are timeouts.
 
 SymPy's wrong answers: `x^4/(1 + x^8)`, `1/(x^3*sqrt(9 - 4*x^2))`, `x^0/(3 + 4*x^3 + x^6)`, `1/(x^2*(1 + x^8))`, `x^0/(1 + x^8)`, `1/(x^5*(3 + 4*x^3 + x^6))`, `1/(x^4*(-2 + 3*x^2)^(1/4))`, `1/((1 - 2*x)^(3/2)*(3 + 5*x))`, `x^2/(1 + x^8)`, `(1 + x^4)/(1 + 3*x^4 + x^8)`, `1/((1 - 2*x)^(5/2)*(3 + 5*x)^2)`, `(3 + 5*x)^2/sqrt(1 - 2*x)`, `(1 - 2*x)^(3/2)/(3 + 5*x)`, `1/(x^4*(1 - x^4 + x^8))`, `1/(x^5*sqrt(-9 + 4*x^2))`, `x^4/(-2 + 3*x^2)^(1/4)`, `(-1 + sqrt(3) + x)/sqrt(-1 + x^3)`
