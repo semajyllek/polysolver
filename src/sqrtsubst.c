@@ -254,7 +254,7 @@ static RischResult integrate_in_u(const Expr* g) {
 }
 
 // p(u) for u = sqrt(L): A(x) + B(x)·sqrt(L), u^(2k) = L^k
-static Expr* poly_in_root(const Polynomial* p, const void* Lv) {
+Expr* sqrt_poly_in_root(const Polynomial* p, const void* Lv) {
     const Polynomial* L = Lv;
     Polynomial *A = create_polynomial(), *B = create_polynomial();
     for (const Term* t = p->head; t; t = t->next) {
@@ -287,7 +287,7 @@ static RischResult back_in_x(RischResult r, Expr* (*back_of)(const Expr*, const 
     return (RischResult){ RISCH_OK, back, NULL };
 }
 
-static Expr* root_back(const Expr* F, const void* L) { return expr_map_polys(F, poly_in_root, L); }
+static Expr* root_back(const Expr* F, const void* L) { return expr_map_polys(F, sqrt_poly_in_root, L); }
 static Expr* log_back(const Expr* F, const void* U) { return expr_subst_x(F, U); }
 
 static RischResult through_root(const Expr* f, const Polynomial* L) {

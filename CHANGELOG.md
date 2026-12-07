@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Elliptic integrals of cubics with one rational root and a complex pair** (`sqrt(x)` beside `a + b*x^2`,
+  `sqrt(7+11*x)/(2+5*x^2)^(5/2)`, `1/sqrt(x^3+1)`): u = √(±(x − r)) turns them into the even quartics above, and the
+  answer comes back in x (fractions reduced, roots as written), checked numerically. Rubi's suite: 7,564 solved without
+  parameters (7,498 before) and 36,824 with them specialized (36,323 before), 0 wrong; the new answers at a median of
+  about 0.4 of Rubi's size, 498 of the 502 specialized ones within twice it.
+
 - **Elliptic integrals of A + B·x² + C·x⁴ with C/A not a square** (and B > 0 with real roots in x², wherever the
   radicand is positive on the whole line): the reduction stays over Q with the kinds 1, x², x, and ∫ 1/ρ, ∫ x²/ρ are
   put back in Rubi's form with constants in (A·C)^(1/4) (`1/sqrt(2+3*x^4)` is

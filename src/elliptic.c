@@ -1,6 +1,7 @@
 // Elliptic integrals of the first and second kind (elliptic.h): ∫ (A + B·ρ) dx where ρ is the product of the
 // integrand's square roots as written and ρ² = U is a cubic with three rational roots, or a biquadratic
-// C·(x² − p)·(x² − q) with rational p ≠ q, both nonzero, or A + B·x² + C·x⁴ positive on the whole line (φ = 2·atan(q·x)).
+// C·(x² − p)·(x² − q) with rational p ≠ q, both nonzero, or A + B·x² + C·x⁴ positive on the whole line (φ = 2·atan(q·x)),
+// or a cubic with one rational root and a complex pair (through u = √(±(x − r)), at the end).
 //
 // Legendre's data: a rational function w with values in (0, 1) on a bounded interval of U > 0 (or a whole half-line
 // or line when there is none), and m, such that 4·w·(1 − w)·(1 − m·w)/(w'²·U) is a positive constant (checked
@@ -946,7 +947,171 @@ static bool legendre_for(const Polynomial* U, Legendre* L) {
     return ok;
 }
 
+// --- a cubic with one rational root r and a complex pair: u = √L, L = ±(x − r), gives an even quartic in u ---
+//
+// U = L·Q̃ with Q̃ > 0 on the line, so the integrand is real exactly where L > 0, and there ρ = σ·√L·√Q̃ (σ = ±1, read
+// at L = 1). With x = X(u) = (u² − b)/a (L = a·x + b), √L = u and dx = (2u/a)·du, B·ρ·dx = σ·(2/a)·u²·B(X)·√(Q̃(X)) du:
+// Q̃(X(u)) is an even quartic positive on the line, the case above. The answer in u is put back with u = √L
+// (u^(2k) = L^k) and checked numerically.
+
+// p(X) by Horner
+static Polynomial* composed(const Polynomial* p, const Polynomial* X) {
+    Polynomial* acc = create_polynomial();
+    for (int k = polynomial_degree(p); k >= 0; k--) {
+        Rational c;
+        rat_init(&c);
+        poly_coeff(&c, p, k);
+        Polynomial* t = poly_multiply(acc, X), *ck = poly_constant(&c), *s = poly_add(t, ck);
+        free_polynomial(acc); free_polynomial(t); free_polynomial(ck);
+        acc = s;
+        rat_clear(&c);
+    }
+    return acc;
+}
+
+// L = ±(x − r) for U = (x − r)·Q with Q quadratic of negative discriminant (the sign making U/L > 0); NULL otherwise
+static Polynomial* rational_root_line(const Polynomial* U) {
+    if (polynomial_degree(U) != 3) return NULL;
+    Factorization* fz = factorize(U);
+    Polynomial* L = NULL;
+    bool shape = fz && fz->count == 2 && fz->multiplicities[0] == 1 && fz->multiplicities[1] == 1;
+    for (int i = 0; shape && i < 2; i++) {
+        const Polynomial* line = fz->factors[i], *quad = fz->factors[1 - i];
+        if (polynomial_degree(line) != 1 || polynomial_degree(quad) != 2) continue;
+        Rational lead, c;
+        rat_init(&lead); rat_init(&c);
+        poly_coeff(&lead, U, 3);
+        poly_coeff(&c, line, 1);
+        rat_div(&c, &lead, &c);                         // U/line has the sign of c everywhere: L = sign(c)·line
+        Rational unit = rat_from_si(mpq_sgn(c.val) < 0 ? -1 : 1, 1);
+        L = poly_scale(line, &unit);                    // the written factor, primitive: √(11x + 7), not √(x + 7/11)
+        rat_clear(&lead); rat_clear(&c); rat_clear(&unit);
+    }
+    if (fz) free_factorization(fz);
+    return L;
+}
+
+static Expr* integrate_elliptic_inner(const Expr* f, const char** why);
+
+// Σ c_k·L^((k − parity)/2) over the terms of p with k ≡ parity (mod 2): p's even part (parity 0) or odd part over u
+static Polynomial* parity_part_in_L(const Polynomial* p, const Polynomial* L, int parity) {
+    Polynomial* acc = create_polynomial();
+    for (const Term* t = p->head; t; t = t->next) {
+        if (t->exponent % 2 != parity) continue;
+        Polynomial* Lk = poly_pow(L, (unsigned)(t->exponent - parity) / 2), *c = poly_scale(Lk, &t->coeff), *s = poly_add(acc, c);
+        free_polynomial(acc); free_polynomial(Lk); free_polynomial(c);
+        acc = s;
+    }
+    return acc;
+}
+
+// (n/d)·r written n·r/d (r alone for n = 1), r taken
+static Expr* times_root_over(const QFn* q, Expr* r) {
+    if (polynomial_degree(q->den) <= 0) return create_mul(fraction_expr(q), r);
+    Rational n;
+    rat_init(&n);
+    bool unit = polynomial_degree(q->num) == 0 && (poly_coeff(&n, q->num, 0), rat_is_one(&n));
+    rat_clear(&n);
+    Expr* top = unit ? r : create_mul(create_poly_expr(poly_copy(q->num)), r);
+    return create_div(top, create_poly_expr(poly_copy(q->den)));
+}
+
+// num/den in u = √L as A/D + (B/D)·√L, each fraction reduced (den even in u); otherwise num and den apart
+static Expr* root_fraction(const Polynomial* num, const Polynomial* den, const void* Lv) {
+    const Polynomial* L = Lv;
+    if (!den) return sqrt_poly_in_root(num, L);
+    Polynomial* odd_den = parity_part_in_L(den, L, 1);
+    bool even = poly_is_zero(odd_den);
+    free_polynomial(odd_den);
+    if (!even) return create_div(sqrt_poly_in_root(num, L), sqrt_poly_in_root(den, L));
+    Polynomial* D = parity_part_in_L(den, L, 0);
+    QFn A = qfn_from(parity_part_in_L(num, L, 0), poly_copy(D)), B = qfn_from(parity_part_in_L(num, L, 1), D);
+    Expr* out = poly_is_zero(A.num) ? NULL : fraction_expr(&A);
+    if (!poly_is_zero(B.num)) out = plus(out, times_root_over(&B, create_sqrt(create_poly_expr(poly_copy(L)))));
+    qfn_free(&A); qfn_free(&B);
+    return out ? out : create_const(0);
+}
+
+// each √(c·Q) (c > 0) written r·√s·√Q, c = r²·s; e taken
+static Expr* rescaled_roots(Expr* e, const QFn* Q) {
+    Rational c;
+    rat_init(&c);
+    if (e->type == EXPR_SQRT && e->fn_arg->type == EXPR_POLY && positive_multiple(e->fn_arg->poly, Q, &c) && !rat_is_one(&c)) {
+        Rational r;
+        long sq;
+        rat_init(&r);
+        square_part(&c, &r, &sq);
+        Expr* root = create_sqrt(fraction_expr(Q)), *k = create_const_rat(&r);
+        if (sq != 1) k = create_mul(k, create_sqrt(create_const(sq)));
+        free_expr(e);
+        e = create_mul(k, root);
+        rat_clear(&r);
+    } else if (e->type == EXPR_BINOP) {
+        e->binop.left = rescaled_roots(e->binop.left, Q);
+        e->binop.right = rescaled_roots(e->binop.right, Q);
+    } else if (e->type == EXPR_NEG) e->operand = rescaled_roots(e->operand, Q);
+    rat_clear(&c);
+    return e;
+}
+
+static Expr* elliptic_in_root(const Split* sp, const Polynomial* L, const char** why) {
+    Rational a, b, at, zero;
+    rat_init(&a); rat_init(&b); rat_init(&at); rat_init(&zero);
+    poly_coeff(&a, L, 1); poly_coeff(&b, L, 0);
+    rat_set_si(&at, 1, 1); rat_sub(&at, &at, &b); rat_div(&at, &at, &a);   // L = 1
+    Expr* rho = sqf_root_expr(&sp->c, sp->full);
+    int phase = phase_at(rho, &at), sigma = phase == 0 ? 1 : phase == 2 ? -1 : 0;
+    free_expr(rho);
+    Expr* out = NULL;
+    if (sigma) {
+        Rational inv_a, minus_b, scale;
+        rat_init(&inv_a); rat_init(&minus_b); rat_init(&scale);
+        mpq_inv(inv_a.val, a.val); rat_neg(&minus_b, &b); rat_mul(&minus_b, &minus_b, &inv_a);
+        Polynomial* X = quadratic(&minus_b, NULL, &inv_a);                    // (u² − b)/a
+        Polynomial* Q = poly_divide(sp->U, L), *W = composed(Q, X);
+        const QFn* B = &sp->s.c[sp->full];
+        Polynomial* num = composed(B->num, X), *den = composed(B->den, X), *u2 = monomial_poly(2);
+        rat_set_si(&scale, 2 * sigma, 1); rat_mul(&scale, &scale, &inv_a);   // σ·2/a·u²
+        Polynomial* top0 = poly_multiply(num, u2), *top = poly_scale(top0, &scale);
+        Expr* g = create_mul(create_rational_fn(top, poly_copy(den)), create_sqrt(create_poly_expr(poly_copy(W))));
+        Expr* G = integrate_elliptic_inner(g, why);
+        if (G) {
+            Polynomial* Q0 = poly_primitive_part(Q);       // roots of multiples of Q written over its primitive part
+            QFn Qq = qfn_poly(Q0);
+            free_polynomial(Q0);
+            Expr* back = rescaled_roots(expr_map_fractions(G, root_fraction, L), &Qq);
+            qfn_free(&Qq);
+            out = plus(rational_part(&sp->s.c[0]), back);
+            free_expr(G);
+        }
+        free_expr(g);
+        free_polynomial(X); free_polynomial(Q); free_polynomial(W); free_polynomial(num); free_polynomial(den);
+        free_polynomial(u2); free_polynomial(top0);
+        rat_clear(&inv_a); rat_clear(&minus_b); rat_clear(&scale);
+    } else *why = "the sign of the written roots is not settled";
+    rat_clear(&a); rat_clear(&b); rat_clear(&at); rat_clear(&zero);
+    return out;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
+    Expr* F = integrate_elliptic_inner(f, why);
+    if (F || *why != NOT_HANDLED) return F;
+    Split sp;
+    if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
+    Polynomial* L = rational_root_line(sp.U);
+    *why = NOT_HANDLED;
+    if (L) {
+        const char* inner = NULL;
+        F = elliptic_in_root(&sp, L, &inner);
+        if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the answer in u = sqrt(x - r) does not differentiate back"; }
+        if (!F && inner) *why = inner;
+        free_polynomial(L);
+    }
+    split_free(&sp);
+    return F;
+}
+
+static Expr* integrate_elliptic_inner(const Expr* f, const char** why) {
     Split sp;
     if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
     Legendre L;

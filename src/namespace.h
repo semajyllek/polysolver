@@ -664,6 +664,7 @@
 #define sqrt_pair_mul psi_sqrt_pair_mul
 #define sqrt_pair_of psi_sqrt_pair_of
 #define sqrt_pair_power psi_sqrt_pair_power
+#define sqrt_poly_in_root psi_sqrt_poly_in_root
 #define sqrt_real_at psi_sqrt_real_at
 #define sqrt_shape psi_sqrt_shape
 #define sqrt_shape_free psi_sqrt_shape_free

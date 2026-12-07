@@ -948,12 +948,13 @@ static void test_prop_elliptic(void) {
                                     "1/(sqrt(%3$ld - x^2)*sqrt(x^2 - %1$ld))",
                                     "(%6$ld*(x^2 - %3$ld)*(x^2 - %1$ld))^(3/2)",
                                     "(%4$ld + x^2)/sqrt(%5$ld + %4$ld*x^2 + %5$ld*x^4)",     // complex roots: |p0| < 2·p1
-                                    "(%4$ld + x^2)/sqrt(%5$ld + %4$ld*x^2 + 3*%5$ld*x^4)" }; // C/A = 3: constants in (A·C)^(1/4)
+                                    "(%4$ld + x^2)/sqrt(%5$ld + %4$ld*x^2 + 3*%5$ld*x^4)",   // C/A = 3: constants in (A·C)^(1/4)
+                                    "(%4$ld + x)/sqrt(%6$ld*(x - %1$ld)*(%5$ld + x^2))" };   // one rational root: u = √(±(x − r1))
     int answered = 0, points = 0;
     for (int trial = 0; trial < TRIALS; trial++) {
         long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
-        int shape = trial % 11;
-        bool whole_line = shape >= 9;                       // a + b·x² + c·x⁴ > 0 everywhere
+        int shape = trial % 12;
+        bool whole_line = shape >= 9;                       // a + b·x² + c·x⁴ > 0 everywhere; the last real on a half-line
         if (shape >= 6 && shape <= 8 && r1 == 0) r1 = -1;   // x² − 0 would square x
         if (shape >= 6 && shape <= 8 && r3 == 0) r3 = 1;
         char text[200];
@@ -963,11 +964,11 @@ static void test_prop_elliptic(void) {
         const char* why = NULL;
         Expr* F = integrate_elliptic(f, &why);
         if (F) {
-            int n = matches_on(F, f, whole_line ? -4.0 : (double)r1 - 1, whole_line ? 4.0 : (double)r3 + 1);
+            int n = matches_on(F, f, whole_line ? (shape == 11 ? -8.0 : -4.0) : (double)r1 - 1, whole_line ? 4.0 : (double)r3 + 1);
             if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }
             assert(n >= 2);
             Expr* negated = create_neg(expr_copy(F));
-            assert(matches_on(negated, f, whole_line ? -4.0 : (double)r1 - 1, whole_line ? 4.0 : (double)r3 + 1) < 0);   // the check catches a sign
+            assert(matches_on(negated, f, whole_line ? (shape == 11 ? -8.0 : -4.0) : (double)r1 - 1, whole_line ? 4.0 : (double)r3 + 1) < 0);   // the check catches a sign
             free_expr(negated);
             answered++; points += n;
             free_expr(F);

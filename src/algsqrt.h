@@ -114,6 +114,7 @@ RischResult integrate_sqrt_parts(const Expr* integrand);              // sqrtpar
 RischResult integrate_ln_parts(const Expr* integrand);                // sqrtparts.c: ln terms only (the exp/trig path)
 RischResult integrate_arc_parts(const Expr* integrand);               // sqrtparts.c: B·arc(g) by parts (arcsubst.c's fallback)
 RischResult integrate_sqrt_substituted(const Expr* f);                 // sqrtsubst.c: u = sqrt(a·x + b) or ln(x)
+Expr* sqrt_poly_in_root(const Polynomial* p, const void* L);           // p(u) for u = sqrt(L): A(x) + B(x)·sqrt(L)
 // sqrtsubst.c: ∫ f through u = c + d·x (c ≠ 0) when every exp/sin/cos argument is a multiple of it; false (out
 // untouched) when that does not apply
 bool integrate_sqrt_shifted(const Expr* f, RischResult* out);
