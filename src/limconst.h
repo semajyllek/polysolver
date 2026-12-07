@@ -14,12 +14,24 @@ enum { CF_MAX_SYMBOLS = 20 };
 
 extern const char* const CF_NOT_REAL;           // a fractional power of a negative constant: not real there
 
-typedef enum { CF_EXP, CF_PI, CF_LN, CF_TAN } ConstKind;
+typedef enum { CF_EXP, CF_PI, CF_LN, CF_TAN, CF_ATOM } ConstKind;
+
+// Gruntz's coefficients (limlower.c): functions of x of a slower class than the series variable ω. x is the
+// fraction's own x and each other function a letter (an atom) for exp, ln, tan(·/2), atan or a q-th root of a
+// coefficient; signs are eventual ones as x → +∞, found by the hook (a recursive limit)
+typedef enum { ATOM_EXP, ATOM_LN, ATOM_TAN_HALF, ATOM_ATAN, ATOM_ROOT } AtomKind;
+
+typedef struct {
+    int (*sign)(void* ctx, const Expr* e);      // −1, 1, or 2 when it could not be decided
+    void* ctx;
+} LowerSign;
 
 typedef struct {
     ConstKind kind;
-    long prime;                 // CF_LN
+    long prime;                 // CF_LN; q for ATOM_ROOT
     char letter;
+    AtomKind atom;              // CF_ATOM
+    PFrac* arg;                 // CF_ATOM: the argument (owned)
 } ConstSymbol;
 
 typedef struct {
@@ -29,6 +41,7 @@ typedef struct {
     int n;
     bool restart;               // a new base is wanted: exp_base / angle_base hold it; compute again
     const char* why;            // a constant outside the field (refused)
+    const LowerSign* lower;     // Gruntz's slower functions allowed (NULL: constants only)
 } ConstField;
 
 void cf_init(ConstField* f);                     // no bases, no symbols
@@ -47,5 +60,18 @@ PFrac cf_pi(ConstField* f);
 int   cf_sign(const ConstField* f, const PFrac* c);
 // c as an expression: E as exp(g), P as pi, L_p as ln(p), T as tan(θ/2)
 Expr* cf_expr(const ConstField* f, const PFrac* c);
+
+// --- Gruntz's slower functions (limlower.c; used by the cf_ functions when f->lower is set) ---
+bool  cf_has_lower(const ConstField* f, const PFrac* c);                    // x or an atom in c
+PFrac cf_atom(ConstField* f, AtomKind kind, const PFrac* arg, long q);      // the atom's letter (0 when they run out)
+PFrac cf_letter_power(char letter, long k);
+const ConstSymbol* cf_symbol(const ConstField* f, char letter);
+bool  lower_exp(ConstField* f, const PFrac* c, PFrac* out);
+bool  lower_ln(ConstField* f, const PFrac* c, PFrac* out);
+bool  lower_sin_cos(ConstField* f, const PFrac* c, PFrac* s, PFrac* co);
+bool  lower_atan(ConstField* f, const PFrac* c, PFrac* out);
+bool  lower_power(ConstField* f, const PFrac* c, const Rational* r, PFrac* out);
+int   lower_sign(const ConstField* f, const PFrac* c);
+Expr* lower_atom_expr(const ConstField* f, const ConstSymbol* s);
 
 #endif

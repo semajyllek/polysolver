@@ -181,12 +181,22 @@ static Series taylor(const Series* u, Coefficient d, const void* data) {
     return sum;
 }
 
+// Gruntz's coefficients with slower functions are divided by (or put under ln or a power) only when proved nonzero
+// by their sign: a letter for a hidden zero must not be inverted
+static bool proved_nonzero(ConstField* f, const PFrac* c) {
+    if (!f->lower || !cf_has_lower(f, c)) return true;
+    int sign = cf_sign(f, c);
+    if (sign == 1 || sign == -1) return true;
+    f->why = "a coefficient that could not be proved nonzero";
+    return false;
+}
+
 // a split as c0 + u, c0 the t^0 coefficient and u with positive exponents only; false when a has a negative power
 // (an essential singularity for exp, sin, cos) or no known terms
 static bool split_constant(const Series* a, PFrac* c0, Series* u, ConstField* f) {
     Series A = ser_copy(a);
     ser_normalize(&A);
-    if (A.val < 0) { ser_free(&A); f->why = "an essential singularity (a pole inside exp, sin or cos)"; return false; }
+    if (A.val < 0) { ser_free(&A); f->why = "an essential singularity (a pole inside sin or cos oscillates; inside exp it is Gruntz's case)"; return false; }
     if (A.val + A.count <= 0) { ser_free(&A); f->why = SER_MORE_TERMS; return false; }
     *c0 = A.val == 0 ? pq_copy(&A.c[0]) : pq_const_si(0);
     Series c = ser_constant(c0, (int)((A.val + A.count + A.n - 1) / A.n));
@@ -235,7 +245,7 @@ bool ser_ln(ConstField* f, const Series* a, Series* out) {
     ser_normalize(&A);
     bool ok = A.count > 0;
     if (!ok) f->why = SER_MORE_TERMS;
-    else if (A.val != 0) { ok = false; f->why = "a logarithmic term such as ln(x) (Gruntz's algorithm)"; }
+    else if (A.val != 0) { ok = false; f->why = "a logarithmic term such as ln(x) (Gruntz's case)"; }
     ser_free(&A);
     if (!ok) return false;
     PFrac c0;
@@ -243,7 +253,7 @@ bool ser_ln(ConstField* f, const Series* a, Series* out) {
     if (!split_constant(a, &c0, &u, f)) return false;
     LnData d;
     PFrac one = pq_const_si(1);
-    ok = cf_ln(f, &c0, &d.ln);
+    ok = proved_nonzero(f, &c0) && cf_ln(f, &c0, &d.ln);
     if (ok) {
         pq_div(&one, &c0, &d.inv);
         *out = taylor(&u, ln_term, &d);
@@ -318,7 +328,7 @@ bool ser_power(ConstField* f, const Series* a, const Rational* r, Series* out) {
     // a = c0·t^(v/n)·(1 + w): c0^r·t^(v·r/n)·Σ binom(r, k)·w^k
     PFrac c0 = pq_copy(&A.c[0]), cr, inv, one = pq_const_si(1);
     long p = mpz_get_si(mpq_numref(r->val)), q = mpz_get_si(mpq_denref(r->val));
-    bool ok = cf_power(f, &c0, r, &cr);
+    bool ok = proved_nonzero(f, &c0) && cf_power(f, &c0, r, &cr);
     if (ok) {
         pq_div(&one, &c0, &inv);
         Series w = blank(A.n, 0, A.count);              // a/(c0·t^(v/n)) − 1
@@ -344,7 +354,12 @@ static bool derivative_factor(ConstField* f, const Series* a, int kind, Series* 
     bool minus = kind == EXPR_ATANH || kind == EXPR_ASIN || kind == EXPR_ACOS;
     Series base = kind == EXPR_ACOSH ? ser_add(&a2, &one, -1) : ser_add(&one, &a2, minus ? -1 : 1);
     bool ok;
-    if (kind == EXPR_ATAN || kind == EXPR_ATANH) ok = ser_inverse(&base, out);
+    Series lead = ser_copy(&base);
+    ser_normalize(&lead);
+    bool nonzero = lead.count > 0 && proved_nonzero(f, &lead.c[0]);
+    ser_free(&lead);
+    if (!nonzero) ok = false;
+    else if (kind == EXPR_ATAN || kind == EXPR_ATANH) ok = ser_inverse(&base, out);
     else { Rational half = rat_from_si(-1, 2); ok = ser_power(f, &base, &half, out); rat_clear(&half); }
     if (!ok && !f->why) f->why = SER_MORE_TERMS;
     if (ok && kind == EXPR_ACOS) { PFrac m = pq_const_si(-1); Series neg = times_constant(out, &m); ser_free(out); *out = neg; pq_free(&m); }
@@ -410,7 +425,7 @@ bool ser_inverse_function(ConstField* f, const Series* a, int kind, Series* out)
         da = ser_derivative(&A);
         Series integrand = ser_mul(&g, &da);
         ok = !ser_has_reciprocal(&integrand);
-        if (!ok) f->why = "a logarithmic term such as ln(x) (Gruntz's algorithm)";
+        if (!ok) f->why = "a logarithmic term such as ln(x) (Gruntz's case)";
         else {
             Series integral = ser_integral(&integrand);
             long order = ser_order_num(&integral, integral.n);

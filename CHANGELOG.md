@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Gruntz's algorithm for limits:** what the series refuse, essential singularities exp(pole) and log terms
+  (`exp(x)/x^5` at inf, `x^x` at 0+, nested exponentials, `exp(exp(1))` as a value), now has a limit.
+  - **How** (new `gruntz.c`, `limlower.c`): the most rapidly varying exponentials compared by recursive limits,
+    x moved up with its set, one class rewritten as powers of ω, the expansion in ω with slower functions as letters,
+    their signs and limits found one level down; powers with x in the exponent need a base proved positive.
+  - **Soundness:** every coefficient read as the leading term or divided by is first proved nonzero by its sign,
+    so a hidden zero is refused, never answered. Oscillation (`sin(x)/x` at inf), irrational ratios of growth
+    rates (`3^x` against `exp(x)`) and negative bases with x in the exponent are refused with their reasons.
+  - **Checks:** `bench/LIMITS.md` now also takes SymPy's test_gruntz.py: 259 limits, 184 right (102 before),
+    0 wrong; `tools/crosscheck_limits.py` against SymPy on random expressions: 600 cases, 0 disagreements; a
+    test hiding zeros (sqrt(x)^2 − x, exp(2x) − exp(x)^2) in divisors, powers −1, ln and sqrt, which found one
+    unguarded path (a power −1, now proved like a divisor).
+  - **Benchmark fix:** the previous table left out every limit containing a function (its filter tested a
+    property object), so it covered 51 function-free limits only.
+
 - **Limits and series:** `series "f" [point [order]]` gives Taylor, Laurent and Puiseux series with exact
   coefficients (`exp(1)`, `ln(2)`, `pi`) and the O-term; `limit "f" point [left|right]` reads the limit off the
   leading term on each side (different sides: "no limit", a proof).

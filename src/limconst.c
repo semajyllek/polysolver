@@ -13,24 +13,44 @@ void cf_init(ConstField* f) {
     f->n = 0;
     f->restart = false;
     f->why = NULL;
+    f->lower = NULL;
 }
 
-void cf_clear_symbols(ConstField* f) { f->n = 0; f->restart = false; f->why = NULL; }
+// the atoms' arguments freed
+static void free_atoms(ConstField* f) {
+    for (int k = 0; k < f->n; k++) if (f->sym[k].kind == CF_ATOM) { pq_free(f->sym[k].arg); free(f->sym[k].arg); }
+}
 
-void cf_free(ConstField* f) { rat_clear(&f->exp_base); rat_clear(&f->angle_base); }
+void cf_clear_symbols(ConstField* f) { free_atoms(f); f->n = 0; f->restart = false; f->why = NULL; }
+
+void cf_free(ConstField* f) { free_atoms(f); f->n = 0; rat_clear(&f->exp_base); rat_clear(&f->angle_base); }
 
 // the letter of a constant, allocated on first use; 0 when the letters run out
 static char letter_of(ConstField* f, ConstKind kind, long prime) {
     for (int k = 0; k < f->n; k++) if (f->sym[k].kind == kind && f->sym[k].prime == prime) return f->sym[k].letter;
     if (f->n == CF_MAX_SYMBOLS) { f->why = "too many different constants"; return 0; }
-    f->sym[f->n] = (ConstSymbol){ kind, prime, LETTERS[f->n] };
+    f->sym[f->n] = (ConstSymbol){ kind, prime, LETTERS[f->n], ATOM_EXP, NULL };
     return f->sym[f->n++].letter;
+}
+
+PFrac cf_atom(ConstField* f, AtomKind kind, const PFrac* arg, long q) {
+    for (int k = 0; k < f->n; k++) {
+        const ConstSymbol* s = &f->sym[k];
+        if (s->kind == CF_ATOM && s->atom == kind && s->prime == q && pq_eq(s->arg, arg)) return cf_letter_power(s->letter, 1);
+    }
+    if (f->n == CF_MAX_SYMBOLS) { f->why = "too many different functions in a coefficient"; return pq_const_si(0); }
+    PFrac* copy = malloc(sizeof(PFrac));
+    *copy = pq_copy(arg);
+    f->sym[f->n] = (ConstSymbol){ CF_ATOM, q, LETTERS[f->n], kind, copy };
+    return cf_letter_power(f->sym[f->n++].letter, 1);
 }
 
 static const ConstSymbol* symbol_of(const ConstField* f, char letter) {
     for (int k = 0; k < f->n; k++) if (f->sym[k].letter == letter) return &f->sym[k];
     return NULL;
 }
+
+const ConstSymbol* cf_symbol(const ConstField* f, char letter) { return symbol_of(f, letter); }
 
 // c as a rational number; false when it has letters
 static bool rational_value(const PFrac* c, Rational* r) {
@@ -43,7 +63,7 @@ static bool rational_value(const PFrac* c, Rational* r) {
 static PFrac from_rational(const Rational* r) { return pq_from_mp(mv_const(r)); }
 
 // letter^k as a fraction (k may be negative)
-static PFrac letter_power(char letter, long k) {
+PFrac cf_letter_power(char letter, long k) {
     MPoly one = mv_const_si(1), l = mv_times_power(&one, letter, (int)labs(k));
     PFrac out;
     if (k >= 0) out = pq_from_mp(l);
@@ -70,7 +90,7 @@ static void rat_gcd(Rational* out, const Rational* a, const Rational* b) {
 // q / base as an integer; false (asking for a restart with gcd(base, q)) when it is not one
 static bool multiple_of(ConstField* f, Rational* base, const Rational* q, long* k) {
     if (rat_is_zero(q)) { *k = 0; return true; }
-    if (rat_is_zero(base)) rat_set(base, q);            // the first constant of its kind sets the base
+    if (rat_is_zero(base)) rat_abs(base, q);            // the first constant of its kind sets the base (positive)
     Rational m;
     rat_init(&m);
     rat_div(&m, q, base);
@@ -89,6 +109,11 @@ typedef struct {
     Rational k[CF_MAX_SYMBOLS];
 } LinearLogs;
 
+static void clear_logs(LinearLogs* L) {
+    rat_clear(&L->q);
+    for (int s = 0; s < CF_MAX_SYMBOLS; s++) rat_clear(&L->k[s]);
+}
+
 static bool linear_in_logs(const ConstField* f, const PFrac* c, LinearLogs* L) {
     if (!mv_is_const(&c->den)) return false;
     rat_init(&L->q);
@@ -105,19 +130,20 @@ static bool linear_in_logs(const ConstField* f, const PFrac* c, LinearLogs* L) {
         for (int k = 0; k < f->n && degree == 1; k++) if (f->sym[k].letter == 'a' + which && f->sym[k].kind == CF_LN) s = k;
         if (degree == 1 && s >= 0) rat_add(&L->k[s], &L->k[s], &value);
         rat_clear(&value);
-        if (degree > 1 || (degree == 1 && s < 0)) return false;
+        if (degree > 1 || (degree == 1 && s < 0)) { clear_logs(L); return false; }
     }
     return true;
 }
 
-static void clear_logs(LinearLogs* L) {
-    rat_clear(&L->q);
-    for (int s = 0; s < CF_MAX_SYMBOLS; s++) rat_clear(&L->k[s]);
-}
 
 bool cf_exp(ConstField* f, const PFrac* c, PFrac* out) {
+    if (f->lower && cf_has_lower(f, c)) return lower_exp(f, c, out);
     LinearLogs L;
-    if (!linear_in_logs(f, c, &L)) { f->why = "exp of a constant outside the field"; return false; }
+    if (!linear_in_logs(f, c, &L)) {
+        if (f->lower) { *out = cf_atom(f, ATOM_EXP, c, 0); return !f->why; }   // Gruntz: exp(e) a letter, positive
+        f->why = "exp of a constant outside the field";
+        return false;
+    }
     long k;
     bool ok = multiple_of(f, &f->exp_base, &L.q, &k);
     Rational product = rat_from_si(1, 1);
@@ -133,7 +159,7 @@ bool cf_exp(ConstField* f, const PFrac* c, PFrac* out) {
     }
     if (ok) {
         char e = k ? letter_of(f, CF_EXP, 0) : 0;
-        PFrac r = from_rational(&product), ek = k ? letter_power(e, k) : pq_const_si(1);
+        PFrac r = from_rational(&product), ek = k ? cf_letter_power(e, k) : pq_const_si(1);
         *out = pq_mul(&r, &ek);
         pq_free(&r); pq_free(&ek);
         ok = !f->why;
@@ -160,7 +186,7 @@ static bool ln_rational(ConstField* f, const Rational* r, PFrac* out) {
             if (!v) continue;
             char l = letter_of(f, CF_LN, p);
             if (!l) { ok = false; break; }
-            PFrac lp = letter_power(l, 1), c = pq_const_si(part ? -v : v), t = pq_mul(&lp, &c), s = pq_add(out, &t, 1);
+            PFrac lp = cf_letter_power(l, 1), c = pq_const_si(part ? -v : v), t = pq_mul(&lp, &c), s = pq_add(out, &t, 1);
             pq_free(&lp); pq_free(&c); pq_free(&t); pq_free(out);
             *out = s;
         }
@@ -171,6 +197,7 @@ static bool ln_rational(ConstField* f, const Rational* r, PFrac* out) {
 }
 
 bool cf_ln(ConstField* f, const PFrac* c, PFrac* out) {
+    if (f->lower && cf_has_lower(f, c)) return lower_ln(f, c, out);
     // c = r·E^m: one term above and below, only the exp letter in them
     if (c->num.n != 1 || c->den.n != 1) { f->why = "ln of a constant outside the field"; return false; }
     char e = 0;
@@ -217,6 +244,7 @@ static void multiple_angle(char t, long k, PFrac* s, PFrac* co) {
 }
 
 bool cf_sin_cos(ConstField* f, const PFrac* c, PFrac* s, PFrac* co) {
+    if (f->lower && cf_has_lower(f, c)) return lower_sin_cos(f, c, s, co);
     // c = q + r·π, the den a number
     char pi = 0;
     for (int k = 0; k < f->n; k++) if (f->sym[k].kind == CF_PI) pi = f->sym[k].letter;
@@ -259,6 +287,7 @@ bool cf_sin_cos(ConstField* f, const PFrac* c, PFrac* s, PFrac* co) {
 }
 
 bool cf_atan(ConstField* f, const PFrac* c, PFrac* out) {
+    if (f->lower && cf_has_lower(f, c)) return lower_atan(f, c, out);
     Rational r;
     rat_init(&r);
     bool ok = rational_value(c, &r) && (rat_is_zero(&r) || rat_is_one(&r) || mpq_cmp_si(r.val, -1, 1) == 0);
@@ -275,7 +304,7 @@ bool cf_atan(ConstField* f, const PFrac* c, PFrac* out) {
 
 PFrac cf_pi(ConstField* f) {
     char p = letter_of(f, CF_PI, 0);
-    return p ? letter_power(p, 1) : pq_const_si(0);
+    return p ? cf_letter_power(p, 1) : pq_const_si(0);
 }
 
 // --- powers ---
@@ -294,6 +323,10 @@ bool cf_power(ConstField* f, const PFrac* c, const Rational* r, PFrac* out) {
     long p = mpz_get_si(mpq_numref(r->val)), q = mpz_get_si(mpq_denref(r->val));
     if (q == 1) {
         if (p >= 0) return pq_pow(c, p, out);
+        if (f->lower && cf_has_lower(f, c)) {          // Gruntz: 1/c only for c proved nonzero
+            int sign = lower_sign(f, c);
+            if (sign != 1 && sign != -1) { f->why = "a coefficient that could not be proved nonzero"; return false; }
+        }
         PFrac pos, one = pq_const_si(1);
         bool ok = pq_pow(c, -p, &pos);
         if (ok) { ok = pq_div(&one, &pos, out); pq_free(&pos); }
@@ -301,6 +334,7 @@ bool cf_power(ConstField* f, const PFrac* c, const Rational* r, PFrac* out) {
         if (!ok) f->why = "a negative power of zero";
         return ok;
     }
+    if (f->lower && cf_has_lower(f, c)) return lower_power(f, c, r, out);
     // c = r0·E^m: r0 a positive rational with an exact q-th root, E^(m·p/q) a whole power of E (else a finer base)
     if (c->num.n != 1 || c->den.n != 1) { f->why = "a fractional power of a constant outside the field"; return false; }
     Rational r0, root;
@@ -326,7 +360,7 @@ bool cf_power(ConstField* f, const PFrac* c, const Rational* r, PFrac* out) {
             Rational rp;
             rat_init(&rp);
             rat_pow_int(&rp, &root, (int)p);
-            PFrac a = from_rational(&rp), b = letter_power(e, k);
+            PFrac a = from_rational(&rp), b = cf_letter_power(e, k);
             *out = pq_mul(&a, &b);
             pq_free(&a); pq_free(&b);
             rat_clear(&rp);
@@ -506,6 +540,7 @@ static bool letter_bounds(const ConstField* f, const ConstSymbol* s, long bits, 
         case CF_EXP: exp_bounds(&f->exp_base, bits, out); return true;
         case CF_PI: pi_bounds(bits, out); return true;
         case CF_LN: ln_bounds(s->prime, bits, out); return true;
+        case CF_ATOM: return false;
         case CF_TAN: {
             Rational half = rat_from_si(1, 2), y;
             rat_init(&y);
@@ -553,11 +588,13 @@ static int iv_sign(const Interval* x) {
 
 int cf_sign(const ConstField* f, const PFrac* c) {
     if (pq_is_zero(c)) return 0;
+    if (f->lower && cf_has_lower(f, c)) return lower_sign(f, c);
     for (long bits = 64; bits <= 4096; bits *= 2) {
         Interval box[MP_VARS], num, den;
         bool ok = true;
         for (int v = 0; v < MP_VARS; v++) { iv_init(&box[v]); }
-        for (int k = 0; k < f->n && ok; k++) ok = letter_bounds(f, &f->sym[k], bits, &box[f->sym[k].letter - 'a']);
+        for (int k = 0; k < f->n && ok; k++)            // atoms are not in c (cf_has_lower)
+            if (f->sym[k].kind != CF_ATOM) ok = letter_bounds(f, &f->sym[k], bits, &box[f->sym[k].letter - 'a']);
         iv_init(&num); iv_init(&den);
         int s = 2;
         if (ok) {
@@ -580,6 +617,7 @@ static Expr* letter_expr(const ConstField* f, const ConstSymbol* s) {
         case CF_EXP: return create_exp(create_const_rat(&f->exp_base));
         case CF_PI: return create_pi();
         case CF_LN: return create_ln(create_const(s->prime));
+        case CF_ATOM: return lower_atom_expr(f, s);
         case CF_TAN: {
             Rational half = rat_from_si(1, 2), y;
             rat_init(&y);
@@ -603,8 +641,8 @@ static Expr* poly_expr(const ConstField* f, const MPoly* p) {
         for (int v = 0; v < MP_VARS; v++) {
             int e = p->t[k].e[v];
             const ConstSymbol* s = e ? symbol_of(f, (char)('a' + v)) : NULL;
-            if (!s) continue;
-            Expr* l = letter_expr(f, s);
+            if (!s && !(e && 'a' + v == 'x')) continue;
+            Expr* l = s ? letter_expr(f, s) : create_var("x");
             if (e > 1) l = create_pow(l, create_const(e));
             term = term ? create_mul(term, l) : l;
         }

@@ -793,14 +793,62 @@ static void test_reg_limits(void) {
     expect_str(limit_str("exp(x*ln(1+1/x))", "inf", 0, &why), "exp(1)");
     expect_str(limit_str("atan(x)", "inf", 0, &why), "1/2 * pi");
     expect_str(limit_str("sin(x)/(x-1)", "pi", 1, &why), "0");
-    assert(!limit_str("exp(x)/x^5", "inf", 0, &why) && strstr(why, "essential"));
     assert(!limit_str("sin(1/x)", "0", 0, &why) && strstr(why, "essential"));
-    assert(!limit_str("x*ln(x)", "0", 0, &why) && strstr(why, "logarithmic"));
     expect_str(series_str("sin(x)", "0", 8), "x - 1/6*x^3 + 1/120*x^5 - 1/5040*x^7 + O(x^8)");
     expect_str(series_str("sqrt(x)*sin(x)", "0", 4), "x^(3/2) - 1/6*x^(7/2) + O(x^4)");
     expect_str(series_str("atan(x)", "inf", 4), "1/2 * pi - 1/x + 1/(3*x^3) + O(1/x^4)");
     expect_str(series_str("cos(x)", "pi", 4), "-1 + 1/2*(x - pi)^2 + O((x - pi)^4)");
-    printf("  test_reg_limits PASSED (14 limits, 3 refused, 4 series)\n");
+    printf("  test_reg_limits PASSED (14 limits, 1 refused, 4 series)\n");
+}
+
+// Gruntz's algorithm: essential singularities, log terms, nested exponentials (one class rewritten in another),
+// a constant outside the field as the value, logarithms of powers and inverse functions at infinity; refusals
+// for oscillation, negative bases, irrational powers of the fastest class, and hidden zeros (0 or refused, never
+// a wrong nonzero)
+static void test_reg_gruntz(void) {
+    const char* why = NULL;
+    expect_str(limit_str("exp(x)/x^5", "inf", 0, &why), "inf");
+    expect_str(limit_str("x*ln(x)", "0", 1, &why), "0");
+    expect_str(limit_str("x^x", "0", 1, &why), "1");
+    expect_str(limit_str("x^(1/x)", "inf", 0, &why), "1");
+    expect_str(limit_str("exp(x+exp(-x))-exp(x)", "inf", 0, &why), "1");
+    expect_str(limit_str("exp(exp(x+exp(-x)))/exp(exp(x))", "inf", 0, &why), "exp(1)");
+    expect_str(limit_str("exp(exp(x))*exp(-exp(x - exp(-exp(exp(x)))))", "inf", 0, &why), "1");
+    expect_str(limit_str("(x^(-x - 1)*(x^(x + 1) + (x + 1)^x))^x", "inf", 0, &why), "exp(exp(1))");
+    expect_str(limit_str("asinh(x)+ln(-x)", "-inf", 0, &why), "-ln(2)");
+    expect_str(limit_str("x/ln(x^ln(2))", "inf", 0, &why), "inf");
+    expect_str(limit_str("(exp(x+1) - exp(1)*exp(x))*exp(x)", "inf", 0, &why), "0");
+    char* hidden = limit_str("x*(ln(2*x) - ln(x) - ln(2))", "inf", 0, &why);
+    assert(!hidden || !strcmp(hidden, "0"));
+    free(hidden);
+    assert(!limit_str("sin(x)/x", "inf", 0, &why) && strstr(why, "essential"));
+    assert(!limit_str("(-2)^x", "inf", 0, &why) && strstr(why, "negative base"));
+    assert(!limit_str("x^ln(3)/x", "inf", 0, &why) && strstr(why, "rational"));
+    printf("  test_reg_gruntz PASSED (11 limits, 4 refused)\n");
+}
+
+// hidden zeros under Gruntz's letters (sqrt(x)^2 − x, exp(2x) − exp(x)^2, ln(2x) − ln x − ln 2 look nonzero as
+// letters): (Z + a)^(−1)·(Z + b), (Z + b)/(Z + a), ln(Z + a)·b/a/ln(a) and sqrt(Z + a)/sqrt(a) at +∞ must give the
+// limit without Z, or be refused; never another value
+static void test_prop_hidden_zero(void) {
+    static const char* ZERO[] = { "sqrt(x)^2 - x", "exp(2*x) - exp(x)^2", "ln(2*x) - ln(x) - ln(2)" };
+    static const char* PAIR[][2] = { { "exp(-x)", "exp(-2*x)" }, { "x*exp(-x)", "exp(-x)" }, { "exp(-x^2)", "exp(-x)/x" }, { "1/x", "ln(x)/x^2" } };
+    static const char* FORM[] = { "(%1$s + %2$s)^(-1)*(%1$s + %3$s)", "(%1$s + %3$s)/(%1$s + %2$s)",
+                                  "ln(%1$s + %2$s)*(%3$s)/((%2$s)*ln(%2$s))", "sqrt(%1$s + %2$s)/sqrt(%2$s)" };
+    static const char* PLAIN[] = { "(%2$s)^(-1)*(%3$s)", "(%3$s)/(%2$s)", "ln(%2$s)*(%3$s)/((%2$s)*ln(%2$s))", "sqrt(%2$s)/sqrt(%2$s)" };
+    int answered = 0, refused = 0;
+    for (int z = 0; z < 3; z++)
+        for (int p = 0; p < 4; p++)
+            for (int f = 0; f < 4; f++) {
+                char hidden[300], plain[300];
+                snprintf(hidden, sizeof hidden, FORM[f], ZERO[z], PAIR[p][0], PAIR[p][1]);
+                snprintf(plain, sizeof plain, PLAIN[f], ZERO[z], PAIR[p][0], PAIR[p][1]);
+                const char* why = NULL;
+                char* got = limit_str(hidden, "inf", 0, &why), *want = limit_str(plain, "inf", 0, &why);
+                if (got) { assert(want && !strcmp(got, want)); answered++; } else refused++;
+                free(got); free(want);
+            }
+    printf("  test_prop_hidden_zero PASSED (%d answered alike, %d refused)\n", answered, refused);
 }
 
 // a random polynomial in x with a zero constant term, as text
@@ -5453,6 +5501,8 @@ void run_property_tests(void) {
     RUN(test_reg_groebner);
     RUN(test_reg_polysys);
     RUN(test_reg_limits);
+    RUN(test_reg_gruntz);
+    RUN(test_prop_hidden_zero);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

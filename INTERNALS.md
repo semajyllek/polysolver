@@ -16,7 +16,7 @@ A comprehensive guide to how every algorithm, data structure, and module in poly
 8. [Canonicalization](#8-canonicalization)
 9. [Polynomial Factoring](#9-polynomial-factoring)
 10. [Equation Solving](#10-equation-solving)
-11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4, polynomial systems: §10.5, series and limits: §10.6)
+11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4, polynomial systems: §10.5, series and limits: §10.6, Gruntz's algorithm: §10.7)
 12. [CLI Pipeline](#12-cli-pipeline)
 
 ---
@@ -1267,12 +1267,44 @@ Tests: rational points without shape position (`x^2-1, y^2-1`), a non-separating
   - **exp, ln, sin and cos** go by Taylor series at the constant term c0, with u = a − c0 of positive valuation (`taylor`). The constants exp(c0), ln|c0|, sin c0 and cos c0 come from the field.
   - **Powers (1 + w)^r** are binomial, with c0^r from the field. A negative c0 with a fractional r is not real on that side (`CF_NOT_REAL`).
   - **Inverse functions** use f(a) = f(c0) + ∫ f'(a)·a' dt, which gives Puiseux exponents at branch points (asin near 1). atan of a pole is sign·π/2 − atan(1/a).
-  - **Refusals:** a pole inside exp, sin or cos (an essential singularity), and ln of a non-zero valuation (a log term) are refused, being Gruntz's cases.
+  - **Refusals:** a pole inside exp, sin or cos (an essential singularity), and ln of a non-zero valuation (a log term) are refused here. Those inside exp and ln go to Gruntz's algorithm (§10.7); sin and cos of a pole oscillate.
 - **Driver (`limit.c`).** It expands bottom-up at a working precision of W terms per leaf. W doubles, up to 256, when leading terms cancel and too few terms survive (`SER_MORE_TERMS`), and the expansion restarts when a constant needs a finer base. An identically zero part would never end the retries, so f is first tested for zero: its rational form, or for exp/sin/cos the canonical form of `simplify_exp`.
 - **Limits.** The leading term c·t^e gives 0, c, or ±∞ by the sign of c. Both sides are computed unless one is asked for. Different sides print "no limit: L from the left, R from the right", which is a proof. A side that is not real is reported with the other side's value.
 - **Series text.** Terms ascend with signs apart: `x - 1/6*x^3`, `1/(3*x^3)` at ∞, `(x - pi)^2`.
 
-Tests: the cases that tell designs apart (depth with a retry, an identically zero part, the sides at 0, constants at 1, e at ∞ through 1/x, the refusals), and series of f′ against the derivative of f's series for random compositions (48 per seed, exact). `tools/bench_limits.py` (`bench/LIMITS.md`) runs every `assert limit(...) == value` in SymPy's test_limits.py and test_demidovich.py that is in our language: 51 limits, 35 right, 0 wrong, 16 refused. Eleven of those need Gruntz's algorithm, two are on a side that is not real (SymPy's asserted values there are complex), and three have constants outside the field (`sqrt(2)`, `sqrt(30)`). The benchmark found a loop: freeing an exponent's series that a failed expansion never set.
+Tests: the cases that tell designs apart (depth with a retry, an identically zero part, the sides at 0, constants at 1, e at ∞ through 1/x, the refusals), and series of f′ against the derivative of f's series for random compositions (48 per seed, exact).
+
+### 10.7 Gruntz's algorithm (`gruntz.c`, `limlower.c`)
+
+When a side's series refuses, `side_text` in `limit.c` calls `gruntz_side`. It does not do so for a side that is not real, or for parameters. The steps:
+
+- **To +∞.** x = a ± 1/x at a point, x = −x at −∞.
+- **Normalization.**
+  - b^v with x or an irrational constant in v becomes exp(v·ln b). The base must be proved eventually positive; a negative one is refused as not real.
+  - ln(u^c) becomes c·ln u, and ln(exp(g)) becomes g.
+  - asinh and acosh of an argument tending to ±∞ become logarithms, ±ln(±u + sqrt(u² ± 1)), signed so that nothing cancels.
+- **The most rapidly varying set (`mrv`).**
+  - x is a candidate, and so is exp(g) when g → ±∞ (a recursive limit).
+  - Two sets compare by lim ln|a| / ln|b|: ∞ keeps a, 0 keeps b, and a finite nonzero value joins them.
+  - When x is in the set, the expression moves up (x → exp(x), ln(exp(g)) folded to g), and the set moves with it. Computing the set again would compare x with exp(x) through ln(x)/x, which comes straight back here.
+- **The rewrite.**
+  - ω = exp(±g) → 0+, for an element whose argument holds no other element.
+  - Each element exp(a) becomes exp(a − k·G)·ω^k, where k = lim a/G must be rational. An irrational k (3^x against exp(x)) is refused, since the series exponents are rational.
+  - In `limit.c` (`omega_lead`), x is then the fraction's own x, a constant in ω. ln of t^e·b is e·G + ln b, and an irrational power of a series with a nonzero leading power of ω is refused (it would be an irrational power of ω).
+- **Coefficients (`limlower.c`).** Slower functions are letters (atoms) for exp, ln, tan(c/2), atan or a q-th root of a coefficient, kept exact where cheap:
+  - exp of a sum is a product, with the constant part through the field, exp(k·ln u) = u^k, and one sign per argument;
+  - ln of a polynomial splits into its content, its monomial letter by letter (ln(exp(a)) = a), and one atom for the rest;
+  - sin and cos share tan(c/2), so sin² + cos² = 1;
+  - exp of a constant outside the field (exp(e)) is an atom, positive by form.
+- **Signs.** `cf_sign` on a coefficient with atoms calls back into the algorithm (`sign_inf`). A rational function of x is signed by its leading coefficients. A positive form (exp, x, and sums, products and quotients of positive terms) is signed at once.
+- **Soundness.** Letters for functions that are not independent (ln(2x) beside ln x, sqrt(x)² beside x) can make a zero coefficient look nonzero. So every coefficient with slower letters is proved nonzero by its recursive sign before it is used as the leading term, divided by (`quotient`, negative powers in `cf_power`, the binomial and ln series, the inverse functions' 1 ± a²), or put under ln or a fractional power. A zero function never gets a sign, so it is always refused. The test spells hidden zeros four ways (a quotient, a power −1, ln, sqrt) and requires the limit without the zero, or a refusal. That test found the one unguarded path: the power −1.
+- **Budgets.** Results are memoized by printed form within one limit, failures included. Calls are capped at 3,000 and depth at 30, the series in ω at 32 terms, and its coefficients at a weight of 100,000 (terms × degree in x, roughly what their gcds cost). Past that cap the limit is refused: `x^1000/((x + 1)^1000 + exp(-x))` takes 0.8 s to refuse instead of 20 s to answer. Neither terms nor degree alone is the right measure: a deep test_gruntz case passes through coefficients of more than 800 terms in 0.3 s, and another through x^300. The deepest benchmark cases take about 40 calls.
+
+Tests: essential singularities, log terms, three levels of nested exponentials, exp(e) as a value, ln of powers, asinh at −∞, and the refusals: oscillation, a negative base, an irrational power of ω, and hidden zeros (0 or refused). `tools/crosscheck_limits.py` compares random exp/ln/power expressions at +∞ and 0+ with SymPy. Over 600 cases in four seeds, 519 agree, 0 disagree and 73 are refused.
+
+`tools/bench_limits.py` (`bench/LIMITS.md`) runs every `assert limit(...) == value` and `gruntz(...)` in SymPy's test_limits.py, test_demidovich.py and test_gruntz.py that is in our language: 259 limits, 184 right, 0 wrong, 75 refused (102 right before Gruntz's algorithm). The refusals are mostly oscillation (bounded sin and cos at ∞, for which SymPy's own answers are AccumBounds), irrational exponent ratios, complex values, and √2-type constants. SymPy's `zoo` is counted equal to "no limit" only when both sides are infinite.
+
+An earlier version of the benchmark tested whether a function was allowed with `type(a).func`, a property object, so every limit containing a function was silently left out. Its table (51 limits) covered only expressions without functions.
 
 ---
 

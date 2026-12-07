@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Limits against SymPy's own asserted values: every `assert limit(f, x, point[, dir]) == value` in SymPy's
-test_limits.py and test_demidovich.py whose f is in our language (x the only symbol; exp, log, sin, cos, tan, sqrt,
+"""Limits against SymPy's own asserted values: every `assert limit(f, x, point[, dir]) == value` (or gruntz(...)) in
+SymPy's test_limits.py, test_demidovich.py and test_gruntz.py whose f is in our language (x the only symbol; exp, log, sin, cos, tan, sqrt,
 the inverse functions; E as exp(1)) is run through `polysolver limit`, and the answer is judged against the asserted
 value (exactly, or to 30 digits). SymPy's default direction '+' is the right side, '-' the left, '+-' both.
 Writes bench/LIMITS.md.
 
     python3 tools/bench_limits.py          # needs sympy and ./polysolver (make cli)
 """
-import ast, os, resource, subprocess, sys
+import ast, os, re, resource, subprocess, sys
 import sympy as sp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = os.path.join(ROOT, "polysolver")
 TESTS = os.path.join(os.path.dirname(sp.__file__), "series", "tests")
-FILES = ["test_limits.py", "test_demidovich.py"]
+FILES = ["test_limits.py", "test_demidovich.py", "test_gruntz.py"]
 LIMIT = 10
 FUNCS = {sp.exp, sp.log, sp.sin, sp.cos, sp.tan, sp.atan, sp.asin, sp.acos, sp.asinh, sp.acosh, sp.atanh}
 x = sp.Symbol("x")
@@ -30,7 +30,7 @@ def asserted(path):
         if not isinstance(node, ast.Assert) or not isinstance(node.test, ast.Compare):
             continue
         call, ops = node.test.left, node.test.ops
-        if not (isinstance(call, ast.Call) and getattr(call.func, "id", "") == "limit" and len(ops) == 1 and isinstance(ops[0], ast.Eq)):
+        if not (isinstance(call, ast.Call) and getattr(call.func, "id", "") in ("limit", "gruntz") and len(ops) == 1 and isinstance(ops[0], (ast.Eq, ast.Is))):
             continue
         try:
             args = [eval(compile(ast.Expression(a), path, "eval"), ns) for a in call.args]
@@ -49,9 +49,11 @@ def asserted(path):
 def in_language(f, point):
     """Our syntax for f and the point, or None outside the language."""
     f, point = sp.sympify(f), sp.sympify(point)
+    if f.has(sp.sinh, sp.cosh, sp.tanh, sp.coth):        # hyperbolic functions through exp, as we would write them
+        f = f.rewrite(sp.exp)
     if not isinstance(f, sp.Expr) or f.free_symbols - {x} or f.has(sp.I, sp.pi, sp.zoo, sp.nan):
         return None
-    if any(type(a).func not in FUNCS for a in f.atoms(sp.Function)):
+    if any(a.func not in FUNCS for a in f.atoms(sp.Function)):
         return None
     if any(not a.is_Rational for a in f.atoms(sp.Number)):
         return None
@@ -111,7 +113,8 @@ def main():
                 key = (why or "").split(": ")[-1]
                 reasons[key] = reasons.get(key, 0) + 1
                 continue
-            ok = same(value_of(out), sp.sympify(value))
+            unsigned = re.fullmatch(r"no limit: -?inf from the left, -?inf from the right", out) and sp.sympify(value) == sp.zoo
+            ok = unsigned or same(value_of(out), sp.sympify(value))   # zoo: infinite, the sides apart
             counts["right" if ok else "wrong"] += 1
             if not ok:
                 wrong.append(f"`limit {lang[0]} {lang[1]} {direction}`: ours {out}, asserted {value}")
@@ -119,8 +122,8 @@ def main():
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     total = sum(counts.values())
     md = ["# Limits against SymPy's asserted values", "",
-          f"polysolver ({commit}) on every `assert limit(...) == value` in SymPy {sp.__version__}'s test_limits.py and "
-          "test_demidovich.py whose function is in our language (x the only symbol, elementary functions, E as exp(1)). "
+          f"polysolver ({commit}) on every `assert limit(...) == value` (or `gruntz(...)`) in SymPy {sp.__version__}'s "
+          "test_limits.py, test_demidovich.py and test_gruntz.py whose function is in our language (x the only symbol, elementary functions, E as exp(1)). "
           "SymPy's default direction is the right side. Regenerate with `python3 tools/bench_limits.py`.", "",
           f"| in language | right | wrong | refused |", "|---|---|---|---|",
           f"| {total} | {counts['right']} | {counts['wrong']} | {counts['refused']} |", "",

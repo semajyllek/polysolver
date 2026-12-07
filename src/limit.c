@@ -11,21 +11,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIRST_WORK = 8, MAX_WORK = 256, MAX_RESTARTS = 6 };
+enum { FIRST_WORK = 8, MAX_WORK = 256, MAX_RESTARTS = 6, OMEGA_MAX_WORK = 32 };
 
 typedef struct {
     ConstField f;
-    Series x;                   // x as a series in t
+    Series x;                   // x as a series in t (Gruntz: the constant x)
     int work;                   // W
+    int max_work;
+    const Omega* omega;         // Gruntz's rewriting (NULL: t is x − a or 1/x)
 } Ctx;
 
 static bool to_series(Ctx* c, const Expr* e, Series* out);
+static bool series_ln(Ctx* c, const Series* a, Series* out);
 
 // --- leaves ---
 
 static Series constant_series(const Ctx* c, const PFrac* v) { return ser_constant(v, c->work); }
 
 static PFrac rational_pfrac(const Rational* r) { return pq_from_mp(mv_const(r)); }
+
+// each coefficient times k
+static void scale_series(Series* s, long k) {
+    PFrac m = pq_const_si(k);
+    for (int j = 0; j < s->count; j++) { PFrac t = pq_mul(&s->c[j], &m); pq_free(&s->c[j]); s->c[j] = t; }
+    pq_free(&m);
+}
 
 // a polynomial in x: Σ a_k·x^k by Horner over the terms (descending exponents)
 static Series poly_series(Ctx* c, const Polynomial* p) {
@@ -52,8 +62,11 @@ static Series poly_series(Ctx* c, const Polynomial* p) {
 static bool quotient(Ctx* c, Series* num, Series* den, Series* out) {
     Series inv;
     bool ok = ser_inverse(den, &inv);
+    if (ok && c->omega && cf_has_lower(&c->f, &inv.c[0])) {   // a slower function divided by: proved nonzero
+        int sign = cf_sign(&c->f, &inv.c[0]);
+        if (sign != 1 && sign != -1) { ser_free(&inv); ok = false; c->f.why = "a divisor that could not be proved nonzero"; }
+    } else if (!ok) c->f.why = SER_MORE_TERMS;
     if (ok) { *out = ser_mul(num, &inv); ser_free(&inv); }
-    else c->f.why = SER_MORE_TERMS;
     ser_free(num); ser_free(den);
     return ok;
 }
@@ -105,6 +118,12 @@ static bool constant_exponent(const Expr* e, Rational* k) {
     return ok;
 }
 
+// the exponent numerator of the first nonzero term (0 when none is known)
+static long leading_power(const Series* s) {
+    for (int k = 0; k < s->count; k++) if (!pq_is_zero(&s->c[k])) return s->val + k;
+    return 0;
+}
+
 // b^v: a constant v by ser_power, else exp(v·ln b)
 static bool power_series(Ctx* c, const Expr* e, Series* out) {
     Rational k;
@@ -114,14 +133,72 @@ static bool power_series(Ctx* c, const Expr* e, Series* out) {
     if (ok && constant_exponent(e->binop.right, &k)) {
         ok = ser_power(&c->f, &b, &k, out);
         ser_free(&b);
+    } else if (ok && c->omega && leading_power(&b) != 0) {    // ω^(val·v), v irrational: not a power series in ω
+        c->f.why = "an irrational power of the fastest class (a power of omega that is not rational)";
+        ser_free(&b);
+        ok = false;
     } else if (ok) {
-        ok = to_series(c, e->binop.right, &v) && ser_ln(&c->f, &b, &l);
+        ok = to_series(c, e->binop.right, &v) && series_ln(c, &b, &l);
         if (ok) { p = ser_mul(&v, &l); ok = ser_exp(&c->f, &p, out); ser_free(&p); ser_free(&l); }
         ser_free(&b);
         if (v.c) ser_free(&v);
     }
     rat_clear(&k);
     return ok;
+}
+
+// G = g_sign·g, ω = exp(G): a constant series (g holds no ω)
+static bool log_omega(Ctx* c, Series* out) {
+    if (!to_series(c, c->omega->g, out)) return false;
+    if (c->omega->g_sign < 0) scale_series(out, -1);
+    return true;
+}
+
+// ln|a|; with Gruntz's ω, a = t^e·b gives e·ln ω + ln|b|
+static bool series_ln(Ctx* c, const Series* a, Series* out) {
+    if (!c->omega) return ser_ln(&c->f, a, out);
+    Series b = ser_copy(a), l, g;
+    ser_normalize(&b);                                  // leading zeros dropped: the true power of t
+    long val = b.val;
+    if (val == 0 || b.count == 0) { bool ok = ser_ln(&c->f, &b, out); ser_free(&b); return ok; }
+    b.val = 0;
+    bool ok = ser_ln(&c->f, &b, &l);
+    if (ok && !log_omega(c, &g)) { ser_free(&l); ok = false; }
+    if (ok) {
+        PFrac e = pq_const_si(val), n = pq_const_si(b.n), q;
+        pq_div(&e, &n, &q);
+        for (int k = 0; k < g.count; k++) { PFrac t = pq_mul(&g.c[k], &q); pq_free(&g.c[k]); g.c[k] = t; }
+        *out = ser_add(&l, &g, 1);
+        ser_free(&l); ser_free(&g);
+        pq_free(&e); pq_free(&n); pq_free(&q);
+    }
+    ser_free(&b);
+    return ok;
+}
+
+// exp(a) of ω's class: exp(a − k·G)·ω^k
+static bool omega_exp(Ctx* c, const Expr* e, const OmegaTerm* w, Series* out) {
+    Series a, g, r, ex;
+    if (!to_series(c, e->fn_arg, &a)) return false;
+    if (!log_omega(c, &g)) { ser_free(&a); return false; }
+    PFrac k = pq_from_mp(mv_const(&w->k));
+    for (int j = 0; j < g.count; j++) { PFrac t = pq_mul(&g.c[j], &k); pq_free(&g.c[j]); g.c[j] = t; }
+    r = ser_add(&a, &g, -1);
+    ser_normalize(&r);
+    bool ok = ser_exp(&c->f, &r, &ex);
+    if (ok) {
+        Series m = ser_monomial(mpz_get_si(mpq_numref(w->k.val)), mpz_get_si(mpq_denref(w->k.val)), c->work);
+        *out = ser_mul(&ex, &m);
+        ser_free(&m); ser_free(&ex);
+    }
+    ser_free(&a); ser_free(&g); ser_free(&r); pq_free(&k);
+    return ok;
+}
+
+static const OmegaTerm* omega_term(const Ctx* c, const Expr* e) {
+    if (!c->omega) return NULL;
+    for (int k = 0; k < c->omega->n; k++) if (c->omega->terms[k].node == e) return &c->omega->terms[k];
+    return NULL;
 }
 
 static bool binop_series(Ctx* c, const Expr* e, Series* out) {
@@ -136,6 +213,8 @@ static bool binop_series(Ctx* c, const Expr* e, Series* out) {
 }
 
 static bool function_series(Ctx* c, const Expr* e, Series* out) {
+    const OmegaTerm* w = e->type == EXPR_EXP ? omega_term(c, e) : NULL;
+    if (w) return omega_exp(c, e, w, out);
     Series a, s, co;
     const Expr* arg = e->type == EXPR_LN ? e->ln_arg : e->fn_arg;
     if (!to_series(c, arg, &a)) return false;
@@ -143,7 +222,7 @@ static bool function_series(Ctx* c, const Expr* e, Series* out) {
     Rational half = rat_from_si(1, 2);
     switch (e->type) {
         case EXPR_EXP: ok = ser_exp(&c->f, &a, out); break;
-        case EXPR_LN: ok = ser_ln(&c->f, &a, out); break;
+        case EXPR_LN: ok = series_ln(c, &a, out); break;
         case EXPR_SQRT: ok = ser_power(&c->f, &a, &half, out); break;
         case EXPR_SIN: case EXPR_COS:
             ok = ser_sin_cos(&c->f, &a, &s, &co);
@@ -156,7 +235,29 @@ static bool function_series(Ctx* c, const Expr* e, Series* out) {
     return ok;
 }
 
+// Gruntz: a coefficient both dense and of high degree in x is refused rather than ground through (its gcds cost
+// about terms × degree; x^300 alone, or 800 terms of low degree, are cheap)
+enum { OMEGA_MAX_WEIGHT = 100000 };
+
+static bool node_series(Ctx* c, const Expr* e, Series* out);
+
+static long weight(const PFrac* c) {
+    return (long)(c->num.n + c->den.n) * (mv_degree(&c->num, 'x') + mv_degree(&c->den, 'x') + 1);
+}
+
 static bool to_series(Ctx* c, const Expr* e, Series* out) {
+    if (!node_series(c, e, out)) return false;
+    if (!c->omega) return true;
+    for (int k = 0; k < out->count; k++)
+        if (weight(&out->c[k]) > OMEGA_MAX_WEIGHT) {
+            ser_free(out);
+            c->f.why = "a coefficient too large for Gruntz's series (dense and of high degree in x)";
+            return false;
+        }
+    return true;
+}
+
+static bool node_series(Ctx* c, const Expr* e, Series* out) {
     switch (e->type) {
         case EXPR_CONST: { PFrac v = rational_pfrac(&e->constant); *out = constant_series(c, &v); pq_free(&v); return true; }
         case EXPR_VAR: *out = ser_copy(&c->x); return true;
@@ -165,13 +266,10 @@ static bool to_series(Ctx* c, const Expr* e, Series* out) {
         case EXPR_PFRAC: return pfrac_series(c, e->pfrac, out);
         case EXPR_TRIG: return trig_series(c, e, out);
         case EXPR_BINOP: return binop_series(c, e, out);
-        case EXPR_NEG: {                                // each coefficient negated
+        case EXPR_NEG:                                  // each coefficient negated
             if (!to_series(c, e->operand, out)) return false;
-            PFrac m = pq_const_si(-1);
-            for (int k = 0; k < out->count; k++) { PFrac t = pq_mul(&out->c[k], &m); pq_free(&out->c[k]); out->c[k] = t; }
-            pq_free(&m);
+            scale_series(out, -1);
             return true;
-        }
         case EXPR_EXP: case EXPR_LN: case EXPR_SQRT: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN:
         case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
             return function_series(c, e, out);
@@ -197,12 +295,21 @@ static Series x_series(Ctx* c, const LimitPoint* p, int side) {
 // the expansion with enough terms: done(s, data) says when; false with *why
 typedef bool (*Enough)(const Series* s, const void* data);
 
+// Gruntz: x a constant (a slower function than ω)
+static Series x_constant(const Ctx* c) {
+    PFrac x = pq_from_mp(mv_var('x'));
+    Series s = ser_constant(&x, c->work);
+    pq_free(&x);
+    return s;
+}
+
 static bool expanded_as_is(Ctx* c, const Expr* f, const LimitPoint* p, int side, Enough enough, const void* data, Series* out, const char** why) {
     cf_init(&c->f);
-    int restarts = 0;
-    for (c->work = FIRST_WORK; c->work <= MAX_WORK; ) {
+    if (c->omega) c->f.lower = &c->omega->lower;
+    int restarts = 0, max_work = c->max_work ? c->max_work : MAX_WORK;
+    for (c->work = FIRST_WORK; c->work <= max_work; ) {
         cf_clear_symbols(&c->f);
-        c->x = x_series(c, p, side);
+        c->x = c->omega ? x_constant(c) : x_series(c, p, side);
         bool ok = to_series(c, f, out);
         ser_free(&c->x);
         if (ok) ser_normalize(out);
@@ -213,7 +320,7 @@ static bool expanded_as_is(Ctx* c, const Expr* f, const LimitPoint* p, int side,
         *why = c->f.why ? c->f.why : "the expansion failed";
         return false;
     }
-    *why = "the leading terms cancel past the precision budget (256 terms)";
+    *why = c->omega ? "the leading terms cancel past the precision budget (Gruntz's series)" : "the leading terms cancel past the precision budget (256 terms)";
     return false;
 }
 
@@ -289,48 +396,49 @@ static char* value_text(const ConstField* f, int kind, const PFrac* value) {
     return s;
 }
 
-char* limit_text(const Expr* f, const LimitPoint* p, int side, const char** why) {
-    if (identically_zero(f)) { char* z = malloc(2); strcpy(z, "0"); return z; }
-    Ctx right = { 0 }, left = { 0 };
-    int kr = 0, kl = 0;
-    PFrac vr, vl;
-    int first = p->inf ? 1 : side ? side : 1;          // at ±∞ there is one side
-    Ctx* c1 = first > 0 ? &right : &left;
-    if (!one_side(c1, f, p, first, first > 0 ? &kr : &kl, first > 0 ? &vr : &vl, why)) { cf_free(&c1->f); return NULL; }
-    if (p->inf || side) {
-        char* s = value_text(&c1->f, first > 0 ? kr : kl, first > 0 ? &vr : &vl);
-        if ((first > 0 ? kr : kl) == 0) pq_free(first > 0 ? &vr : &vl);
-        cf_free(&c1->f);
+static char* copy_text(const char* t) { char* s = malloc(strlen(t) + 1); strcpy(s, t); return s; }
+
+// one side's limit as text; Gruntz's algorithm when the series refuse (not for a side that is not real, or
+// parameters)
+static char* side_text(const Expr* f, const LimitPoint* p, int side, const char** why) {
+    Ctx c = { 0 };
+    int kind = 0;
+    PFrac v;
+    if (one_side(&c, f, p, side, &kind, &v, why)) {
+        char* s = value_text(&c.f, kind, &v);
+        if (!kind) pq_free(&v);
+        cf_free(&c.f);
         return s;
     }
+    cf_free(&c.f);
+    if (*why == CF_NOT_REAL || strstr(*why, "parameters")) return NULL;
+    char* value = NULL;
+    if (!gruntz_side(f, p, side, &kind, &value, why)) return NULL;
+    return kind ? copy_text(kind > 0 ? "inf" : "-inf") : value;
+}
+
+char* limit_text(const Expr* f, const LimitPoint* p, int side, const char** why) {
+    if (identically_zero(f)) return copy_text("0");
+    int first = p->inf ? 1 : side ? side : 1;          // at ±∞ there is one side
+    char* r = side_text(f, p, first, why);
+    if (!r || p->inf || side) return r;
     const char* left_why = NULL;
-    if (!one_side(&left, f, p, -1, &kl, &vl, &left_why)) {
+    char* l = side_text(f, p, -1, &left_why);
+    if (!l) {
         char* out = NULL;
         if (left_why == CF_NOT_REAL) {                  // real on the right only: that side's limit, said so
-            char* r = value_text(&right.f, kr, &vr);
             StrBuf sb = sb_new();
             sb_appendf(&sb, "%s (from the right; not real on the left)", r);
             out = sb_finish(&sb);
-            free(r);
         } else *why = left_why;
-        if (!kr) pq_free(&vr);
-        cf_free(&right.f); cf_free(&left.f);
+        free(r);
         return out;
     }
-    char* r = value_text(&right.f, kr, &vr), *l = value_text(&left.f, kl, &vl);
-    bool same = strcmp(r, l) == 0;
-    char* out;
-    if (same) { out = r; free(l); }
-    else {
-        StrBuf sb = sb_new();
-        sb_appendf(&sb, "no limit: %s from the left, %s from the right", l, r);
-        out = sb_finish(&sb);
-        free(l); free(r);
-    }
-    if (!kr) pq_free(&vr);
-    if (!kl) pq_free(&vl);
-    cf_free(&right.f); cf_free(&left.f);
-    return out;
+    if (!strcmp(r, l)) { free(l); return r; }
+    StrBuf sb = sb_new();
+    sb_appendf(&sb, "no limit: %s from the left, %s from the right", l, r);
+    free(l); free(r);
+    return sb_finish(&sb);
 }
 
 // --- series text ---
@@ -454,6 +562,16 @@ char* series_text(const Expr* f, const LimitPoint* p, int order, const char** wh
     ser_free(&s);
     cf_free(&c.f);
     return sb_finish(&sb);
+}
+
+bool omega_lead(const Expr* f, const Omega* w, Lead* out, const char** why) {
+    Ctx c = { 0 };
+    c.omega = w;
+    c.max_work = OMEGA_MAX_WORK;
+    bool ok = expanded_as_is(&c, f, NULL, 1, has_leading_term, NULL, &out->s, why);
+    out->f = c.f;
+    if (!ok) cf_free(&out->f);
+    return ok;
 }
 
 bool expand_at(const Expr* f, const LimitPoint* p, int order, Series* out, ConstField* field, const char** why) {

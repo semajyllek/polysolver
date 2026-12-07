@@ -46,7 +46,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - every exact value compared with numeric quadrature at run time.
 - **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`), roots of a linear expression or a quadratic (`x*sqrt(a+b*x)`, `1/sqrt(a+b*x^2)`, `1/((d+f*x^2)*sqrt(a+c*x^2))`) and of tan, sec and exp expressions that become one (`1/sqrt(a+b*tan(x)^2)`, `sqrt(a+b*exp(x))`), and one inverse function (`x*atan(a*x)`, `x^2*asin(c*x)`, `asin(c*x)^2`).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
-- **Limits and series**: `limit "(sin(x)-x)/x^3" 0` gives `-1/6`, `limit "(1+1/x)^x" inf` gives `exp(1)`, and `series "sin(x)" 0 8` gives the Taylor series with its O-term. Series are Taylor, Laurent and Puiseux, at a number, a multiple of π or ±∞, with exact coefficients such as `exp(1)`, `ln(2)` or `pi`. Limits come from the leading term on each side, so different sides prove there is no limit. Against SymPy's own asserted limits that are in our language, 35 of 51 are right and none wrong (`bench/LIMITS.md`). Limits that need Gruntz's algorithm (`exp(x)/x^5` at inf, `x*ln(x)` at 0) are refused for now.
+- **Limits and series**: `limit "(sin(x)-x)/x^3" 0` gives `-1/6`, `limit "(1+1/x)^x" inf` gives `exp(1)`, and `series "sin(x)" 0 8` gives the Taylor series with its O-term. Series are Taylor, Laurent and Puiseux, at a number, a multiple of π or ±∞, with exact coefficients such as `exp(1)`, `ln(2)` or `pi`. Limits come from the leading term on each side, so different sides prove there is no limit. Limits the series cannot reach (`exp(x)/x^5` at inf, `x^x` at 0, nested exponentials) go through Gruntz's algorithm. Against SymPy's own asserted limits that are in our language, 184 of 259 are right and none wrong (`bench/LIMITS.md`).
 - **Polynomial systems** with finitely many solutions, solved exactly over C: `solve "x^2 + y^2 - 1, x - y"`. Rational points and points in Q(√m) are printed exactly; others as `y = h(x), where q(x) = 0` with certified decimals. Every component is checked exactly against the equations, and the counts match Katsura-n's 2^n, Cyclic-5's 70 and Bézout's bound for dense systems (`bench/POLYSYS.md`; Katsura-6's 64 solutions in 16 s, where SymPy runs past 60 s from Katsura-5 on).
 - **Gröbner bases** over Q of polynomial systems in up to 24 variables, in lex, grlex or grevlex order: Buchberger's algorithm with Gebauer–Möller's criteria, exact, and checked against SymPy on Katsura-n, Cyclic-n and random systems (`bench/GROEBNER.md`: the same reduced bases, Katsura-6 in 0.2 s against SymPy's 11 s).
 
@@ -85,7 +85,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
 ./polysolver groebner "<f1>, <f2>, ..." --order grevlex  # reduced Groebner basis (lex by default; grlex too)
 ./polysolver solve "<f1>, <f2>, ..."                 # a polynomial system: its solutions over C
-./polysolver limit "<expression>" <point> [left|right]   # the point a number, q*pi, inf or -inf
+./polysolver limit "<expression>" <point> [left|right]   # the point a number, q*pi, inf or -inf (series, then Gruntz)
 ./polysolver series "<expression>" [<point> [<order>]]   # the expansion, to O(x^order) (0 and 6 by default)
 ```
 
@@ -865,7 +865,30 @@ $ ./polysolver limit "sqrt(x)" 0
 0 (from the right; not real on the left)
 ```
 
-The coefficients' constants (exp of rationals, π, logarithms of primes, and tangents of half angles) are treated as algebraically independent, as other computer algebra systems do. Their signs come from exact rational bounds, never from floating point. `ln(u)` means ln|u|, as everywhere here. Refused for now, with the reason: an essential singularity (`exp(x)/x^5` at `inf`, `sin(1/x)` at 0), a logarithmic term (`x*ln(x)` at 0), parameters, and constants outside that field (`sqrt(2)`). The first two need Gruntz's algorithm, which is next.
+When the series refuse, because of an essential singularity such as exp(1/x) at 0 or a logarithmic term such as x·ln(x), the limit goes through Gruntz's algorithm. It finds the most rapidly varying exponentials, rewrites them in one ω → 0, and reads the limit off the leading term in ω. That term's coefficient may involve slower functions, whose limits and signs are found one level down.
+
+```console
+$ ./polysolver limit "exp(x)/x^5" inf
+inf
+
+$ ./polysolver limit "x^x" 0 right
+1
+
+$ ./polysolver limit "exp(exp(x+exp(-x)))/exp(exp(x))" inf
+exp(1)
+
+$ ./polysolver limit "(x^(-x - 1)*(x^(x + 1) + (x + 1)^x))^x" inf
+exp(exp(1))
+```
+
+The coefficients' constants (exp of rationals, π, logarithms of primes, and tangents of half angles) are treated as algebraically independent, as other computer algebra systems do. Their signs come from exact rational bounds, never from floating point. `ln(u)` means ln|u|, as everywhere here. Gruntz's algorithm first proves by its sign that a coefficient is nonzero, before reading a limit from it, dividing by it, or taking its ln or a root. So a function that is secretly zero, such as sqrt(x)^2 − x, is refused, never given a wrong limit.
+
+Refused for now, with the reason:
+- sin or cos of an argument tending to infinity (`sin(x)/x` at `inf`), where the function oscillates;
+- exponentials whose growth rates have an irrational ratio (`3^x` against `exp(x)`);
+- a negative base with x in the exponent (`(-2)^x`), which is not real;
+- parameters;
+- constants outside the field (`sqrt(2)`).
 
 ### Polynomial systems
 
