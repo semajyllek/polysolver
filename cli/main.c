@@ -18,6 +18,7 @@
 #include "answersimp.h"
 #include "groebner.h"
 #include "polysys.h"
+#include "limit.h"
 
 static bool simplify_answers;   // --simplify: answers rewritten shorter (answersimp.c)
 
@@ -32,6 +33,8 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "                  the answers shorter, as Rubi would)\n");
     fprintf(stderr, "  solve         - Solve polynomial equation (= 0); a list \"f1, f2, ...\" solves the system\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
+    fprintf(stderr, "  limit         - limit \"f\" <point> [left|right]: the point a number, q*pi, inf or -inf\n");
+    fprintf(stderr, "  series        - series \"f\" [<point> [<order>]]: the expansion at the point (0, order 6 by default)\n");
     fprintf(stderr, "  groebner      - Reduced Groebner basis: groebner \"f1, f2, ...\" [--order lex|grlex|grevlex]\n");
     fprintf(stderr, "                  (every letter a variable, x first, then a .. z; lex by default)\n");
     fprintf(stderr, "  det           - Determinant of a matrix\n");
@@ -281,6 +284,58 @@ static int handle_polysys(const char* text) {
     return 0;
 }
 
+// a point from the command line (a rational, q*pi, inf or -inf); false when it does not read
+static bool limit_point(const char* text, LimitPoint* p) {
+    Endpoint end;
+    rat_init(&p->a);
+    end.x = &p->a;
+    if (!parse_endpoint(&p->a, &end, text)) return false;
+    p->pi = end.pi;
+    p->inf = end.inf;
+    return true;
+}
+
+// limit "f" <point> [left|right]
+static int handle_limit(int argc, char* argv[]) {
+    LimitPoint p;
+    int side = 0;
+    if (argc == 5) side = strcmp(argv[4], "left") == 0 ? -1 : strcmp(argv[4], "right") == 0 ? 1 : 2;
+    if ((argc != 4 && argc != 5) || side == 2 || !limit_point(argv[3], &p)) {
+        fprintf(stderr, "Usage: %s limit \"f\" <point> [left|right] (the point a number, q*pi, inf or -inf)\n", argv[0]);
+        return 1;
+    }
+    Expr* f = parse_input(argv[2]);
+    if (!f) { rat_clear(&p.a); return 1; }
+    const char* why = NULL;
+    char* out = limit_text(f, &p, side, &why);
+    free_expr(f);
+    rat_clear(&p.a);
+    if (!out) { fprintf(stderr, "Error: could not find the limit: %s.\n", why); return 1; }
+    printf("%s\n", out);
+    free(out);
+    return 0;
+}
+
+// series "f" [<point> [<order>]]
+static int handle_series(int argc, char* argv[]) {
+    LimitPoint p;
+    int order = argc == 5 ? atoi(argv[4]) : 6;
+    if (argc < 3 || argc > 5 || order < 1 || order > 60 || !limit_point(argc >= 4 ? argv[3] : "0", &p)) {
+        fprintf(stderr, "Usage: %s series \"f\" [<point> [<order>]] (order 1 .. 60)\n", argv[0]);
+        return 1;
+    }
+    Expr* f = parse_input(argv[2]);
+    if (!f) { rat_clear(&p.a); return 1; }
+    const char* why = NULL;
+    char* out = series_text(f, &p, order, &why);
+    free_expr(f);
+    rat_clear(&p.a);
+    if (!out) { fprintf(stderr, "Error: could not expand: %s.\n", why); return 1; }
+    printf("%s\n", out);
+    free(out);
+    return 0;
+}
+
 // the order named on the command line; false for an unknown name
 static bool order_named(const char* name, MonoOrder* order) {
     if (strcmp(name, "lex") == 0) *order = ORDER_LEX;
@@ -324,6 +379,10 @@ int main(int argc, char* argv[]) {
     }
 
     const char* action = argv[1];
+
+    // limit "f" <point> [left|right]; series "f" [<point> [<order>]]
+    if (strcmp(action, "limit") == 0) return handle_limit(argc, argv);
+    if (strcmp(action, "series") == 0) return handle_series(argc, argv);
 
     // groebner "f1, f2, ..." [--order lex|grlex|grevlex]
     if (strcmp(action, "groebner") == 0) return handle_groebner(argc, argv);

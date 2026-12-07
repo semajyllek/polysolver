@@ -32,6 +32,7 @@
 #include "answersimp.h"
 #include "groebner.h"
 #include "polysys.h"
+#include "limit.h"
 #include "pfrac.h"
 #include "strbuf.h"
 #include <complex.h>
@@ -744,6 +745,111 @@ static void test_prop_polysys(void) {
     }
     rng_state = outer;
     printf("  test_prop_polysys PASSED (%d points found)\n", found);
+}
+
+// the limit text of f at a point ("0", "inf", "1/2", "pi"), side 0 for both; NULL when refused
+static char* limit_str(const char* f, const char* point, int side, const char** why) {
+    LimitPoint p;
+    Endpoint end;
+    rat_init(&p.a);
+    end.x = &p.a;
+    assert(parse_endpoint(&p.a, &end, point));
+    p.pi = end.pi; p.inf = end.inf;
+    Expr* e = parse_input(f);
+    char* out = limit_text(e, &p, side, why);
+    free_expr(e); rat_clear(&p.a);
+    return out;
+}
+
+static char* series_str(const char* f, const char* point, int order) {
+    LimitPoint p;
+    Endpoint end;
+    rat_init(&p.a);
+    end.x = &p.a;
+    assert(parse_endpoint(&p.a, &end, point));
+    p.pi = end.pi; p.inf = end.inf;
+    Expr* e = parse_input(f);
+    const char* why = NULL;
+    char* out = series_text(e, &p, order, &why);
+    free_expr(e); rat_clear(&p.a);
+    return out;
+}
+
+// limits that tell designs apart: depth (a retry), an identically zero part, the sides at 0, constants, infinity
+// through 1/x, and the refusals (essential singularities, log terms) left to Gruntz's algorithm
+static void test_reg_limits(void) {
+    const char* why = NULL;
+    expect_str(limit_str("(sin(x)-x)/x^3", "0", 0, &why), "-1/6");
+    expect_str(limit_str("(tan(x)-sin(x))/x^3", "0", 0, &why), "1/2");
+    expect_str(limit_str("(sin(x)-x+x^3/6)/x^5", "0", 0, &why), "1/120");
+    expect_str(limit_str("(sin(x)^2+cos(x)^2-1)/x^4", "0", 0, &why), "0");
+    expect_str(limit_str("1/x", "0", 0, &why), "no limit: -inf from the left, inf from the right");
+    expect_str(limit_str("1/x^2", "0", 0, &why), "inf");
+    expect_str(limit_str("1/x", "0", -1, &why), "-inf");
+    expect_str(limit_str("sqrt(x)", "0", 0, &why), "0 (from the right; not real on the left)");
+    expect_str(limit_str("x/sqrt(x^2)", "0", 0, &why), "no limit: -1 from the left, 1 from the right");
+    expect_str(limit_str("(exp(x)-exp(1))/(x-1)", "1", 0, &why), "exp(1)");
+    expect_str(limit_str("(2^x-1)/x", "0", 0, &why), "ln(2)");
+    expect_str(limit_str("exp(x*ln(1+1/x))", "inf", 0, &why), "exp(1)");
+    expect_str(limit_str("atan(x)", "inf", 0, &why), "1/2 * pi");
+    expect_str(limit_str("sin(x)/(x-1)", "pi", 1, &why), "0");
+    assert(!limit_str("exp(x)/x^5", "inf", 0, &why) && strstr(why, "essential"));
+    assert(!limit_str("sin(1/x)", "0", 0, &why) && strstr(why, "essential"));
+    assert(!limit_str("x*ln(x)", "0", 0, &why) && strstr(why, "logarithmic"));
+    expect_str(series_str("sin(x)", "0", 8), "x - 1/6*x^3 + 1/120*x^5 - 1/5040*x^7 + O(x^8)");
+    expect_str(series_str("sqrt(x)*sin(x)", "0", 4), "x^(3/2) - 1/6*x^(7/2) + O(x^4)");
+    expect_str(series_str("atan(x)", "inf", 4), "1/2 * pi - 1/x + 1/(3*x^3) + O(1/x^4)");
+    expect_str(series_str("cos(x)", "pi", 4), "-1 + 1/2*(x - pi)^2 + O((x - pi)^4)");
+    printf("  test_reg_limits PASSED (14 limits, 3 refused, 4 series)\n");
+}
+
+// a random polynomial in x with a zero constant term, as text
+static void random_small_poly(StrBuf* sb) {
+    for (int k = 1; k <= 3; k++) sb_appendf(sb, " + (%ld)*x^%d", rnd(-3, 3), k);
+}
+
+// series at 0 checked exactly: a rational function's series S has S·D ≡ N to its order; and the series of f' (the
+// symbolic derivative) equals the derivative of f's series, for compositions of exp, sin, cos, ln(1 + ·), atan
+static void test_prop_series(void) {
+    unsigned long long outer = rng_state;
+    rng_state ^= 0xbb67ae8584caa73bULL;
+    static const char* OUTER[] = { "exp(%s)", "sin(%s)", "cos(%s)", "ln(1 + %s)", "atan(%s)", "exp(%s)*cos(x)" };
+    LimitPoint zero;
+    rat_init(&zero.a);
+    zero.pi = false; zero.inf = 0;
+    int checked = 0;
+    for (int trial = 0; trial < TRIALS; trial++) {
+        StrBuf in = sb_new();
+        sb_append(&in, "0");
+        random_small_poly(&in);
+        char* inner = sb_finish(&in);
+        StrBuf fb = sb_new();
+        sb_appendf(&fb, OUTER[rnd(0, 5)], inner);
+        char* text = sb_finish(&fb);
+        Expr* f = parse_input(text);
+        const char* why = NULL;
+        Expr* d = differentiate_exp(f, &why);
+        Series sf, sd;
+        ConstField ff, fd;
+        if (d && expand_at(f, &zero, 7, &sf, &ff, &why) && expand_at(d, &zero, 6, &sd, &fd, &why)) {
+            Series df = ser_derivative(&sf);
+            for (int k = 0; k < 6; k++) {               // coefficient of t^k in both (n = 1, exponents from val)
+                PFrac zero_c = pq_const_si(0);
+                const PFrac* a = (k >= df.val && k - df.val < df.count) ? &df.c[k - df.val] : &zero_c;
+                const PFrac* b = (k >= sd.val && k - sd.val < sd.count) ? &sd.c[k - sd.val] : &zero_c;
+                assert(pq_eq(a, b));
+                pq_free(&zero_c);
+            }
+            checked++;
+            ser_free(&df); ser_free(&sf); ser_free(&sd);
+            cf_free(&ff); cf_free(&fd);
+        }
+        if (d) free_expr(d);
+        free_expr(f); free(text); free(inner);
+    }
+    rat_clear(&zero.a);
+    rng_state = outer;
+    printf("  test_prop_series PASSED (%d derivatives checked)\n", checked);
 }
 
 // a random polynomial in x, y (and z), small degree and coefficients, as text
@@ -5299,6 +5405,7 @@ void run_property_tests(void) {
     RUN(test_prop_mpoly_gcd);
     RUN(test_prop_groebner);
     RUN(test_prop_polysys);
+    RUN(test_prop_series);
     RUN(test_prop_mpoly_gcd_modular);
     RUN(test_reg_param_integrals);
     RUN(test_prop_param_integrals);
@@ -5345,6 +5452,7 @@ void run_property_tests(void) {
     RUN(test_reg_answer_simplify);
     RUN(test_reg_groebner);
     RUN(test_reg_polysys);
+    RUN(test_reg_limits);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

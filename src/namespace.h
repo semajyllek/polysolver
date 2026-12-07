@@ -18,10 +18,12 @@
 #include <time.h>
 #include <gmp.h>
 
+#define CF_NOT_REAL psi_CF_NOT_REAL
 #define CHEBYSHEV_PROOF psi_CHEBYSHEV_PROOF
 #define ELLIPTIC_PROOF psi_ELLIPTIC_PROOF
 #define EXPSUM_SUM_DIVISOR psi_EXPSUM_SUM_DIVISOR
 #define MAZUR_PROOF psi_MAZUR_PROOF
+#define SER_MORE_TERMS psi_SER_MORE_TERMS
 #define TOWER2_NOT_APPLICABLE psi_TOWER2_NOT_APPLICABLE
 #define add_rational_integral psi_add_rational_integral
 #define add_term ps_poly_add_term
@@ -45,6 +47,17 @@
 #define approx_complex_roots psi_approx_complex_roots
 #define c_solve_rde psi_c_solve_rde
 #define canonicalize ps_canonicalize
+#define cf_atan psi_cf_atan
+#define cf_clear_symbols psi_cf_clear_symbols
+#define cf_exp psi_cf_exp
+#define cf_expr psi_cf_expr
+#define cf_free psi_cf_free
+#define cf_init psi_cf_init
+#define cf_ln psi_cf_ln
+#define cf_pi psi_cf_pi
+#define cf_power psi_cf_power
+#define cf_sign psi_cf_sign
+#define cf_sin_cos psi_cf_sin_cos
 #define cfn_add psi_cfn_add
 #define cfn_const psi_cfn_const
 #define cfn_copy psi_cfn_copy
@@ -115,6 +128,7 @@
 #define exp_form_free psi_exp_form_free
 #define exp_form_in psi_exp_form_in
 #define exp_part psi_exp_part
+#define expand_at psi_expand_at
 #define expr_append_sum psi_expr_append_sum
 #define expr_at psi_expr_at
 #define expr_at_pi psi_expr_at_pi
@@ -286,6 +300,7 @@
 #define kp_square_free psi_kp_square_free
 #define ksf_free psi_ksf_free
 #define lead_sign psi_lead_sign
+#define limit_text psi_limit_text
 #define limited_integral psi_limited_integral
 #define linsys_result_free ps_linsys_free
 #define linsys_result_to_string ps_linsys_to_string
@@ -554,6 +569,24 @@
 #define sb_appendf psi_sb_appendf
 #define sb_finish psi_sb_finish
 #define sb_new psi_sb_new
+#define ser_add psi_ser_add
+#define ser_constant psi_ser_constant
+#define ser_copy psi_ser_copy
+#define ser_derivative psi_ser_derivative
+#define ser_exp psi_ser_exp
+#define ser_free psi_ser_free
+#define ser_has_reciprocal psi_ser_has_reciprocal
+#define ser_integral psi_ser_integral
+#define ser_inverse psi_ser_inverse
+#define ser_inverse_function psi_ser_inverse_function
+#define ser_ln psi_ser_ln
+#define ser_monomial psi_ser_monomial
+#define ser_mul psi_ser_mul
+#define ser_normalize psi_ser_normalize
+#define ser_order_num psi_ser_order_num
+#define ser_power psi_ser_power
+#define ser_sin_cos psi_ser_sin_cos
+#define series_text psi_series_text
 #define simplify ps_simplify
 #define simplify_antiderivative psi_simplify_antiderivative
 #define simplify_exp ps_simplify_exp

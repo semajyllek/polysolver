@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Limits and series:** `series "f" [point [order]]` gives Taylor, Laurent and Puiseux series with exact
+  coefficients (`exp(1)`, `ln(2)`, `pi`) and the O-term; `limit "f" point [left|right]` reads the limit off the
+  leading term on each side (different sides: "no limit", a proof).
+  - **How** (new `limconst.c`, `series.c`, `limit.c`): coefficients in an exact field of letters for exp(g), π,
+    ln p and tan(θ/2) with exact sin² + cos² = 1 and ln 4 = 2·ln 2, signs from exact rational interval bounds; series
+    arithmetic with exact orders, Taylor compositions at the constant term, inverse functions by integrating their
+    derivatives; the working precision doubles when leading terms cancel.
+  - **Checks:** cases that tell designs apart, series of f′ against the derivative of f's series (exact), and
+    `tools/bench_limits.py` (`bench/LIMITS.md`): of SymPy's asserted limits in our language, 35 of 51 right, 0 wrong,
+    16 refused (11 need Gruntz's algorithm: essential singularities and log terms, next).
+
 - **Polynomial systems:** `solve "x^2 + y^2 - 1, x - y"` solves a system with finitely many solutions over C:
   rational points and points in Q(√m) exactly, the others as `y = h(x), where q(x) = 0` with certified decimals of
   the real ones and a count of the rest.

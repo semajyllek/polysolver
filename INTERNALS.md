@@ -16,7 +16,7 @@ A comprehensive guide to how every algorithm, data structure, and module in poly
 8. [Canonicalization](#8-canonicalization)
 9. [Polynomial Factoring](#9-polynomial-factoring)
 10. [Equation Solving](#10-equation-solving)
-11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4, polynomial systems: §10.5)
+11. [Symbolic Calculus](#11-symbolic-calculus) (Gröbner bases: §10.4, polynomial systems: §10.5, series and limits: §10.6)
 12. [CLI Pipeline](#12-cli-pipeline)
 
 ---
@@ -1251,6 +1251,28 @@ For compatibility, `Solutions` still exposes `irrational_roots` (doubles from th
 6. **Certificate.** For every factor p: each input f(h(t)) ≡ 0 and ℓ(h(t)) ≡ t mod p, by products reduced mod p one at a time (raising the unreduced h_v to powers first took 35 of Katsura-6's 39 s). The factors' degrees must also add up to D. A failure refuses the whole answer.
 
 Tests: rational points without shape position (`x^2-1, y^2-1`), a non-separating x + y, a triple point, infinitely many solutions, none, Cyclic-3's six complex points, and a quartic component. A property test builds systems from up to 4 known rational points (Π (x − a_k), y − L(x) with Lagrange's L) and checks that exactly those points come back. `tools/bench_polysys.py` (`bench/POLYSYS.md`) checks the counts against Katsura-n's 2^n, Cyclic-5's 70 and Bézout's bound for dense systems, and substitutes every printed point back at 50 digits (or 10 for decimals). All counts are right and all points satisfy their equations; Katsura-6 takes 16 s, Cyclic-5 0.16 s. SymPy's `solve_poly_system` runs past 60 s from Katsura-5 on, and returns too few solutions for many of the others.
+
+### 10.6 Series and limits (`limconst.h/c`, `series.h/c`, `limit.h/c`)
+
+`series "f" [point [order]]` and `limit "f" point [left|right]` expand f in t → 0+, with x = a + t (the right side), x = a − t (the left side), or x = ±1/t at ±∞.
+
+- **Exact constants (`limconst.c`).** A coefficient is a fraction in letters (a `PFrac`), each letter one constant:
+  - E = exp(g), where g is the gcd of the exp constants met;
+  - P = π;
+  - L_p = ln p for each prime p;
+  - T = tan(θ/2), where θ is the gcd angle of the trig constants met, so that sin kθ and cos kθ are rational in T and sin² + cos² is 1 exactly.
+
+  ln of a rational is factored into primes, so ln 4 is 2·L_2. sin and cos of q + r·π take r·π from the half-integer table. A constant that a base does not divide asks for a restart with the gcd (`multiple_of`), so sin 1 and sin 2 share T = tan(1/2) and the double angle holds. The letters are assumed algebraically independent; e and π are not known to be, and every CAS assumes the same. Signs come from exact rational interval bounds on the letters, refined from 64 to 4,096 bits: exp by Taylor with its rest bounded, π by Machin's formula, ln p by atanh series, and tan from sin and cos bounds. No double decides anything.
+- **Series (`series.c`).** Σ c_k·t^((val + k)/n) for k < count, with an O(t^((val + count)/n)) order kept exact through every operation (`ser_add` and `ser_mul` take the smaller order, `ser_inverse` keeps the relative precision).
+  - **exp, ln, sin and cos** go by Taylor series at the constant term c0, with u = a − c0 of positive valuation (`taylor`). The constants exp(c0), ln|c0|, sin c0 and cos c0 come from the field.
+  - **Powers (1 + w)^r** are binomial, with c0^r from the field. A negative c0 with a fractional r is not real on that side (`CF_NOT_REAL`).
+  - **Inverse functions** use f(a) = f(c0) + ∫ f'(a)·a' dt, which gives Puiseux exponents at branch points (asin near 1). atan of a pole is sign·π/2 − atan(1/a).
+  - **Refusals:** a pole inside exp, sin or cos (an essential singularity), and ln of a non-zero valuation (a log term) are refused, being Gruntz's cases.
+- **Driver (`limit.c`).** It expands bottom-up at a working precision of W terms per leaf. W doubles, up to 256, when leading terms cancel and too few terms survive (`SER_MORE_TERMS`), and the expansion restarts when a constant needs a finer base. An identically zero part would never end the retries, so f is first tested for zero: its rational form, or for exp/sin/cos the canonical form of `simplify_exp`.
+- **Limits.** The leading term c·t^e gives 0, c, or ±∞ by the sign of c. Both sides are computed unless one is asked for. Different sides print "no limit: L from the left, R from the right", which is a proof. A side that is not real is reported with the other side's value.
+- **Series text.** Terms ascend with signs apart: `x - 1/6*x^3`, `1/(3*x^3)` at ∞, `(x - pi)^2`.
+
+Tests: the cases that tell designs apart (depth with a retry, an identically zero part, the sides at 0, constants at 1, e at ∞ through 1/x, the refusals), and series of f′ against the derivative of f's series for random compositions (48 per seed, exact). `tools/bench_limits.py` (`bench/LIMITS.md`) runs every `assert limit(...) == value` in SymPy's test_limits.py and test_demidovich.py that is in our language: 51 limits, 35 right, 0 wrong, 16 refused. Eleven of those need Gruntz's algorithm, two are on a side that is not real (SymPy's asserted values there are complex), and three have constants outside the field (`sqrt(2)`, `sqrt(30)`). The benchmark found a loop: freeing an exponent's series that a failed expansion never set.
 
 ---
 
