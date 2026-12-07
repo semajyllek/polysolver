@@ -957,11 +957,13 @@ static void test_prop_elliptic(void) {
                                     "(%4$ld + x)/(sqrt(x)*sqrt(%5$ld + 3*x^3))",             // a quartic with a rational root: x = r + 1/s
                                     "1/sqrt(-(x - %1$ld)*(x - %2$ld)*(x - %3$ld)*(x - %3$ld - 6))",    // real on (r3, r3 + 6)
                                     "(%4$ld + x)*sqrt(%5$ld + x)*(2*%5$ld + 3*x)^(1/4)",        // fourth roots: w = L^(1/4)
-                                    "(%4$ld + x)*x^2/(%5$ld + 3*x^2)^(1/4)" };                   // u = x², even and odd parts
+                                    "(%4$ld + x)*x^2/(%5$ld + 3*x^2)^(1/4)",                     // u = x², even and odd parts
+                                    "(2*%5$ld + 3*x)^(1/4)*(%5$ld + x)^(5/4)",                    // two bases: t⁴ = B2/B1
+                                    "(5*x)^(3/2)*(%5$ld + 3*x^2)^(1/4)" };                        // √x beside a base in x²
     int answered = 0, points = 0;
     for (int trial = 0; trial < TRIALS; trial++) {
         long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
-        int shape = trial % 20;
+        int shape = trial % 22;
         bool whole_line = shape >= 9 && shape != 17;          // 18: real for x > −p1/2, 19 on the line                       // a + b·x² + c·x⁴ > 0 everywhere; the last three real on a half-line or (−0.9, 0.9)
         if (shape >= 6 && shape <= 8 && r1 == 0) r1 = -1;   // x² − 0 would square x
         if (shape >= 6 && shape <= 8 && r3 == 0) r3 = 1;
@@ -972,7 +974,7 @@ static void test_prop_elliptic(void) {
         const char* why = NULL;
         Expr* F = integrate_elliptic(f, &why);
         if (F) {
-            double lo = whole_line ? (shape == 11 ? -8.0 : shape == 12 || shape == 14 ? -1.0 : shape == 13 ? -0.9 : shape == 15 ? -0.5 : shape == 16 ? -2.0 : shape == 18 ? -0.5 : shape == 19 ? -3.0 : -4.0) : (double)r1 - 1;
+            double lo = whole_line ? (shape == 11 ? -8.0 : shape == 12 || shape == 14 ? -1.0 : shape == 13 ? -0.9 : shape == 15 ? -0.5 : shape == 16 ? -2.0 : shape == 18 || shape == 20 ? -0.5 : shape == 19 ? -3.0 : shape == 21 ? 0.05 : -4.0) : (double)r1 - 1;
             double hi = shape == 13 ? 0.9 : whole_line ? 4.0 : (double)r3 + (shape == 17 ? 7 : 1);
             int n = matches_on(F, f, lo, hi);
             if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Elliptic integrals of fourth roots of two bases** (`(2+3*x)^(1/4)*(5+7*x)^(5/4)`, `(5*x)^(7/2)*(2+3*x^2)^(1/4)`,
+  `x^4*(2+3*x^4)^(1/4)`): R·B1^α·B2^β with α + β a half-integer goes through t⁴ = B2/B1, which makes x rational in t
+  and leaves one square root of a binomial quartic; the answer comes back over the bases as written. In u = x², a
+  fractional power of c·x becomes (c²·u)^(q/2) and the answer is written for x > 0 without |x|. Rubi's suite with
+  parameters specialized: 37,645 solved (37,489 before), 0 wrong; without parameters unchanged at 7,640. The 396
+  fourth-root answers so far at a median of 0.79 of Rubi's size, 382 within twice it.
+
 - **Elliptic integrals of fourth roots** (`(5+7*x)^(1/4)/sqrt(2+3*x)`, `x^2/(2+3*x^2)^(1/4)`, `x^5*(2+3*x^4)^(1/4)`,
   `(3*x+5*x^2)^(1/4)`), new `fourthroot.c`: w = L^(1/4) for a linear base turns the integrand into square roots for
   the elliptic routes, and the answer comes back with w^k = L^(k div 4)·L^((k mod 4)/4); a base in x² goes through

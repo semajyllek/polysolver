@@ -352,11 +352,12 @@ static void push_polynomial(Product* p, const Polynomial* q, bool below) {
     else push_factor(p, f, below);
 }
 
-// two or more polynomial and fraction factors multiplied into one reduced num/den
+// two or more polynomial and fraction factors (or one fraction) multiplied into one reduced num/den
 static void join_fractions(Product* p) {
     int count = 0;
-    for (int i = 0; i < p->n; i++) count += is_fraction(p->f[i]);
-    if (count < 2) return;
+    bool quotient = false;                              // a lone fraction is split too: k·N/D
+    for (int i = 0; i < p->n; i++) { count += is_fraction(p->f[i]); quotient = quotient || p->f[i]->type == EXPR_RATIONAL_FN; }
+    if (count < 2 && !quotient) return;
     Rational one = rat_from_si(1, 1);
     Polynomial* unit = poly_constant(&one);
     QFn acc = qfn_poly(unit);
