@@ -1,6 +1,6 @@
 # Rubi benchmark
 
-polysolver 0.1.0 (6d29a71) on Rubi's MathematicaSyntaxTestSuite at 3d1e25e, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
+polysolver 0.1.0 (5697398) on Rubi's MathematicaSyntaxTestSuite at 10c6b11, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
 
 *ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). *solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is an honest refusal; *rejected* is input the parser or simplifier does not take (such as 2^x). *real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both non-elementary verdicts.
 
@@ -18,7 +18,7 @@ polysolver 0.1.0 (6d29a71) on Rubi's MathematicaSyntaxTestSuite at 3d1e25e, 10 s
 | 0 Independent test suites / Timofeev Problems | 705 | 551 | 485 | 9 | 0 | 56 | 0 | 0 | 0 | 0 | 1 | 0 | 90 | 2.1 |
 | 0 Independent test suites / Welz Problems | 99 | 59 | 39 | 1 | 0 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 4.2 |
 | 0 Independent test suites / Wester Problems | 9 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 5359 | 3985 | 1106 | 0 | 268 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 22.3 |
+| 1 Algebraic functions | 25876 | 5359 | 4466 | 625 | 0 | 268 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 23.1 |
 | 2 Exponentials | 965 | 142 | 94 | 13 | 3 | 32 | 0 | 0 | 0 | 0 | 0 | 0 | 77 | 0.4 |
 | 3 Logarithms | 3088 | 119 | 81 | 14 | 5 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 84 | 0.4 |
 | 4 Trig functions | 22634 | 691 | 585 | 18 | 8 | 80 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 2.9 |
@@ -26,7 +26,7 @@ polysolver 0.1.0 (6d29a71) on Rubi's MathematicaSyntaxTestSuite at 3d1e25e, 10 s
 | 6 Hyperbolic functions | 5079 | 521 | 435 | 16 | 6 | 64 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 2.0 |
 | 7 Inverse hyperbolic functions | 6581 | 175 | 125 | 17 | 4 | 29 | 0 | 0 | 0 | 0 | 0 | 0 | 83 | 0.8 |
 | 8 Special functions | 1949 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0.0 |
-| **all** | 72678 | 8603 | 6705 | 1236 | 27 | 634 | 0 | 0 | 0 | 0 | 1 | 0 | 93 | 38.5 |
+| **all** | 72678 | 8603 | 7186 | 755 | 27 | 634 | 0 | 0 | 0 | 0 | 1 | 0 | 93 | 39.3 |
 
-Answer size (leaf count beside Rubi's, 6539 solved answers where both read): 5781 within 2 times Rubi's (88%), 758 larger; median ratio 1.00. A case split counts its largest case.
+Answer size (leaf count beside Rubi's, 7063 solved answers where both read): 6290 within 2 times Rubi's (89%), 773 larger; median ratio 1.00. A case split counts its largest case.
 
