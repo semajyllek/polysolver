@@ -23,7 +23,8 @@ char* limit_text(const Expr* f, const LimitPoint* p, int side, const char** why)
 // ω = exp(G) → 0+ with G = g_sign·g; each occurrence (node) of exp(a) of ω's class is exp(a − k·G)·ω^k
 typedef struct {
     const Expr* node;
-    Rational k;
+    Rational k;                 // when k is rational
+    Expr* k_value;              // k as a constant expression (owned)
 } OmegaTerm;
 
 typedef struct {
@@ -32,11 +33,13 @@ typedef struct {
     const Expr* g;              // holds no term of ω's class
     int g_sign;
     LowerSign lower;            // the signs of slower functions (a recursive limit)
+    bool general;               // some k irrational: sparse series with constant exponents (gseries.h)
 } Omega;
 
 typedef struct {
     ConstField f;
-    Series s;                   // the leading term s.c[0]·ω^(s.val/s.n), its coefficient's letters in f
+    PFrac c0;                   // the leading term c0·ω^e0, its coefficient's letters in f
+    int power_sign;             // the sign of e0
 } Lead;
 
 // f's expansion in ω up to its leading term (x a constant); false with *why

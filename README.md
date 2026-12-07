@@ -46,7 +46,7 @@ no elementary antiderivative: the part exp(x^2) (Risch: y' + k·v'·y = a has no
   - every exact value compared with numeric quadrature at run time.
 - **Parameters**: letters other than `x` are parameters. Rational functions in `x` and the parameters simplify (reduced by a multivariate gcd), differentiate and integrate exactly: `(x^2-a^2)/(x-a)` is `x + a`, and `1/(x^2+a)` integrates to atan for `a > 0` and a log ratio for `a < 0`. Integration also takes exp, ln, sin and cos with parameters (`x^2*exp(a*x)`, `x*ln(a*x+b)`, `exp(a*x)*sin(b*x)`), roots of a linear expression or a quadratic (`x*sqrt(a+b*x)`, `1/sqrt(a+b*x^2)`, `1/((d+f*x^2)*sqrt(a+c*x^2))`) and of tan, sec and exp expressions that become one (`1/sqrt(a+b*tan(x)^2)`, `sqrt(a+b*exp(x))`), and one inverse function (`x*atan(a*x)`, `x^2*asin(c*x)`, `asin(c*x)^2`).
 - **Linear algebra over Q**: solve `Ax = b` (unique, none or infinitely many solutions), determinant, inverse, rank and RREF.
-- **Limits and series**: `limit "(sin(x)-x)/x^3" 0` gives `-1/6`, `limit "(1+1/x)^x" inf` gives `exp(1)`, and `series "sin(x)" 0 8` gives the Taylor series with its O-term. Series are Taylor, Laurent and Puiseux, at a number, a multiple of π or ±∞, with exact coefficients such as `exp(1)`, `ln(2)` or `pi`. Limits come from the leading term on each side, so different sides prove there is no limit. Limits the series cannot reach (`exp(x)/x^5` at inf, `x^x` at 0, nested exponentials) go through Gruntz's algorithm. Against SymPy's own asserted limits that are in our language, 184 of 259 are right and none wrong (`bench/LIMITS.md`).
+- **Limits and series**: `limit "(sin(x)-x)/x^3" 0` gives `-1/6`, `limit "(1+1/x)^x" inf` gives `exp(1)`, and `series "sin(x)" 0 8` gives the Taylor series with its O-term. Series are Taylor, Laurent and Puiseux, at a number, a multiple of π or ±∞, with exact coefficients such as `exp(1)`, `ln(2)` or `pi`. Limits come from the leading term on each side, so different sides prove there is no limit. Limits the series cannot reach (`exp(x)/x^5` at inf, `x^x` at 0, nested exponentials) go through Gruntz's algorithm. Against SymPy's own asserted limits that are in our language, 197 of 259 are right and none wrong (`bench/LIMITS.md`).
 - **Polynomial systems** with finitely many solutions, solved exactly over C: `solve "x^2 + y^2 - 1, x - y"`. Rational points and points in Q(√m) are printed exactly; others as `y = h(x), where q(x) = 0` with certified decimals. Every component is checked exactly against the equations, and the counts match Katsura-n's 2^n, Cyclic-5's 70 and Bézout's bound for dense systems (`bench/POLYSYS.md`; Katsura-6's 64 solutions in 16 s, where SymPy runs past 60 s from Katsura-5 on).
 - **Gröbner bases** over Q of polynomial systems in up to 24 variables, in lex, grlex or grevlex order: Buchberger's algorithm with Gebauer–Möller's criteria, exact, and checked against SymPy on Katsura-n, Cyclic-n and random systems (`bench/GROEBNER.md`: the same reduced bases, Katsura-6 in 0.2 s against SymPy's 11 s).
 
@@ -879,13 +879,17 @@ exp(1)
 
 $ ./polysolver limit "(x^(-x - 1)*(x^(x + 1) + (x + 1)^x))^x" inf
 exp(exp(1))
+
+$ ./polysolver limit "(3^x + 5^x)^(1/x)" inf
+5
 ```
+
+When the growth rates have an irrational ratio, as with 3^x and 5^x (ln 3/ln 5), the series in ω has irrational exponents. They are kept exact and ordered by exact signs.
 
 The coefficients' constants (exp of rationals, π, logarithms of primes, and tangents of half angles) are treated as algebraically independent, as other computer algebra systems do. Their signs come from exact rational bounds, never from floating point. `ln(u)` means ln|u|, as everywhere here. Gruntz's algorithm first proves by its sign that a coefficient is nonzero, before reading a limit from it, dividing by it, or taking its ln or a root. So a function that is secretly zero, such as sqrt(x)^2 − x, is refused, never given a wrong limit.
 
 Refused for now, with the reason:
 - sin or cos of an argument tending to infinity (`sin(x)/x` at `inf`), where the function oscillates;
-- exponentials whose growth rates have an irrational ratio (`3^x` against `exp(x)`);
 - a negative base with x in the exponent (`(-2)^x`), which is not real;
 - parameters;
 - constants outside the field (`sqrt(2)`).

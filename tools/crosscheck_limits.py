@@ -14,7 +14,8 @@ x = sp.Symbol("x", positive=True)
 
 
 def leaf(r):
-    return r.choice([x, x, sp.Integer(r.randint(1, 3)), sp.Rational(r.randint(1, 3), r.randint(2, 4)), sp.log(x)])
+    return r.choice([x, x, sp.Integer(r.randint(1, 3)), sp.Rational(r.randint(1, 3), r.randint(2, 4)), sp.log(x),
+                     sp.Integer(r.choice([2, 3, 5])) ** x])
 
 
 def expression(r, depth):

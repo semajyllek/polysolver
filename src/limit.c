@@ -4,6 +4,7 @@
 // e = 0, ±∞ by the sign of c for e < 0 (t → 0+ on each side).
 #include "limit.h"
 #include "series.h"
+#include "gseries.h"
 #include "paramexpr.h"
 #include "strbuf.h"
 #include "risch.h"
@@ -19,6 +20,7 @@ typedef struct {
     int work;                   // W
     int max_work;
     const Omega* omega;         // Gruntz's rewriting (NULL: t is x − a or 1/x)
+    GCtx g;                     // the sparse series' context (an irrational k)
 } Ctx;
 
 static bool to_series(Ctx* c, const Expr* e, Series* out);
@@ -564,13 +566,191 @@ char* series_text(const Expr* f, const LimitPoint* p, int order, const char** wh
     return sb_finish(&sb);
 }
 
+// --- Gruntz with an irrational k: sparse series with constant exponents (gseries.h) ---
+
+static bool has_omega_node(const Ctx* c, const Expr* e) {
+    if (e->type == EXPR_EXP && omega_term(c, e)) return true;
+    switch (e->type) {
+        case EXPR_BINOP: return has_omega_node(c, e->binop.left) || has_omega_node(c, e->binop.right);
+        case EXPR_NEG: return has_omega_node(c, e->operand);
+        case EXPR_LN: return has_omega_node(c, e->ln_arg);
+        case EXPR_EXP: case EXPR_SQRT: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return has_omega_node(c, e->fn_arg);
+        default: return false;
+    }
+}
+
+// an ω-free expression's value (its dense series is a constant: x is one, and nothing of ω's class is in it)
+static bool constant_of(Ctx* c, const Expr* e, PFrac* out) {
+    Series s;
+    if (!to_series(c, e, &s)) return false;
+    ser_normalize(&s);
+    *out = s.count && s.val == 0 ? pq_copy(&s.c[0]) : pq_const_si(0);
+    ser_free(&s);
+    return true;
+}
+
+// ln ω = G = g_sign·g
+static bool log_omega_value(Ctx* c, PFrac* out) {
+    PFrac g;
+    if (!constant_of(c, c->omega->g, &g)) return false;
+    PFrac sign = pq_const_si(c->omega->g_sign);
+    *out = pq_mul(&g, &sign);
+    pq_free(&g); pq_free(&sign);
+    return true;
+}
+
+static bool to_gseries(Ctx* c, const Expr* e, GSeries* out);
+
+// exp(a) of ω's class: exp(a − k·G)·ω^k
+static bool omega_exp_g(Ctx* c, const Expr* e, const OmegaTerm* w, GSeries* out) {
+    GSeries a, r;
+    PFrac G, k;
+    if (!to_gseries(c, e->fn_arg, &a)) return false;
+    bool ok = log_omega_value(c, &G);
+    if (ok && !constant_of(c, w->k_value, &k)) { pq_free(&G); ok = false; }
+    if (ok) {
+        PFrac kG = pq_mul(&k, &G), zero = pq_const_si(0), m = pq_add(&zero, &kG, -1), one = pq_const_si(1);
+        GSeries shift = gs_constant(&m), mono = gs_monomial(&one, &k), ex;
+        ok = gs_add(&c->g, &a, &shift, &r);
+        if (ok) { ok = gs_exp(&c->g, &r, &ex); gs_free(&r); }
+        if (ok) { ok = gs_mul(&c->g, &ex, &mono, out); gs_free(&ex); }
+        gs_free(&shift); gs_free(&mono);
+        pq_free(&kG); pq_free(&zero); pq_free(&m); pq_free(&one); pq_free(&G); pq_free(&k);
+    }
+    gs_free(&a);
+    return ok;
+}
+
+static bool binop_gseries(Ctx* c, const Expr* e, GSeries* out) {
+    GSeries a, b, inv;
+    if (e->binop.op == OP_POW) {
+        Rational k;
+        rat_init(&k);
+        bool ok = constant_exponent(e->binop.right, &k) && to_gseries(c, e->binop.left, &a);
+        if (!ok && !c->f.why) c->f.why = "a power with x in the exponent beside exponentials of irrational ratio";
+        if (ok) { ok = gs_power(&c->g, &a, &k, out); gs_free(&a); }
+        rat_clear(&k);
+        return ok;
+    }
+    if (!to_gseries(c, e->binop.left, &a)) return false;
+    if (!to_gseries(c, e->binop.right, &b)) { gs_free(&a); return false; }
+    bool ok;
+    if (e->binop.op == OP_MUL) ok = gs_mul(&c->g, &a, &b, out);
+    else if (e->binop.op == OP_DIV) { ok = gs_inverse(&c->g, &b, &inv); if (ok) { ok = gs_mul(&c->g, &a, &inv, out); gs_free(&inv); } }
+    else {
+        if (e->binop.op == OP_SUB) { PFrac m = pq_const_si(-1); gs_scale(&b, &m); pq_free(&m); }
+        ok = gs_add(&c->g, &a, &b, out);
+    }
+    gs_free(&a); gs_free(&b);
+    return ok;
+}
+
+static bool function_gseries(Ctx* c, const Expr* e, GSeries* out) {
+    const OmegaTerm* w = e->type == EXPR_EXP ? omega_term(c, e) : NULL;
+    if (w) return omega_exp_g(c, e, w, out);
+    GSeries a, s, co;
+    if (!to_gseries(c, e->type == EXPR_LN ? e->ln_arg : e->fn_arg, &a)) return false;
+    bool ok;
+    if (e->type == EXPR_EXP) ok = gs_exp(&c->g, &a, out);
+    else if (e->type == EXPR_LN) {
+        PFrac G;
+        ok = log_omega_value(c, &G);
+        if (ok) { ok = gs_ln(&c->g, &a, &G, out); pq_free(&G); }
+    } else if (e->type == EXPR_SQRT) { Rational half = rat_from_si(1, 2); ok = gs_power(&c->g, &a, &half, out); rat_clear(&half); }
+    else if (e->type == EXPR_SIN || e->type == EXPR_COS) {
+        ok = gs_sin_cos(&c->g, &a, &s, &co);
+        if (ok) { *out = e->type == EXPR_SIN ? s : co; gs_free(e->type == EXPR_SIN ? &co : &s); }
+    } else { ok = false; c->f.why = "an inverse function beside exponentials of irrational ratio"; }
+    gs_free(&a);
+    return ok;
+}
+
+static bool to_gseries(Ctx* c, const Expr* e, GSeries* out) {
+    if (!has_omega_node(c, e)) {                        // a constant in ω: the dense machinery's value
+        PFrac v;
+        if (!constant_of(c, e, &v)) return false;
+        *out = gs_constant(&v);
+        pq_free(&v);
+        return true;
+    }
+    switch (e->type) {
+        case EXPR_BINOP: return binop_gseries(c, e, out);
+        case EXPR_NEG: {
+            if (!to_gseries(c, e->operand, out)) return false;
+            PFrac m = pq_const_si(-1);
+            gs_scale(out, &m);
+            pq_free(&m);
+            return true;
+        }
+        default: return function_gseries(c, e, out);
+    }
+}
+
+// the sign of a constant exponent
+static int exponent_sign(Ctx* c, const PFrac* e) {
+    if (pq_is_zero(e)) return 0;
+    return cf_sign(&c->f, e);
+}
+
+enum { GENERAL_MAX_REL = 16 };
+
+// one try at relative precision rel: true with the lead in *out, or false with *why (*more: cancelled, try finer)
+static bool general_try(Ctx* c, const Expr* f, Lead* out, bool* more, const char** why) {
+    int restarts = 0;
+    for (;;) {
+        cf_clear_symbols(&c->f);
+        c->x = x_constant(c);
+        GSeries s;
+        bool ok = to_gseries(c, f, &s);
+        ser_free(&c->x);
+        if (ok && s.n) {
+            out->c0 = pq_copy(&s.t[0].c);
+            out->power_sign = exponent_sign(c, &s.t[0].e);
+            gs_free(&s);
+            if (out->power_sign != 1 && out->power_sign != -1 && out->power_sign != 0) { pq_free(&out->c0); *why = "the sign of a leading exponent could not be decided"; return false; }
+            return true;
+        }
+        if (ok) { *more = !s.exact; gs_free(&s); if (!*more) *why = "a function that is zero"; return false; }
+        if (c->f.restart && restarts++ < MAX_RESTARTS) continue;
+        *why = c->f.why ? c->f.why : "the expansion failed";
+        return false;
+    }
+}
+
+static bool general_lead(const Expr* f, const Omega* w, Lead* out, const char** why) {
+    Ctx c = { 0 };
+    c.omega = w;
+    c.work = FIRST_WORK;
+    cf_init(&c.f);
+    c.f.lower = &w->lower;
+    c.g.f = &c.f;
+    bool ok = false, more = true;
+    for (long rel = 2; rel <= GENERAL_MAX_REL && more && !ok; rel *= 2) {
+        c.g.rel = pq_const_si(rel);
+        more = false;
+        ok = general_try(&c, f, out, &more, why);
+        pq_free(&c.g.rel);
+    }
+    if (!ok && more) *why = "the leading terms cancel past the precision budget (irrational exponents)";
+    out->f = c.f;
+    if (!ok) cf_free(&out->f);
+    return ok;
+}
+
 bool omega_lead(const Expr* f, const Omega* w, Lead* out, const char** why) {
+    if (w->general) return general_lead(f, w, out, why);
     Ctx c = { 0 };
     c.omega = w;
     c.max_work = OMEGA_MAX_WORK;
-    bool ok = expanded_as_is(&c, f, NULL, 1, has_leading_term, NULL, &out->s, why);
+    Series s;
+    bool ok = expanded_as_is(&c, f, NULL, 1, has_leading_term, NULL, &s, why);
     out->f = c.f;
-    if (!ok) cf_free(&out->f);
+    if (ok) {
+        out->c0 = pq_copy(&s.c[0]);
+        out->power_sign = s.val > 0 ? 1 : s.val < 0 ? -1 : 0;
+        ser_free(&s);
+    } else cf_free(&out->f);
     return ok;
 }
 

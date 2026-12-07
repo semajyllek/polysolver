@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Limits with irrational growth ratios:** `(3^x + 5^x)^(1/x)` at inf is 5, `(2^(x+1) + 3^(x+1))/(2^x + 3^x)`
+  is 3, `x^ln(3)/x` is inf. When Gruntz's rewrite needs ω^k with k irrational (ln 3/ln 5, e), the expansion
+  switches to sparse series whose exponents are exact constants ordered by exact signs (new `gseries.c`); rational
+  cases keep the dense series. Benchmark: 197 of 259 right (184 before), 0 wrong; the fuzzer with 2^x, 3^x, 5^x
+  leaves: 600 cases, 0 disagreements.
+
 - **Gruntz's algorithm for limits:** what the series refuse, essential singularities exp(pole) and log terms
   (`exp(x)/x^5` at inf, `x^x` at 0+, nested exponentials, `exp(exp(1))` as a value), now has a limit.
   - **How** (new `gruntz.c`, `limlower.c`): the most rapidly varying exponentials compared by recursive limits,

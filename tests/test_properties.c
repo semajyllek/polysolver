@@ -803,8 +803,8 @@ static void test_reg_limits(void) {
 
 // Gruntz's algorithm: essential singularities, log terms, nested exponentials (one class rewritten in another),
 // a constant outside the field as the value, logarithms of powers and inverse functions at infinity; refusals
-// for oscillation, negative bases, irrational powers of the fastest class, and hidden zeros (0 or refused, never
-// a wrong nonzero)
+// for oscillation and negative bases, irrational ratios of growth rates (sparse series), and hidden zeros (0 or
+// refused, never a wrong nonzero)
 static void test_reg_gruntz(void) {
     const char* why = NULL;
     expect_str(limit_str("exp(x)/x^5", "inf", 0, &why), "inf");
@@ -823,8 +823,15 @@ static void test_reg_gruntz(void) {
     free(hidden);
     assert(!limit_str("sin(x)/x", "inf", 0, &why) && strstr(why, "essential"));
     assert(!limit_str("(-2)^x", "inf", 0, &why) && strstr(why, "negative base"));
-    assert(!limit_str("x^ln(3)/x", "inf", 0, &why) && strstr(why, "rational"));
-    printf("  test_reg_gruntz PASSED (11 limits, 4 refused)\n");
+    expect_str(limit_str("x^ln(3)/x", "inf", 0, &why), "inf");                 // x^(ln 3 − 1): irrational ω-powers
+    expect_str(limit_str("(2^(x + 1) + 3^(x + 1))/(2^x + 3^x)", "inf", 0, &why), "3");
+    expect_str(limit_str("(3^(1/x) + 5^(1/x))^x", "0", 1, &why), "5");
+    expect_str(limit_str("(3^x + 2*x^10)/(x^10 + exp(x))", "-inf", 0, &why), "2");
+    expect_str(limit_str("exp(-exp(exp(x)))*exp(exp(exp(x + exp(-x))))", "inf", 0, &why), "inf");   // ratio e
+    char* hidden3 = limit_str("(2^x*3^x - 6^x + 2^x)/(2^x)", "inf", 0, &why);
+    assert(!hidden3 || !strcmp(hidden3, "1"));
+    free(hidden3);
+    printf("  test_reg_gruntz PASSED (16 limits, 3 refused)\n");
 }
 
 // hidden zeros under Gruntz's letters (sqrt(x)^2 − x, exp(2x) − exp(x)^2, ln(2x) − ln x − ln 2 look nonzero as

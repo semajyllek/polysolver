@@ -275,7 +275,7 @@ static const MrvItem* innermost(const Mrv* m) {
 }
 
 typedef struct {
-    Rational* k;                // per element of the set
+    Expr** k;                   // per element of the set: k as a constant expression
     const Mrv* set;
     Omega* w;
 } Rewrite;
@@ -290,7 +290,8 @@ static void collect(const Expr* e, Rewrite* r) {
                 OmegaTerm* t = &r->w->terms[r->w->n++];
                 t->node = e;
                 rat_init(&t->k);
-                rat_set(&t->k, &r->k[j]);
+                if (!rational_of(r->k[j], &t->k)) r->w->general = true;
+                t->k_value = expr_copy(r->k[j]);
             }
         free(s);
     }
@@ -301,21 +302,19 @@ static void collect(const Expr* e, Rewrite* r) {
 }
 
 static void omega_free(Omega* w) {
-    for (int k = 0; k < w->n; k++) rat_clear(&w->terms[k].k);
+    for (int k = 0; k < w->n; k++) { rat_clear(&w->terms[k].k); free_expr(w->terms[k].k_value); }
     free(w->terms);
 }
 
-// k = lim a/G for an element exp(a), G = g_sign·g: a nonzero rational
-static bool ratio_of(Budget* b, const MrvItem* it, const Omega* w, Rational* k, const char** why) {
+// k = lim a/G for an element exp(a), G = g_sign·g: a finite nonzero constant (irrational ones take the sparse series)
+static bool ratio_of(Budget* b, const MrvItem* it, const Omega* w, Expr** k, const char** why) {
     Expr* G = w->g_sign > 0 ? expr_copy(w->g) : create_neg(expr_copy(w->g));
     Expr* q = create_div(expr_copy(it->node->fn_arg), G);
     LimVal v = { 0 };
     bool ok = limitinf(b, q, &v, why);
     free_expr(q);
-    if (ok && (v.kind || v.zero || !rational_of(v.value, k))) {
-        ok = false;
-        *why = "an exponent that is not a rational multiple of the fastest one (a power of omega that is not rational)";
-    }
+    if (ok && (v.kind || v.zero)) { ok = false; *why = "two elements of the fastest class that do not compare"; }
+    if (ok) { *k = v.value; v.value = NULL; }
     limval_free(&v);
     return ok;
 }
@@ -327,7 +326,7 @@ static int sign_hook(void* ctx, const Expr* e) {
 
 // ω and the rewrite of the set's elements; false with *why
 static bool build_omega(Budget* b, const Expr* e, const Mrv* set, Omega* w, const char** why) {
-    *w = (Omega){ NULL, 0, NULL, 1, { sign_hook, b } };
+    *w = (Omega){ NULL, 0, NULL, 1, { sign_hook, b }, false };
     if (!set->n) return true;
     const MrvItem* inner = innermost(set);
     if (!inner) { *why = "no element of the fastest class free of the others"; return false; }
@@ -336,12 +335,11 @@ static bool build_omega(Budget* b, const Expr* e, const Mrv* set, Omega* w, cons
     w->g = inner->node->fn_arg;
     w->g_sign = -v.kind;                               // ω = exp(G), G → −∞
     limval_free(&v);
-    Rational* k = malloc(sizeof(Rational) * (size_t)set->n);
+    Expr** k = calloc((size_t)set->n, sizeof(Expr*));
     bool ok = true;
-    for (int j = 0; j < set->n; j++) rat_init(&k[j]);
     for (int j = 0; j < set->n && ok; j++) ok = ratio_of(b, &set->item[j], w, &k[j], why);
     if (ok) { Rewrite r = { k, set, w }; collect(e, &r); }
-    for (int j = 0; j < set->n; j++) rat_clear(&k[j]);
+    for (int j = 0; j < set->n; j++) if (k[j]) free_expr(k[j]);
     free(k);
     return ok;
 }
@@ -352,9 +350,9 @@ static bool leading(Budget* b, const Expr* e, const Mrv* set, Lead* lead, int* s
     if (!build_omega(b, e, set, &w, why)) { omega_free(&w); return false; }
     bool ok = omega_lead(e, &w, lead, why);
     if (ok) {
-        *sign = cf_sign(&lead->f, &lead->s.c[0]);
+        *sign = cf_sign(&lead->f, &lead->c0);
         ok = *sign == 1 || *sign == -1;
-        if (!ok) { *why = "the sign of a leading coefficient could not be decided"; ser_free(&lead->s); cf_free(&lead->f); }
+        if (!ok) { *why = "the sign of a leading coefficient could not be decided"; pq_free(&lead->c0); cf_free(&lead->f); }
     }
     omega_free(&w);
     return ok;
@@ -414,13 +412,12 @@ static bool fastest(Budget* b, const Expr* e, Expr** owned, Mrv* set, const char
 
 // the limit read off a leading term
 static bool from_lead(Budget* b, Lead* lead, int sign, LimVal* out, const char** why) {
-    const Series* s = &lead->s;
     bool ok = true;
     *out = (LimVal){ 0, false, NULL };
-    if (s->val > 0) { out->zero = true; out->value = create_const(0); }
-    else if (s->val < 0) out->kind = sign;
+    if (lead->power_sign > 0) { out->zero = true; out->value = create_const(0); }
+    else if (lead->power_sign < 0) out->kind = sign;
     else {
-        Expr* c0 = cf_expr(&lead->f, &s->c[0]);
+        Expr* c0 = cf_expr(&lead->f, &lead->c0);
         if (!has_x(c0)) out->value = c0;              // a constant: the limit
         else { ok = limitinf(b, c0, out, why); free_expr(c0); }   // the limit of c0, one class lower
     }
@@ -435,7 +432,7 @@ static bool limit_body(Budget* b, const Expr* e, LimVal* out, const char** why) 
     if (!fastest(b, e, &m, &set, why)) return false;
     Lead lead;
     bool ok = leading(b, m, &set, &lead, &sign, why);
-    if (ok) { ok = from_lead(b, &lead, sign, out, why); ser_free(&lead.s); cf_free(&lead.f); }
+    if (ok) { ok = from_lead(b, &lead, sign, out, why); pq_free(&lead.c0); cf_free(&lead.f); }
     mrv_free(&set);
     free_expr(m);
     return ok;
@@ -482,7 +479,7 @@ static int sign_body(Budget* b, const Expr* e, const char** why) {
     Expr* m;
     if (!fastest(b, e, &m, &set, why)) return 2;
     Lead lead;
-    if (leading(b, m, &set, &lead, &sign, why)) { ser_free(&lead.s); cf_free(&lead.f); }
+    if (leading(b, m, &set, &lead, &sign, why)) { pq_free(&lead.c0); cf_free(&lead.f); }
     else sign = 2;
     mrv_free(&set);
     free_expr(m);
