@@ -1,7 +1,8 @@
 // Elliptic integrals of the first and second kind (elliptic.h): ∫ (A + B·ρ) dx where ρ is the product of the
 // integrand's square roots as written and ρ² = U is a cubic with three rational roots, or a biquadratic
 // C·(x² − p)·(x² − q) with rational p ≠ q, both nonzero, or A + B·x² + C·x⁴ positive on the whole line (φ = 2·atan(q·x)),
-// or a cubic with one rational root and a complex pair (through u = √(±(x − r)), at the end).
+// or a cubic with one rational root and a complex pair (through u = √(±(x − r))), or a binomial a + b·xⁿ (n = 3, 4)
+// with irrational roots (through x = k·t, kⁿ = |a/b|), both at the end.
 //
 // Legendre's data: a rational function w with values in (0, 1) on a bounded interval of U > 0 (or a whole half-line
 // or line when there is none), and m, such that 4·w·(1 − w)·(1 − m·w)/(w'²·U) is a positive constant (checked
@@ -24,6 +25,7 @@
 #include "algsqrt.h"
 #include "roots.h"
 #include "surd.h"
+#include "surdfold.h"
 #include <stdlib.h>
 
 static const char* const NOT_HANDLED = "an elliptic integral whose radicand is not a cubic with three rational roots or a biquadratic with rational roots in x^2 or positive on the whole line (not yet)";
@@ -1093,20 +1095,201 @@ static Expr* elliptic_in_root(const Split* sp, const Polynomial* L, const char**
     return out;
 }
 
+// --- a binomial a + b·x^n (n = 3, 4) with an irrational root: x = k·t, kⁿ = |a/b|, makes the radicand a·(1 ± tⁿ) ---
+//
+// B = N/D with D's exponents all ≡ j (mod n): N(k·t) = Σ_r k^r·N_r(t) and D(k·t) = k^j·D_t(t) over Q (exponents
+// e ≡ r carry k^(e − r) = (kⁿ)^((e − r)/n)), so B·ρ·dx = Σ_r k^(r − j + 1)·σ·(N_r/D_t)·√(U(k·t)) dt, each integral
+// over Q (U(k·t) has a rational root, the cases above), put back with t = x/k the same way, and checked.
+
+typedef struct {
+    int n;
+    Rational kn;                // kⁿ
+    bool back;                  // t = x/k (factors k^−(e − r)) instead of x = k·t
+    int sigma;                  // the sign of ρ/√U where the integrand is real
+} Scale;
+
+static void scale_clear(Scale* sc) { rat_clear(&sc->kn); }
+
+// q a perfect n-th power of a rational
+static bool rational_power(const Rational* q, int n) {
+    mpz_t r;
+    mpz_init(r);
+    bool ok = mpz_root(r, mpq_numref(q->val), (unsigned long)n) && mpz_root(r, mpq_denref(q->val), (unsigned long)n);
+    mpz_clear(r);
+    return ok;
+}
+
+// U = a + b·xⁿ, n = 3 or 4, with |a/b| not an n-th power: the scale k (kⁿ = |a/b|); false otherwise
+static bool binomial_scale(const Polynomial* U, Scale* sc) {
+    int n = polynomial_degree(U);
+    const Term* top = U->head, *low = top ? top->next : NULL;
+    if ((n != 3 && n != 4) || !low || low->next || low->exponent != 0) return false;
+    sc->n = n; sc->back = false; sc->sigma = 0;
+    rat_init(&sc->kn);
+    rat_div(&sc->kn, &low->coeff, &top->coeff);
+    mpq_abs(sc->kn.val, sc->kn.val);
+    if (!rational_power(&sc->kn, n)) return true;
+    rat_clear(&sc->kn);
+    return false;
+}
+
+// the exponents of p all ≡ j (mod n): j, else −1
+static int single_class(const Polynomial* p, int n) {
+    int j = -1;
+    for (const Term* t = p->head; t; t = t->next) {
+        if (j >= 0 && t->exponent % n != j) return -1;
+        j = t->exponent % n;
+    }
+    return j < 0 ? 0 : j;
+}
+
+// Σ over p's terms with e ≡ r (mod n) of c_e·(kⁿ)^(±(e − r)/n)·x^e
+static Polynomial* class_part(const Polynomial* p, const Scale* sc, int r) {
+    Polynomial* out = create_polynomial();
+    for (const Term* t = p->head; t; t = t->next) {
+        if (t->exponent % sc->n != r) continue;
+        Rational c;
+        rat_init(&c);
+        rat_set(&c, &t->coeff);
+        for (int i = 0; i < (t->exponent - r) / sc->n; i++) sc->back ? rat_div(&c, &c, &sc->kn) : rat_mul(&c, &c, &sc->kn);
+        add_term(out, &c, t->exponent);
+        rat_clear(&c);
+    }
+    return out;
+}
+
+// k^e·body (body alone for e = 0); takes body
+static Expr* times_k_power(Expr* body, const Scale* sc, int e) {
+    if (e == 0) return body;
+    RealConst k = rc_zero();
+    Rational one = rat_from_si(1, 1), q = rat_from_si(e, sc->n);
+    add_power(&k, &one, &(Power){ &sc->kn, &q });
+    Expr* out = rc_scale(&k, body);
+    rc_clear(&k); rat_clear(&one); rat_clear(&q);
+    return out;
+}
+
+// Σ_e c_e·k^(shift − e)·x^e, one exact monomial per term: k^shift·p(x/k)
+static Expr* unscaled_terms(const Polynomial* p, const Scale* sc, int shift) {
+    int r = single_class(p, sc->n);
+    if (r >= 0) return times_k_power(create_poly_expr(class_part(p, sc, r)), sc, shift - r);   // k^(shift − r)·p_r
+    Expr* acc = NULL;
+    for (const Term* t = p->head; t; t = t->next) {
+        RealConst k = rc_zero();
+        Rational q = rat_from_si(shift - t->exponent, sc->n);
+        add_power(&k, &t->coeff, &(Power){ &sc->kn, &q });
+        acc = rc_add_terms(acc, &k, t->exponent);
+        rc_clear(&k); rat_clear(&q);
+    }
+    return acc ? acc : create_const(0);
+}
+
+// num/den at t = x/k: k^j·num(x/k)/den_j when den's exponents are one class j (den(x/k) = k^(−j)·den_j), else the
+// quotient of the two
+static Expr* unscaled_fraction(const Polynomial* num, const Polynomial* den, const void* scv) {
+    const Scale* sc = scv;
+    int j = den ? single_class(den, sc->n) : 0;
+    if (!den) return unscaled_terms(num, sc, 0);
+    if (j < 0) return create_div(unscaled_terms(num, sc, 0), unscaled_terms(den, sc, 0));
+    Polynomial* dj = class_part(den, sc, j);
+    Expr* top = unscaled_terms(num, sc, j);
+    if (polynomial_degree(dj) > 0) return create_div(top, create_poly_expr(dj));
+    Rational d;
+    rat_init(&d);
+    poly_coeff(&d, dj, 0);
+    free_polynomial(dj);
+    Expr* out = create_div(top, create_const_rat(&d));
+    rat_clear(&d);
+    return out;
+}
+
+// the sign of ρ/√U where the integrand is real (read at the first such sample point), 0 when unsettled
+static int written_sign(const Split* sp) {
+    enum { MAX_POINTS = 30 };
+    Rational pts[MAX_POINTS];
+    int n = sample_points(sp->U, pts, MAX_POINTS), sigma = 0;
+    Expr* rho = sqf_root_expr(&sp->c, sp->full);
+    for (int i = 0; i < n && !sigma; i++) { int p = phase_at(rho, &pts[i]); sigma = p == 0 ? 1 : p == 2 ? -1 : 0; }
+    for (int i = 0; i < n; i++) rat_clear(&pts[i]);
+    free_expr(rho);
+    return sigma;
+}
+
+// one class's integrand in t: (num/den)·√V
+typedef struct {
+    Polynomial* num;            // taken
+    const Polynomial* den;
+    const Polynomial* V;
+} ClassIntegrand;
+
+// ∫ (num/den)·√V dt over Q, folded; NULL when it does not integrate
+static Expr* class_integral(const ClassIntegrand* c, const char** why) {
+    Expr* g = create_mul(create_rational_fn(c->num, poly_copy(c->den)), create_sqrt(create_poly_expr(poly_copy(c->V))));
+    Expr* G = integrate_elliptic(g, why);
+    if (!G) {                                   // an elementary class (Chebyshev's cases: 1/(t·√(1 + t³)) is a log)
+        RischResult r = integrate_sqrt(g);
+        if (r.status == RISCH_OK) G = r.result;
+        else if (r.result) free_expr(r.result);
+    }
+    free_expr(g);
+    return G ? fold_surd_products(G) : NULL;     // √(t + 1)·√(t² − t + 1) joined to √(t³ + 1) before t = x/k
+}
+
+// the integrand's classes in t, integrated, put back with t = x/k and summed
+static Expr* scaled_classes(const Split* sp, const Scale* sc, const char** why) {
+    const QFn* B = &sp->s.c[sp->full];
+    int j = single_class(B->den, sc->n);
+    if (j < 0) { *why = "an elliptic integral of a binomial with a denominator not in x^n (not yet)"; return NULL; }
+    Polynomial* Dt = class_part(B->den, sc, j), *V = class_part(sp->U, sc, 0);
+    Rational sg = rat_from_si(sc->sigma, 1);
+    Scale back = *sc;                                   // shares kn, read only
+    back.back = true;
+    Expr* out = NULL;
+    bool ok = true;
+    for (int r = 0; r < sc->n && ok; r++) {
+        Polynomial* Nr0 = class_part(B->num, sc, r);
+        if (poly_is_zero(Nr0)) { free_polynomial(Nr0); continue; }
+        Polynomial* Nr = poly_scale(Nr0, &sg);
+        free_polynomial(Nr0);
+        Expr* G = class_integral(&(ClassIntegrand){ Nr, Dt, V }, why);
+        if (!G) { ok = false; continue; }
+        out = plus(out, times_k_power(expr_map_fractions(G, unscaled_fraction, &back), sc, r - j + 1));
+        free_expr(G);
+    }
+    free_polynomial(Dt); free_polynomial(V); rat_clear(&sg);
+    if (!ok && out) { free_expr(out); out = NULL; }
+    return ok && !out ? create_const(0) : out;
+}
+
+static Expr* elliptic_scaled(const Split* sp, const char** why) {
+    Scale sc;
+    if (!binomial_scale(sp->U, &sc)) return NULL;
+    sc.sigma = written_sign(sp);
+    Expr* out = NULL;
+    if (!sc.sigma) *why = "the sign of the written roots is not settled";
+    else if ((out = scaled_classes(sp, &sc, why))) {
+        Polynomial* U0 = poly_primitive_part(sp->U);
+        QFn Uq = qfn_poly(U0);
+        free_polynomial(U0);
+        out = plus(rational_part(&sp->s.c[0]), fold_surd_products(rescaled_roots(out, &Uq)));
+        qfn_free(&Uq);
+    }
+    scale_clear(&sc);
+    return out;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
     Expr* F = integrate_elliptic_inner(f, why);
-    if (F || *why != NOT_HANDLED) return F;
+    if (F) return F;
+    const char* first = *why;                   // a binomial is scaled after any refusal (its odd classes: u = x²)
     Split sp;
     if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
-    Polynomial* L = rational_root_line(sp.U);
-    *why = NOT_HANDLED;
-    if (L) {
-        const char* inner = NULL;
-        F = elliptic_in_root(&sp, L, &inner);
-        if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the answer in u = sqrt(x - r) does not differentiate back"; }
-        if (!F && inner) *why = inner;
-        free_polynomial(L);
-    }
+    Polynomial* L = first == NOT_HANDLED ? rational_root_line(sp.U) : NULL;
+    const char* inner = NULL;
+    F = L ? elliptic_in_root(&sp, L, &inner) : elliptic_scaled(&sp, &inner);
+    if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
+    *why = !F && inner && first == NOT_HANDLED ? inner : first;
+    if (L) free_polynomial(L);
     split_free(&sp);
     return F;
 }

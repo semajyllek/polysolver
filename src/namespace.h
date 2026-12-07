@@ -161,6 +161,7 @@
 #define factorize ps_factorize
 #define failure psi_failure
 #define first_kind_remains psi_first_kind_remains
+#define fold_surd_products psi_fold_surd_products
 #define free_basis psi_free_basis
 #define free_bezout ps_bezout_free
 #define free_expr ps_expr_free

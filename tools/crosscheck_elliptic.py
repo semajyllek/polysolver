@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)).
+with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t).
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -30,7 +30,10 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "1/sqrt({A} + {B}*x^2 + {C}*x^4)", "({p0} + {p1}*x + x^2)/sqrt({A} + {B}*x^2 + {C}*x^4)",   # C/A any: (A·C)^(1/4)
           "({A} + {B}*x^2 + {C}*x^4)^(3/2)/x^2", "1/(x^2*sqrt({A} + {B}*x^2 + {C}*x^4))", "(1 + x^2)^2/(sqrt({A} + {B}*x^2 + {C}*x^4))",
           "1/sqrt({k}*(x - {r1})*({A} + {p1}*x + {C}*x^2))", "({p0} + x)*sqrt({k}*(x - {r1}))/sqrt({A} + {p1}*x + {C}*x^2)",   # one rational root
-          "sqrt({C}*x)/({A} + {C}*x^2)^(3/2)", "({p0} + {p1}*x)/(sqrt({C}*x)*({A} + {B}*x^2)^(3/2))", "x^(3/2)*sqrt({A} - {p1}*x + {C}*x^2)"]
+          "sqrt({C}*x)/({A} + {C}*x^2)^(3/2)", "({p0} + {p1}*x)/(sqrt({C}*x)*({A} + {B}*x^2)^(3/2))", "x^(3/2)*sqrt({A} - {p1}*x + {C}*x^2)",
+          "x^{m}/sqrt({A} + {C}*x^3)", "({p0} + {p1}*x + x^2)/sqrt({A} - {C}*x^3)", "sqrt({C}*x^3 - {A})/x^{m}",   # binomials: x = k·t
+          "({A} + {C}*x^3)^(3/2)*x^{m}", "x^{m}/sqrt({A} - {C}*x^4)", "({p0} + x^2)/sqrt({C}*x^4 - {A})", "({A} - {C}*x^4)^(3/2)/x^4",
+          "({p0} + {p1}*x + x^2)/(x*sqrt({A} + {C}*x^3))", "({p0} + x + x^3)*sqrt({A} + {C}*x^4)/x^3"]   # a log class beside them
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 
@@ -73,7 +76,7 @@ def main():
         A, C = r.choice([2, 3, 5]), r.choice([1, 2, 3, 6, 7])
         limq = 2 * int((A * C) ** 0.5)                  # B² < 4AC, or B > 0 with real negative roots in x²
         B = r.choice([r.randint(-limq + 1, limq - 1), r.randint(limq + 1, limq + 6)])
-        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]), p=p, q=q, a=a, b=b, c=c, s=s_, A=A, B=B, C=C)
+        text = r.choice(SHAPES).format(r1=r1, r2=r2, r3=r3, p0=r.randint(-3, 3), p1=r.randint(1, 3), k=r.choice([1, -2, 3]), m=r.choice([0, 1, 2, 4]), p=p, q=q, a=a, b=b, c=c, s=s_, A=A, B=B, C=C)
         res = check(text)
         if res is None:
             counts["refused"] += 1

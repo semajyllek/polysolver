@@ -268,14 +268,58 @@ static Expr* mul_front(Expr* f, Expr* rest) { return rest ? create_mul(f, rest) 
 static Expr* add(Expr* acc, Expr* t) { return acc ? create_add(acc, t) : t; }
 
 // m^e, printed as sqrt(m) when e = 1/2
+static Expr* power_expr(const mpz_t m, const Rational* e) {
+    Rational b;
+    rat_init(&b);
+    mpq_set_z(b.val, m);
+    Expr* base = create_const_rat(&b);
+    rat_clear(&b);
+    bool half = mpz_cmp_ui(mpq_denref(e->val), 2) == 0;
+    return half ? create_sqrt(base) : create_pow(base, create_const_rat(e));
+}
+
+enum { MAX_PRIMES = 8 };
+
+// m = Π p_i^a_i by trial division; the count, or 0 when m has a factor past the limit or too many primes
+static int small_primes(const mpz_t m, unsigned long* p, unsigned long* a) {
+    mpz_t r;
+    mpz_init_set(r, m);
+    int n = 0;
+    for (unsigned long q = 2; q < TRIAL_LIMIT && mpz_cmp_ui(r, 1) > 0 && n < MAX_PRIMES; q++) {
+        if (!mpz_divisible_ui_p(r, q)) continue;
+        p[n] = q; a[n] = 0;
+        while (mpz_divisible_ui_p(r, q)) { mpz_divexact_ui(r, r, q); a[n]++; }
+        n++;
+    }
+    bool whole = mpz_cmp_ui(r, 1) == 0;
+    mpz_clear(r);
+    return whole ? n : 0;
+}
+
+// m^e, as Π p^(a·e) when m has two or more primes and every p^(a·e) has a smaller root than m^e
+// (20155392^(1/12) = 2^(5/6)·3^(3/4)); printed as sqrt(m) when e = 1/2
 static Expr* radical_expr(const Mono* x) {
-    Rational m;
-    rat_init(&m);
-    mpq_set_z(m.val, x->m);
-    Expr* base = create_const_rat(&m);
-    rat_clear(&m);
-    bool half = mpz_cmp_ui(mpq_denref(x->e.val), 2) == 0;
-    return half ? create_sqrt(base) : create_pow(base, create_const_rat(&x->e));
+    unsigned long p[MAX_PRIMES], a[MAX_PRIMES];
+    int n = small_primes(x->m, p, a);
+    bool split = n >= 2;
+    Rational e[MAX_PRIMES];
+    for (int i = 0; i < n; i++) {
+        rat_init(&e[i]);
+        Rational ai = rat_from_si((long)a[i], 1);
+        rat_mul(&e[i], &ai, &x->e);
+        rat_clear(&ai);
+        split = split && mpz_cmp(mpq_denref(e[i].val), mpq_denref(x->e.val)) < 0 && mpz_cmp_ui(mpq_denref(e[i].val), 1) > 0;
+    }
+    Expr* out = NULL;
+    for (int i = 0; i < n && split; i++) {
+        mpz_t pi;
+        mpz_init_set_ui(pi, p[i]);
+        Expr* f = power_expr(pi, &e[i]);
+        out = out ? create_mul(out, f) : f;
+        mpz_clear(pi);
+    }
+    for (int i = 0; i < n; i++) rat_clear(&e[i]);
+    return out ? out : power_expr(x->m, &x->e);
 }
 
 // c · m^e · sqrt(s) · trig · body (body may be NULL)

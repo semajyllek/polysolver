@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Elliptic integrals of binomials a + b·x³ and a + b·x⁴ with irrational roots** (`1/sqrt(x^3+2)`, `x^4/sqrt(2-3*x^4)`):
+  x = k·t with kⁿ = |a/b| makes the radicand a·(1 ± tⁿ), whose roots are rational. The integrand is split by
+  exponent classes mod n so every integral in t stays over Q; an elementary class (a log, such as
+  `1/(x*sqrt(2+3*x^3))`) goes to the square-root integrator. The answer comes back in x with exact radicals,
+  constants folded into one monomial per term (`surdfold.c`), √(t + 1)·√(t² − t + 1) joined to √(a + b·x³) as Rubi
+  writes it, and checked numerically. Radicals of several primes print as their product when each root is smaller
+  (`2^(5/6) * 3^(3/4)`). Rubi's suite: 7,569 solved without parameters (7,564 before) and 37,078 with them
+  specialized (36,824 before), 0 wrong; the 200 new elliptic answers at a median of 0.36 of Rubi's size, 189 within
+  twice it.
+
 - **Elliptic integrals of cubics with one rational root and a complex pair** (`sqrt(x)` beside `a + b*x^2`,
   `sqrt(7+11*x)/(2+5*x^2)^(5/2)`, `1/sqrt(x^3+1)`): u = √(±(x − r)) turns them into the even quartics above, and the
   answer comes back in x (fractions reduced, roots as written), checked numerically. Rubi's suite: 7,564 solved without
