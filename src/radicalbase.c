@@ -1,5 +1,5 @@
-// Fourth roots of a linear base (fourthroot.h): w = L^(1/4) turns f·dx into an integrand with square roots only.
-#include "fourthroot.h"
+// Cube and fourth roots of one base (radicalbase.h): w = L^(1/N) turns f·dx into an integrand with square roots only.
+#include "radicalbase.h"
 #include "elliptic.h"
 #include "algsqrt.h"
 #include "sqrtfield.h"
@@ -9,15 +9,18 @@
 #include "factor.h"
 #include <stdlib.h>
 
-static const char* const NO_BASE = "fourth roots of more than one base, or of a base that is not linear (not yet)";
+static const char* const NO_BASE = "cube or fourth roots of more than one base, or of a base that is not linear (not yet)";
 
 // --- the base ---
 
-// e = B^k with k a rational constant whose denominator divides 4 (into k); false otherwise
+// e = B^k with k a rational constant whose denominator is 1, 2, 3, 4 or 6 (into k); false otherwise
 static bool quarter_power(const Expr* e, Rational* k) {
     if (e->type != EXPR_BINOP || e->binop.op != OP_POW || !sqf_constant_of(e->binop.right, k)) return false;
-    return mpz_cmp_ui(mpq_denref(k->val), 4) == 0 || mpz_cmp_ui(mpq_denref(k->val), 2) == 0 || mpz_cmp_ui(mpq_denref(k->val), 1) == 0;
+    unsigned long d = mpz_fits_ulong_p(mpq_denref(k->val)) ? mpz_get_ui(mpq_denref(k->val)) : 0;
+    return d == 1 || d == 2 || d == 3 || d == 4 || d == 6;
 }
+
+static long gcd_l(long a, long b) { return b ? gcd_l(b, a % b) : a; }
 
 // e as a polynomial in x, NULL when it is not one
 static Polynomial* polynomial_of(const Expr* e) {
@@ -27,16 +30,20 @@ static Polynomial* polynomial_of(const Expr* e) {
     return p;
 }
 
-// the bases of e's powers with exponent denominator 4: the one base, or a mismatch
+// the bases of e's powers with exponent denominator 3, 4 or 6: the one base, or a mismatch, and N the lcm of
+// those denominators
 typedef struct {
     Polynomial* B;
     bool mixed;
+    long N;
 } BaseScan;
 
 static void scan_bases(const Expr* e, BaseScan* s) {
     Rational k;
     rat_init(&k);
-    if (quarter_power(e, &k) && mpz_cmp_ui(mpq_denref(k.val), 4) == 0) {
+    if (quarter_power(e, &k) && mpz_cmp_ui(mpq_denref(k.val), 2) > 0) {
+        long d = (long)mpz_get_ui(mpq_denref(k.val));
+        s->N = s->N / gcd_l(s->N, d) * d;
         Polynomial* b = polynomial_of(e->binop.left);
         if (!b) s->mixed = true;
         else if (!s->B) s->B = b;
@@ -75,10 +82,11 @@ static Expr* w_power(long m) {
     return out;
 }
 
-// x = X(w) and the base B, for rebuilding a tree in w
+// x = X(w), the base B and N (w = B^(1/N)), for rebuilding a tree in w
 typedef struct {
     const Polynomial* B;
     const Polynomial* X;
+    long N;
 } InW;
 
 static Expr* in_w(const Expr* e, const InW* s);
@@ -91,7 +99,7 @@ static Expr* binop_or_null(BinOp op, Expr* a, Expr* b) {
     return NULL;
 }
 
-// B^k as w^(4k) when the base is B; NULL when it is another power
+// B^k as w^(N·k) when the base is B and N·k is whole; NULL when it is another power
 static Expr* base_power_in_w(const Expr* e, const InW* s) {
     Rational k;
     rat_init(&k);
@@ -99,10 +107,10 @@ static Expr* base_power_in_w(const Expr* e, const InW* s) {
     if (quarter_power(e, &k)) {
         Polynomial* b = polynomial_of(e->binop.left);
         if (b && sqf_same_poly(b, s->B)) {
-            Rational four = rat_from_si(4, 1);
-            rat_mul(&k, &k, &four);                     // 4k, an integer
-            out = w_power(mpz_get_si(mpq_numref(k.val)));
-            rat_clear(&four);
+            Rational n = rat_from_si(s->N, 1);
+            rat_mul(&k, &k, &n);                        // N·k
+            if (mpz_cmp_ui(mpq_denref(k.val), 1) == 0) out = w_power(mpz_get_si(mpq_numref(k.val)));
+            rat_clear(&n);
         }
         if (b) free_polynomial(b);
     }
@@ -110,7 +118,7 @@ static Expr* base_power_in_w(const Expr* e, const InW* s) {
     return out;
 }
 
-// e with x = X(w) and B^k = w^(4k); NULL at a node it does not take (fail closed)
+// e with x = X(w) and B^k = w^(N·k); NULL at a node it does not take (fail closed)
 static Expr* in_w(const Expr* e, const InW* s) {
     Expr* a = NULL;
     switch (e->type) {
@@ -129,35 +137,41 @@ static Expr* in_w(const Expr* e, const InW* s) {
 
 // --- the answer back in x ---
 
-// B^(r/4) for r = 1, 2, 3
-static Expr* root_power(const Polynomial* B, int r) {
-    if (r == 2) return create_sqrt(create_poly_expr(poly_copy(B)));
-    Rational q = rat_from_si(r, 4);
-    Expr* out = create_pow(create_poly_expr(poly_copy(B)), create_const_rat(&q));
+// the base and N for the way back
+typedef struct {
+    const Polynomial* B;
+    long N;
+} Back;
+
+// B^(r/N) for 0 < r < N (√B for r/N = 1/2)
+static Expr* root_power(const Back* bk, int r) {
+    Rational q = rat_from_si(r, bk->N);
+    bool half = mpz_cmp_ui(mpq_denref(q.val), 2) == 0;
+    Expr* out = half ? create_sqrt(create_poly_expr(poly_copy(bk->B))) : create_pow(create_poly_expr(poly_copy(bk->B)), create_const_rat(&q));
     rat_clear(&q);
     return out;
 }
 
-// p(w) = Σ_r w^r·P_r(w⁴) as Σ_r P_r(B)·B^(r/4)
-static Expr* poly_back(const Polynomial* p, const Polynomial* B) {
+// p(w) = Σ_r w^r·P_r(w^N) as Σ_r P_r(B)·B^(r/N)
+static Expr* poly_back(const Polynomial* p, const Back* bk) {
     Expr* sum = NULL;
-    for (int r = 0; r < 4; r++) {
+    for (int r = 0; r < bk->N; r++) {
         Polynomial* Pr = create_polynomial();
         for (const Term* t = p->head; t; t = t->next)
-            if (t->exponent % 4 == r) add_term(Pr, &t->coeff, t->exponent / 4);
+            if (t->exponent % bk->N == r) add_term(Pr, &t->coeff, (int)(t->exponent / bk->N));
         if (poly_is_zero(Pr)) { free_polynomial(Pr); continue; }
-        Expr* term = create_poly_expr(composed(Pr, B));
+        Expr* term = create_poly_expr(composed(Pr, bk->B));
         free_polynomial(Pr);
-        if (r) term = create_mul(term, root_power(B, r));
+        if (r) term = create_mul(term, root_power(bk, r));
         sum = sum ? create_add(sum, term) : term;
     }
     return sum ? sum : create_const(0);
 }
 
-static Expr* fraction_back(const Polynomial* num, const Polynomial* den, const void* Bv) {
-    const Polynomial* B = Bv;
-    Expr* top = poly_back(num, B);
-    return den ? create_div(top, poly_back(den, B)) : top;
+static Expr* fraction_back(const Polynomial* num, const Polynomial* den, const void* bkv) {
+    const Back* bk = bkv;
+    Expr* top = poly_back(num, bk);
+    return den ? create_div(top, poly_back(den, bk)) : top;
 }
 
 // --- even and odd integrands: f = x^k·h(x²), k = 0 or 1 ---
@@ -218,9 +232,19 @@ static Half half_mul(Half a, Half b) {
     return (Half){ e, o };
 }
 
-// a/b for b of one parity: b0 divides each part, x·b1 swaps them (a0 + x·a1)/(x·b1) = a1/b1 + x·a0/(u·b1); false otherwise
+static bool half_div(Half a, Half b, Half* out);
+
+// a/b for b of both parities: times the conjugate b0 − x·b1 over b0² − u·b1², which is even
+static bool conjugate_div(Half a, Half b, Half* out) {
+    Half conj = { expr_copy(b.even), create_neg(expr_copy(b.odd)) };
+    Expr* norm = opt_binop(OP_SUB, create_mul(expr_copy(b.even), expr_copy(b.even)), times_u(create_mul(expr_copy(b.odd), expr_copy(b.odd))));
+    half_free(&b);
+    return half_div(half_mul(a, conj), (Half){ norm, NULL }, out);
+}
+
+// a/b: b0 divides each part, x·b1 swaps them (a0 + x·a1)/(x·b1) = a1/b1 + x·a0/(u·b1), both parities by the conjugate
 static bool half_div(Half a, Half b, Half* out) {
-    if (b.even && b.odd) { half_free(&a); half_free(&b); return false; }
+    if (b.even && b.odd) return conjugate_div(a, b, out);
     if (!b.even && !b.odd) { half_free(&a); return false; }
     if (b.even) { *out = (Half){ opt_binop(OP_DIV, a.even, opt_copy(b.even)), opt_binop(OP_DIV, a.odd, b.even) }; return true; }
     Expr* ub = times_u(expr_copy(b.odd));
@@ -818,6 +842,28 @@ static bool half_integer_sum(const RootProduct* p, long* n) {
     return ok;
 }
 
+// R·B1^α1·B2^α2 with α2 − α1 whole as R·B2^(α2 − α1)·(B1·B2)^α1: one quadratic base (both positive where f is real);
+// NULL when α2 − α1 is not whole or α1 is a half-integer
+static Expr* joined_bases(const RootProduct* p) {
+    Rational d;
+    rat_init(&d);
+    rat_sub(&d, &p->alpha[1], &p->alpha[0]);
+    bool ok = mpz_cmp_ui(mpq_denref(d.val), 1) == 0 && mpz_cmp_ui(mpq_denref(p->alpha[0].val), 2) > 0;
+    Expr* out = NULL;
+    if (ok) {
+        long m = mpz_get_si(mpq_numref(d.val));
+        Polynomial* Bm = poly_pow(p->base[1], (unsigned)(m < 0 ? -m : m));
+        QFn bq = qfn_poly(Bm), R = m >= 0 ? qfn_mul(&p->R, &bq) : qfn_copy(&p->R);
+        if (m < 0) { QFn inv = qfn_inv(&bq), t = qfn_mul(&R, &inv); qfn_free(&R); qfn_free(&inv); R = t; }
+        Expr* root = create_pow(create_poly_expr(poly_multiply(p->base[0], p->base[1])), create_const_rat(&p->alpha[0]));
+        out = create_mul(fraction_of(&R), root);
+        if (p->K) out = create_mul(expr_copy(p->K), out);
+        free_polynomial(Bm); qfn_free(&bq); qfn_free(&R);
+    }
+    rat_clear(&d);
+    return out;
+}
+
 static Expr* two_base_route(const Expr* f, const char** why) {
     Polynomial* one = create_polynomial();
     Rational r1 = rat_from_si(1, 1);
@@ -827,7 +873,10 @@ static Expr* two_base_route(const Expr* f, const char** why) {
     product_form(f, 1, &p);
     long n = 0;
     Expr* out = NULL;
-    if (p.failed || p.n != 2 || !half_integer_sum(&p, &n)) *why = NO_BASE;
+    bool half = !p.failed && p.n == 2 && half_integer_sum(&p, &n);
+    Expr* joined = !half && !p.failed && p.n == 2 ? joined_bases(&p) : NULL;   // else one quadratic base, when it joins
+    if (joined) { out = integrate_radical_base(joined, why); free_expr(joined); }
+    else if (!half) *why = NO_BASE;
     else {
         QFn rat;
         Polynomial* radicand = NULL;
@@ -849,28 +898,29 @@ static Expr* two_base_route(const Expr* f, const char** why) {
 
 // --- the route ---
 
-// ∫ f by w = B^(1/4), B = a·x + b; NULL with *why
-static Expr* linear_fourth_root(const Expr* f, const Polynomial* B, const char** why) {
+// ∫ f by w = B^(1/N), B = a·x + b; NULL with *why
+static Expr* linear_root(const Expr* f, const Back* bk, const char** why) {
+    const Polynomial* B = bk->B;
     Rational a, b, four_over_a;
     rat_init(&a); rat_init(&b); rat_init(&four_over_a);
     poly_coeff(&a, B, 1); poly_coeff(&b, B, 0);
-    Polynomial* X = create_polynomial();                // (w⁴ − b)/a
+    Polynomial* X = create_polynomial();                // (w^N − b)/a
     Rational inv = rat_from_si(1, 1), c0;
     rat_init(&c0);
     rat_div(&inv, &inv, &a);
     rat_mul(&c0, &b, &inv); rat_neg(&c0, &c0);
-    add_term(X, &inv, 4);
+    add_term(X, &inv, (int)bk->N);
     if (!rat_is_zero(&c0)) add_term(X, &c0, 0);
-    rat_set_si(&four_over_a, 4, 1); rat_div(&four_over_a, &four_over_a, &a);
-    Expr* body = in_w(f, &(InW){ B, X }), *out = NULL;
-    if (!body) *why = "a fourth root beside a function the substitution does not take (not yet)";
+    rat_set_si(&four_over_a, bk->N, 1); rat_div(&four_over_a, &four_over_a, &a);
+    Expr* body = in_w(f, &(InW){ B, X, bk->N }), *out = NULL;
+    if (!body) *why = "a root beside a function the substitution does not take (not yet)";
     else {
-        Polynomial* dw = create_polynomial();           // dx/dw = (4/a)·w³
-        add_term(dw, &four_over_a, 3);
+        Polynomial* dw = create_polynomial();           // dx/dw = (N/a)·w^(N − 1)
+        add_term(dw, &four_over_a, (int)bk->N - 1);
         Expr* g = create_mul(body, create_poly_expr(dw));
         Expr* G = integral_of(g, why);
         if (G) {
-            out = fold_surd_products(expr_map_fractions(G, fraction_back, B));
+            out = fold_surd_products(expr_map_fractions(G, fraction_back, bk));
             free_expr(G);
         }
         free_expr(g);
@@ -880,19 +930,20 @@ static Expr* linear_fourth_root(const Expr* f, const Polynomial* B, const char**
     return out;
 }
 
-Expr* integrate_fourth_root(const Expr* f, const char** why) {
-    BaseScan s = { NULL, false };
+Expr* integrate_radical_base(const Expr* f, const char** why) {
+    BaseScan s = { NULL, false, 1 };
     scan_bases(f, &s);
     Expr* out = NULL;
     if (!s.B) return NULL;
     int k = 0;
     Polynomial* half = s.mixed ? NULL : poly_half(s.B, &k);
-    if (!s.mixed && polynomial_degree(s.B) == 1) out = linear_fourth_root(f, s.B, why);
+    if (!s.mixed && s.N > 6) *why = NO_BASE;
+    else if (!s.mixed && polynomial_degree(s.B) == 1) out = linear_root(f, &(Back){ s.B, s.N }, why);
     else if (half && !k) out = half_route(f, why);                         // a base in x²: u = x²
     else if (!s.mixed && polynomial_degree(s.B) == 2) out = shifted_route(f, s.B, why);
     else out = two_base_route(f, why);
     if (half) free_polynomial(half);
-    if (out && !sqrt_agrees(out, f)) { free_expr(out); out = NULL; *why = "internal check failed: the answer with fourth roots does not differentiate back"; }
+    if (out && !sqrt_agrees(out, f)) { free_expr(out); out = NULL; *why = "internal check failed: the answer with cube or fourth roots does not differentiate back"; }
     free_polynomial(s.B);
     return out;
 }

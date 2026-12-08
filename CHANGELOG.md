@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Elliptic integrals of cube roots** (`(5+7*x)^(1/3)/sqrt(2+3*x)`, `x^4*(2+3*x^2)^(1/3)`,
+  `(2+3*x)^(1/3)*(5+7*x)^(1/3)`, `x^2/((1-x)^(1/3)*(2-x)^(1/3))`): the one-base route now takes w = L^(1/N) for
+  N = 3, 4 or 6 (`fourthroot.c` renamed `radicalbase.c`); two cube roots whose exponents agree mod 1 are joined into
+  one quadratic base, and a denominator of both parities in u = x² is made even by its conjugate. Rubi's suite: 7,654
+  solved without parameters (7,640 before) and 37,824 with them specialized (37,645 before), 0 wrong; the 165 cube-root
+  answers all within twice Rubi's size, at a median of 0.32 of it.
+
 - **Elliptic integrals of fourth roots of two bases** (`(2+3*x)^(1/4)*(5+7*x)^(5/4)`, `(5*x)^(7/2)*(2+3*x^2)^(1/4)`,
   `x^4*(2+3*x^4)^(1/4)`): R·B1^α·B2^β with α + β a half-integer goes through t⁴ = B2/B1, which makes x rational in t
   and leaves one square root of a binomial quartic; the answer comes back over the bases as written. In u = x², a

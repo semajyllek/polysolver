@@ -26,7 +26,7 @@
 #include "roots.h"
 #include "surd.h"
 #include "surdfold.h"
-#include "fourthroot.h"
+#include "radicalbase.h"
 #include "answerrules.h"
 #include <stdlib.h>
 
@@ -1761,8 +1761,8 @@ static Expr* elliptic_root_shift(const Split* sp, const char** why) {
 }
 
 Expr* integrate_elliptic(const Expr* f, const char** why) {
-    const char* quarter = NULL;                 // fourth roots of a linear base: w = L^(1/4) first
-    Expr* F = integrate_fourth_root(f, &quarter);
+    const char* quarter = NULL;                 // cube and fourth roots of one base: w = L^(1/N) first
+    Expr* F = integrate_radical_base(f, &quarter);
     if (F || quarter) { if (quarter) *why = quarter; return F; }
     F = integrate_elliptic_inner(f, why);
     if (F) return F;
