@@ -9,8 +9,11 @@
 // exactly). With φ = asin(s), s² = w,
 //   F(φ|m)' = w'/(2·s·√(1 − w)·√(1 − m·w)),  E(φ|m)' = F(φ|m)'·(1 − m·w),
 // and R = 2·s·√(1 − w)·√(1 − m·w)/(w'·ρ) gives R·F' = 1/ρ and R·E' = (1 − m·w)/ρ identically. R² is that constant,
-// so R is constant on every interval where the integrand is real and d/dx (R·F) = R·F' there: the answer holds on
-// each of them. R is built from the written roots, not √U (where two radicands are negative the integrand is −1/√U).
+// so R is constant on every interval where the integrand is real and d/dx (R·F) = R·F' there, as long as φ is real:
+// asin(√w) is real only where 0 <= w <= 1, and past it (on a cut of asin) F is complex and its derivative a matter of
+// convention, so the answer holds on the intervals where w is in [0, 1]. w is chosen on the interval where the written
+// roots are all real (the principal domain), and every answer must be real somewhere there (covers_principal_domain).
+// R is built from the written roots, not √U (where two radicands are negative the integrand is −1/√U).
 //
 // The reduction: B·ρ = N/(D·ρ), N = num(B)·U, D = den(B), and N/(D·ρ) = (P/W·ρ)' + Σ c_i·K_i/ρ with the kinds
 // K = 1 and g = 1 − m·w (and x for a biquadratic, elementary through u = x²): one linear system over Q, checked
@@ -29,6 +32,7 @@
 #include "radicalbase.h"
 #include "answerrules.h"
 #include <stdlib.h>
+#include <math.h>
 
 static const char* const NOT_HANDLED = "an elliptic integral whose radicand is not a cubic with three rational roots or a biquadratic with rational roots in x^2 or positive on the whole line (not yet)";
 
@@ -169,25 +173,49 @@ static Polynomial* quadratic(const Rational* c0, const Rational* c1, const Ratio
 
 static QFn ratio(Polynomial* num, Polynomial* den) { return qfn_from(num, den); }
 
-// (x − a)/(b − a) on the bounded interval where U > 0, the third root c: m = (b − a)/(c − a)
-static Legendre cubic_legendre(const CubicRoots* q) {
-    bool positive = !rat_is_negative(&q->k);           // k > 0: (e3, e2), else (e2, e1)
+// U > 0 on a bounded interval (a, b) between two roots and on the half-line past the third root c, with
+// m = (b − a)/(c − a) on both: w = (x − a)/(b − a) on the bounded one, w = (c − a)/(x − a) on the half-line (both in
+// (0, 1) there). The amplitude asin(√w) is real only on its own interval (past it the derivative flips sign under
+// asin's branch cut), so the interval chosen is the one where every written root is real, the bounded one otherwise.
+static Legendre cubic_legendre(const CubicRoots* q, bool half_line) {
+    bool positive = !rat_is_negative(&q->k);           // k > 0: (e3, e2) and x > e1, else (e2, e1) and x < e3
     const Rational *a = &q->e[positive ? 2 : 0], *b = &q->e[1], *c = &q->e[positive ? 0 : 2];
     Rational ba, ca, na, one = rat_from_si(1, 1), zero;
     rat_init(&ba); rat_init(&ca); rat_init(&na); rat_init(&zero);
     rat_sub(&ba, b, a); rat_sub(&ca, c, a); rat_neg(&na, a);
-    Legendre L = { .w = ratio(quadratic(&na, &one, &zero), poly_constant(&ba)) };
+    Legendre L = { .w = half_line ? ratio(poly_constant(&ca), quadratic(&na, &one, NULL))
+                                  : ratio(quadratic(&na, &one, &zero), poly_constant(&ba)) };
     rat_init(&L.m);
     rat_div(&L.m, &ba, &ca);
     rat_clear(&ba); rat_clear(&ca); rat_clear(&na); rat_clear(&one); rat_clear(&zero);
     return L;
 }
 
+// whether every written root (not the sign roots) is real at x0
+static bool roots_real_at(const SqfCtx* c, double x0) {
+    for (int i = 0; i < c->n; i++) if (!c->sign[i] && poly_evaluate(c->U[i], x0) <= 0) return false;
+    return true;
+}
+
+// a point of the interval to take, set while a substitution integrates (the image of a point where the original
+// written roots are real; NAN when none is set)
+static double interval_hint = NAN;
+
+// the half-line past the outer root when the written roots are all real there and not on the bounded interval (or the
+// hint is on it)
+static bool prefers_half_line(const CubicRoots* q, const SqfCtx* c) {
+    bool positive = !rat_is_negative(&q->k);
+    double a = rat_to_double(&q->e[positive ? 2 : 0]), b = rat_to_double(&q->e[1]), outer = rat_to_double(&q->e[positive ? 0 : 2]);
+    if (!isnan(interval_hint)) return positive ? interval_hint > outer : interval_hint < outer;
+    return roots_real_at(c, outer + (positive ? 1 : -1)) && !roots_real_at(c, (a + b) / 2);
+}
+
 // U = C·(x² − p)·(x² − q), p > q: by the signs of C, p and q (false where U > 0 nowhere)
-//   C > 0, 0 < q < p: w = x²/q, m = q/p           C < 0, 0 < q < p: w = (p − x²)/(p − q), m = (p − q)/p
+//   C > 0, 0 < q < p: w = x²/q, m = q/p (x² < q), or w = p/x² (x² > p, when the written roots are real only there)
+//                                                  C < 0, 0 < q < p: w = (p − x²)/(p − q), m = (p − q)/p
 //   C < 0, q < 0 < p: w = x²/p, m = p/q           C > 0, q < 0 < p: w = (x² − p)/x², m = q/(q − p)
 //   C > 0, q < p < 0: w = x²/(x² − q), m = (p − q)/p
-static bool biquadratic_legendre(const Biquadratic* b, Legendre* L) {
+static bool biquadratic_legendre(const Biquadratic* b, bool outside, Legendre* L) {
     int sc = mpq_sgn(b->C.val), sp = mpq_sgn(b->p.val), sq = mpq_sgn(b->q.val);
     Rational one = rat_from_si(1, 1), mone = rat_from_si(-1, 1), zero, np, nq, pq, t;
     rat_init(&zero); rat_init(&np); rat_init(&nq); rat_init(&pq); rat_init(&t);
@@ -197,7 +225,8 @@ static bool biquadratic_legendre(const Biquadratic* b, Legendre* L) {
     L->atan_form = false;
     L->quartic_q = false;
     bool ok = true;
-    if (sc > 0 && sq > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->q)); rat_div(&L->m, &b->q, &b->p); }
+    if (sc > 0 && sq > 0 && outside) { L->w = ratio(poly_constant(&b->p), quadratic(&zero, NULL, &one)); rat_div(&L->m, &b->q, &b->p); }
+    else if (sc > 0 && sq > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->q)); rat_div(&L->m, &b->q, &b->p); }
     else if (sc < 0 && sq > 0) { L->w = ratio(quadratic(&b->p, NULL, &mone), poly_constant(&pq)); rat_div(&L->m, &pq, &b->p); }
     else if (sc < 0 && sq < 0 && sp > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->p)); rat_div(&L->m, &b->p, &b->q); }
     else if (sc > 0 && sq < 0 && sp > 0) {
@@ -1003,13 +1032,21 @@ static Expr* quartic_answer(const Parts* in, const Legendre* L) {
     return out ? out : create_const(0);
 }
 
-// Legendre's data for U, or false (the radicand is not one handled yet)
-static bool legendre_for(const Polynomial* U, Legendre* L) {
+// x² > p rather than x² < q (C > 0, 0 < q < p) when the written roots are real there and not at 0
+static bool prefers_outside(const Biquadratic* b, const SqfCtx* c) {
+    if (mpq_sgn(b->C.val) <= 0 || mpq_sgn(b->q.val) <= 0) return false;
+    double past = sqrt(rat_to_double(&b->p)) + 1;
+    return roots_real_at(c, past) && !roots_real_at(c, 0);
+}
+
+// Legendre's data for U (on the interval where the written roots are real, for a cubic), or false (the radicand is
+// not one handled yet)
+static bool legendre_for(const Polynomial* U, const SqfCtx* roots, Legendre* L) {
     CubicRoots q;
-    if (cubic_roots(U, &q)) { *L = cubic_legendre(&q); cubic_clear(&q); return true; }
+    if (cubic_roots(U, &q)) { *L = cubic_legendre(&q, prefers_half_line(&q, roots)); cubic_clear(&q); return true; }
     Biquadratic b;
     if (!biquadratic_roots(U, &b)) return complex_biquadratic_legendre(U, L);
-    bool ok = biquadratic_legendre(&b, L);
+    bool ok = biquadratic_legendre(&b, prefers_outside(&b, roots), L);
     biquadratic_clear(&b);
     return ok;
 }
@@ -1649,7 +1686,7 @@ static Expr* folded_constants(Expr* e, const Split* sp) {
 // --- a quartic with a rational root r: x = r + 1/s makes it a cubic in s ---
 //
 // U(r + 1/s) = C(s)/s⁴ with C a cubic (U(r) = 0), so √U = √C/s² and B·√U·dx = −B(r + 1/s)·√C(s)/s⁴ ds, integrated
-// by the cubic routes and signed by ρ/√U as for a square factor (h = 1); s = 1/(x − r) goes back exactly on every interval: √P(s) = √(P̃(x)/(x − r)^k)
+// by the cubic routes (on the image of the written roots' interval, interval_hint) and signed by ρ/√U as for a square factor (h = 1); s = 1/(x − r) goes back exactly: √P(s) = √(P̃(x)/(x − r)^k)
 // is √P̃/(x − r)^(k/2) when k/2 is even (√C(s) = √U/(x − r)²), else kept as the root of that fraction.
 
 typedef struct {
@@ -1803,6 +1840,20 @@ static void shifted_integrand(const Split* sp, const RootShift* rs, Polynomial**
 }
 
 // ∫ f for a quartic U with such a root; NULL with *why untouched when U is not one
+// s = 1/(x0 − r) at a sample x0 where U > 0 and every written root is real, when at another point with U > 0 one is
+// not (the written roots pick an interval); NAN otherwise (the cubic's own choice)
+static double principal_in_s(const Split* sp, const Rational* r) {
+    static const double PTS[] = { 0.13, -0.31, 0.87, -0.77, 1.37, -1.63, 2.71, -2.9, 6.1, -5.3, 17.3, -13.7, 0.42, -0.0731 };
+    double root = rat_to_double(r), hint = NAN;
+    bool excluded = false;
+    for (size_t k = 0; k < sizeof PTS / sizeof PTS[0]; k++) {
+        if (PTS[k] == root || poly_evaluate(sp->U, PTS[k]) <= 0) continue;
+        if (!roots_real_at(&sp->c, PTS[k])) excluded = true;
+        else if (isnan(hint)) hint = 1 / (PTS[k] - root);
+    }
+    return excluded ? hint : NAN;
+}
+
 static Expr* elliptic_root_shift(const Split* sp, const char** why) {
     RootShift rs;
     if (polynomial_degree(sp->U) != 4) return NULL;
@@ -1811,7 +1862,10 @@ static Expr* elliptic_root_shift(const Split* sp, const char** why) {
     Rational one = rat_from_si(1, 1);
     Polynomial* num, *den, *C = in_s(sp->U, &rs.r), *h = poly_constant(&one);
     shifted_integrand(sp, &rs, &num, &den);
+    double saved = interval_hint;
+    interval_hint = principal_in_s(sp, &rs.r);         // the cubic's interval: the image of the written roots' one
     Expr* G = class_integral(&(ClassIntegrand){ num, den, C }, why);
+    interval_hint = saved;
     Expr* F = G ? back_in_x(G, &rs) : NULL;
     if (G && !F) *why = "an answer in s that does not map back to x";
     if (F) out = plus(rational_part(&sp->s.c[0]), folded_constants(signed_integral(sp, fold_surd_products(F), h, sp->U), sp));
@@ -1854,12 +1908,68 @@ static bool checked_at_imaginary_quotients(const Expr* F, const Expr* f) {
     return !n || sqrt_agree_only(F, f, &(PointSet){ pts, n, false, 1e6, 1e-6, 1 }) == n;
 }
 
+// whether every written root of e (square roots, non-integer powers) has a positive radicand at x0
+static bool written_roots_real(const Expr* e, double x0) {
+    bool ok = true;
+    switch (e->type) {
+        case EXPR_SQRT: return expr_eval(e->fn_arg, x0, &ok) > 0 && ok && written_roots_real(e->fn_arg, x0);
+        case EXPR_NEG: return written_roots_real(e->operand, x0);
+        case EXPR_BINOP: {
+            const Expr* q = e->binop.right;
+            bool root = e->binop.op == OP_POW && q->type == EXPR_CONST && mpz_cmp_ui(mpq_denref(q->constant.val), 1) != 0;
+            if (root && !(expr_eval(e->binop.left, x0, &ok) > 0 && ok)) return false;
+            return written_roots_real(e->binop.left, x0) && written_roots_real(q, x0);
+        }
+        default: return true;
+    }
+}
+
+// at x0 of the principal domain (f and every written root real): 1 when F is real there, 0 when not, −1 off the domain
+static int principal_value_at(const Expr* F, const Expr* f, double x0) {
+    if (!sqrt_real_at(f, x0) || !written_roots_real(f, x0)) return -1;
+    bool ok = true;
+    double v = expr_eval(F, x0, &ok);
+    return ok && isfinite(v) ? 1 : 0;
+}
+
+// one sample point in each interval between the real roots of U (ρ²), into pts (at most max): how many
+static int interval_points(const Expr* f, double* pts, int max) {
+    Split sp;
+    const char* why = NULL;
+    int n = 0;
+    if (split_integrand(f, &sp, &why)) {
+        SqfCuts C = sqf_cuts(sp.U);
+        Rational t;
+        rat_init(&t);
+        for (int k = 0; k <= C.L.count && n < max; k++) { sqf_cut_point(&C, k, &t); pts[n++] = rat_to_double(&t); }
+        rat_clear(&t);
+        sqf_cuts_free(&C);
+    }
+    split_free(&sp);
+    return n;
+}
+
+// the answer is real somewhere on the principal domain (where f and every written root are real): an amplitude past
+// its own interval there makes F complex on the whole natural domain, which the derivative checks skip (fail closed).
+// Sampled once in each interval between U's roots (some are short), then on a grid
+static bool covers_principal_domain(const Expr* F, const Expr* f) {
+    enum { MAX_CUTS = 16, GRID = 400 };
+    double cuts[MAX_CUTS];
+    int n = interval_points(f, cuts, MAX_CUTS), principal = 0;
+    for (int k = 0; k < n + GRID; k++) {
+        int v = principal_value_at(F, f, k < n ? cuts[k] : -20 + 0.1 * (k - n) + 0.0371);
+        if (v > 0) return true;
+        principal += v == 0;
+    }
+    return principal == 0;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
     const char* quarter = NULL;                 // cube and fourth roots of one base: w = L^(1/N) first
     Expr* F = integrate_radical_base(f, &quarter);
     if (F || quarter) { if (quarter) *why = quarter; return F; }
     F = integrate_elliptic_inner(f, why);
-    if (F && sqrt_agrees(F, f) && checked_at_imaginary_quotients(F, f)) return F;   // the identity is exact; the roots' signs checked here
+    if (F && sqrt_agrees(F, f) && checked_at_imaginary_quotients(F, f) && covers_principal_domain(F, f)) return F;   // the identity is exact; the roots' signs checked here
     if (F) { free_expr(F); *why = "internal check failed: the elliptic answer does not differentiate back where the roots' signs differ"; return NULL; }
     const char* first = *why;                   // a binomial is scaled after any refusal (its odd classes: u = x²)
     Split sp;
@@ -1871,7 +1981,7 @@ Expr* integrate_elliptic(const Expr* f, const char** why) {
     else if (L) F = elliptic_in_root(&sp, L, &inner);
     else if (!(F = first == NOT_HANDLED ? elliptic_root_shift(&sp, &inner) : NULL) && !inner) F = elliptic_scaled(&sp, &inner);
     if (h) free_polynomial(h);
-    if (F && (!sqrt_agrees(F, f) || !checked_at_imaginary_quotients(F, f))) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
+    if (F && (!sqrt_agrees(F, f) || !checked_at_imaginary_quotients(F, f) || !covers_principal_domain(F, f))) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
     *why = !F && inner && first == NOT_HANDLED ? inner : first;
     if (L) free_polynomial(L);
     split_free(&sp);
@@ -1882,7 +1992,7 @@ static Expr* integrate_elliptic_inner(const Expr* f, const char** why) {
     Split sp;
     if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
     Legendre L;
-    if (!legendre_for(sp.U, &L)) { *why = NOT_HANDLED; split_free(&sp); return NULL; }
+    if (!legendre_for(sp.U, &sp.c, &L)) { *why = NOT_HANDLED; split_free(&sp); return NULL; }
     Rational K;
     rat_init(&K);
     if (!radicand_identity(&L, sp.U, &K)) { *why = "an internal identity of the Legendre form failed"; rat_clear(&K); legendre_free(&L); split_free(&sp); return NULL; }

@@ -413,11 +413,11 @@ A square root of a cubic with three rational roots, of a biquadratic C·(x² −
 
 The answer comes in Legendre's integrals of the first and second kind, as SymPy names them: `elliptic_f(phi, m)` and `elliptic_e(phi, m)`, with m = k² the parameter. How it is reached:
 1. An exact linear system splits off the algebraic part Q·ρ, where ρ is the product of the written roots, leaving (α + β·x)/ρ.
-2. A rational function w with values in (0, 1) where the radicand is positive gives F and E through φ = asin(√w). For a cubic, w = (x − a)/(b − a) on its bounded interval (a, b). For a biquadratic, w is one of x²/q, (p − x²)/(p − q), x²/p, (x² − p)/x² or x²/(x² − q), by the signs.
-3. A factor R = 2·(b − a)·√w·√(1 − w)·√(1 − m·w)/ρ is constant on every interval where the integrand is real. Times R, the derivative is the integrand on each of those intervals, not only on (a, b); elsewhere the value is complex, with a constant imaginary part.
+2. A rational function w with values in (0, 1) where the radicand is positive gives F and E through φ = asin(√w). For a cubic, w = (x − a)/(b − a) on its bounded interval (a, b), or (c − a)/(x − a) on the half-line past the third root c when the written roots are real only there. For a biquadratic, w is one of x²/q, p/x², (p − x²)/(p − q), x²/p, (x² − p)/x² or x²/(x² − q), by the signs.
+3. A factor R = 2·(b − a)·√w·√(1 − w)·√(1 − m·w)/ρ is constant on every interval where the integrand is real. Times R, the derivative is the integrand on each of those intervals where φ is real. Past its own interval φ is complex (asin of more than 1), and the answer's value there depends on branch conventions, so an answer is required to be real on the principal domain, where every written root is real; with one root of a cubic, both intervals are principal and the answer covers one of them, as Rubi's do.
 4. R is built from the written roots, and those that match its factors cancel. When R has one sign on every interval where the integrand is real, it is that constant, ±√(R²), and the answer is as short as Rubi's. That sign is decided exactly, at a rational point in each interval.
 
-The identities behind each answer are checked exactly. The tests differentiate random answers at points on every real interval.
+The identities behind each answer are checked exactly. The tests differentiate random answers at points on every real interval, and `tools/audit_branches.py` differentiates every elliptic answer of the Rubi runs numerically under the standard branches (SymPy's symbolic derivative cannot see a branch).
 
 ```console
 $ ./polysolver integrate "1/(sqrt(x)*sqrt(1 - x)*sqrt(1 + x))"

@@ -11,10 +11,18 @@
   Rubi's suite with parameters symbolic: 33,431 solved (31,210 before), 0 wrong, 2,029 of the 2,221 new answers
   elliptic; without parameters and specialized unchanged (7,709 and 40,902). The new answers are at a median of 1.9
   times Rubi's size (a split counts its largest case), 1,173 of 2,218 within twice it.
-- **Found on the way (not fixed):** some letter-free elliptic answers use an amplitude such as asin(sqrt(x + 1)) that is
-  complex on part of the line where the integrand is real (`1/(sqrt(x)*sqrt(x^2-1))` for x > 1); with asin's standard
-  branch there the derivative is −f. The elliptic checks skip such points and SymPy's symbolic derivative cannot see
-  the branch, so neither caught it. The new route refuses letters whose cases hit it.
+- **Elliptic answers on the right interval** (`1/(sqrt(1+x)*sqrt(2+x)*sqrt(3+x))`, `1/(sqrt(x)*sqrt(x^2-1))`): a new
+  audit, `tools/audit_branches.py`, differentiates every elliptic answer of the Rubi runs numerically under the
+  standard branches (mpmath, as SymPy and Mathematica take asin and sqrt on their cuts). It found 723 of 6,026 answers
+  wrong (237 with every root real): the amplitude was real only on an interval where the written roots are not, so
+  on the integrand's own domain the answer was complex and its derivative −f. Rubi's answers to the same 424 problems
+  it could read fail the same way on 342. Fixed by choosing Legendre's form by where the written roots are real: a
+  cubic's half-line past its last root by w = (c − a)/(x − a) (`prefers_half_line`), a biquadratic with x² > p by
+  w = p/x² (`prefers_outside`), and the interval of a quartic shifted by x = r + 1/s passed down (`interval_hint`);
+  every elliptic answer must now be real at some point where the integrand and all written roots are
+  (`covers_principal_domain`, else refused). The audit now finds 0 wrong and 0 missing in 6,026 answers (324,616
+  points); 53 answers without parameters and 84 specialized changed form, none lost, all three tables otherwise
+  unchanged (7,709, 40,902 and 33,431 solved, 0 wrong).
 
 - **Elliptic integrals of the third kind** (`1/((x+3)*sqrt(x*(x-1)*(x-2)))`, `1/((x^2-3)*sqrt((x^2-1)*(x^2-4)))`,
   `sqrt(cos(x))/(2+cos(x))`): a new node `elliptic_pi(n, phi, m)` (SymPy's order), evaluated by Carlson's R_J (a
