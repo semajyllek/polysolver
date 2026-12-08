@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Letter answers with their algebraic parts joined** (default output): with letters, each letter group brought its
+  own algebraic part, the same roots repeated per coefficient; these terms are now one fraction (`algcollect.c`: roots
+  and functions as spare letters, one fraction in x and the letters, written back nested by atom), kept only when at
+  least 10% shorter. A surd base t⁴ is halved to (t²)^(2p), exact as t² ≥ 0, so `(1 + c^2*x^2)/sqrt(1 - c^4*x^4)` is
+  `sqrt(1 / c^2) * elliptic_e(asin(sqrt(c^2) * x), -1)` (a zero F coefficient was printed before), and a numeric letter
+  coefficient prints as a number (`-x`, not `-1 * x`). Symbolic elliptic answers over twice Rubi's size 108 → 89 of
+  2,144 (median 1.08 → 1.03), the whole symbolic table median 1.36 (1.37), 26,036 within twice (26,009); no answer
+  grew; solved counts unchanged (7,709, 40,902, 33,546), 0 wrong; the branch audit 0 wrong, 0 missing.
 - **Elliptic answers closer to Rubi's size** (default output): outside a biquadratic's roots with q < 0 < p, Legendre's
   w = p/x² (m = q/p) replaces (x² − p)/x², so the amplitude is asin(√p/x) (`1/sqrt(x^4-1)` is
   `-elliptic_f(asin(1 / x), -1)`, sqrt(−cos) and sqrt(b·sec) with b < 0 get asin(1 / tan(H/2)) with m = −1); the odd

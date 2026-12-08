@@ -1349,7 +1349,8 @@ static void assert_elliptic_printed(const char* text, Expr* (*route)(const Expr*
 
 // short forms of elliptic answers: the half-angle algebraic part in sin, cos and the integrand's own root, its odd part
 // through tan(x/2) (trigroots.c); Legendre's p/x² outside a biquadratic's roots; with letters each elliptic node once,
-// its letter coefficients summed (ellcollect.c), and the sign factor t/sqrt(t²) put back as x/sqrt(x²) (tputback.c)
+// its letter coefficients summed (ellcollect.c), and the sign factor t/sqrt(t²) put back as x/sqrt(x²) (tputback.c);
+// surds of fourth powers halved (paramletters.c) and the groups' algebraic parts as one fraction (algcollect.c)
 static void test_reg_elliptic_short_forms(void) {
     assert_elliptic_printed("cos(x)^(5/2)", integrate_trig_elliptic,
         "tan(1/2x) * (2/5 * cos(x)^2 + 2/5 * cos(x) + 6/5) * sqrt(cos(x)) - 6/5 * elliptic_f(asin(tan(1/2x)), -1) + 6/5 * elliptic_e(asin(tan(1/2x)), -1)");
@@ -1362,6 +1363,14 @@ static void test_reg_elliptic_short_forms(void) {
     free(p);
     p = param_integral_str("(a - b*x^2)^(3/4)", NULL);
     assert(strstr(p, "elliptic_f(") && strstr(p, "x / sqrt(x^2)") && !strstr(p, "/ sqrt((sqrt(b / a) * x)^2)"));
+    free(p);
+    p = param_integral_str("(1 + c^2*x^2)/sqrt(1 - c^4*x^4)", NULL);        // (1/c⁴)^(3/4) as (1/c²)^(3/2): one group, E alone
+    assert(strstr(p, "sqrt(1 / c^2) * elliptic_e(asin(sqrt(c^2) * x), -1)") && !strstr(p, "elliptic_f("));
+    free(p);
+    p = param_integral_str("(a + b*cos(c + d*x))^3*(z + y*cos(c + d*x) + w*cos(c + d*x)^2)*sqrt(1/cos(c + d*x))", NULL);
+    const char* root = strstr(p, "sqrt(1/(cos(d*x + c)))"), *second = root ? strstr(root + 1, "sqrt(1/(cos(d*x + c)))") : NULL;
+    assert(strstr(p, "(sqrt(1/(cos(d*x + c))) * sin(d*x + c) * (cos(d*x + c) * (2/3*a^3*w")        // the groups' algebraic
+           && second && !strstr(second + 1, "sqrt(1/(cos(d*x + c)))"));                         // parts: the root twice
     free(p);
     printf("  test_reg_elliptic_short_forms PASSED\n");
 }

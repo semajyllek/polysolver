@@ -28,6 +28,7 @@
 #define add_rational_integral psi_add_rational_integral
 #define add_term ps_poly_add_term
 #define algebraic_antiderivative psi_algebraic_antiderivative
+#define algebraic_collected psi_algebraic_collected
 #define algebraic_with_logs psi_algebraic_with_logs
 #define answer_add psi_answer_add
 #define answer_cases psi_answer_cases

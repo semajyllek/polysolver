@@ -10,6 +10,7 @@
 #include "paramexpr.h"
 #include "pfrac.h"
 #include "elliptic.h"
+#include "algcollect.h"
 #include "ellcollect.h"
 #include "tputback.h"
 #include "algsqrt.h"
@@ -162,21 +163,59 @@ static bool surd_normalized(Piece* p, int i) {
     return true;
 }
 
+// t² when q = t⁴ (t² ≥ 0 whichever sign mv_sqrt gives t²), into *out; false otherwise
+static bool square_of_square(const MPoly* q, MPoly* out) {
+    MPoly s, t;
+    if (!mv_sqrt(q, &s)) return false;
+    bool ok = mv_sqrt(&s, &t);
+    if (!ok) {
+        Rational minus = rat_from_si(-1, 1);
+        MPoly negated = mv_scale(&s, &minus);
+        ok = mv_sqrt(&negated, &t);
+        mv_free(&negated); rat_clear(&minus);
+    }
+    mv_free(&s);
+    if (!ok) return false;
+    *out = mv_mul(&t, &t);
+    mv_free(&t);
+    return true;
+}
+
+// base^power with base = t⁴ as (t²)^(2·power), exact since t² ≥ 0 (1/c⁴ to the 3/4 is 1/c² to the 3/2), while it applies
+static void fourth_powers_halved(PFrac* base, Rational* power) {
+    MPoly num, den;
+    while (square_of_square(&base->num, &num)) {
+        if (!square_of_square(&base->den, &den)) { mv_free(&num); return; }
+        PFrac smaller;
+        bool same = !pq_make(num, den, &smaller) || pq_eq(&smaller, base);   // 1 = 1⁴: done
+        if (same) { pq_free(&smaller); return; }
+        pq_free(base);
+        *base = smaller;
+        Rational two = rat_from_si(2, 1);
+        rat_mul(power, power, &two);
+        rat_clear(&two);
+    }
+}
+
 // p times base^power (base positive); false when there are too many surds
-static bool surd_times(Piece* p, const PFrac* base, const Rational* power) {
+static bool surd_times(Piece* p, const PFrac* base_in, const Rational* power_in) {
+    PFrac base = pq_copy(base_in);
+    Rational power;
+    rat_init_set(&power, power_in);
+    fourth_powers_halved(&base, &power);
     int i = 0;
-    while (i < p->n_surds && !pq_eq(&p->surds[i].base, base)) i++;
+    while (i < p->n_surds && !pq_eq(&p->surds[i].base, &base)) i++;
+    if (i == p->n_surds && i == MAX_SURDS) { pq_free(&base); rat_clear(&power); return false; }
     if (i == p->n_surds) {
-        if (i == MAX_SURDS) return false;
-        p->surds[i].base = pq_copy(base);
+        p->surds[i].base = pq_copy(&base);
         rat_init(&p->surds[i].power);
         p->n_surds++;
     }
     Rational sum;
     rat_init(&sum);
-    rat_add(&sum, &p->surds[i].power, power);
+    rat_add(&sum, &p->surds[i].power, &power);
     rat_set(&p->surds[i].power, &sum);
-    rat_clear(&sum);
+    rat_clear(&sum); rat_clear(&power); pq_free(&base);
     return surd_normalized(p, i);
 }
 
@@ -710,7 +749,9 @@ static Expr* letter_factor(const MPoly* p) {
     MPoly one = mv_const_si(1);
     bool unit = mv_eq(p, &one);
     mv_free(&one);
-    return unit ? NULL : param_expr(pq_from_mp(mv_copy(p)));
+    if (unit) return NULL;
+    if (mv_is_const(p)) return create_const_rat(&p->t[0].c);       // a number prints as one (-1 * s as -s)
+    return param_expr(pq_from_mp(mv_copy(p)));
 }
 
 // coef·Π surds as one fraction (negative powers in the denominator), NULL for 1
@@ -774,10 +815,16 @@ static Expr* joined_groups(Expr** coefs, Expr** answers, int n) {
         if (coefs[k]) free_expr(coefs[k]);
         free_expr(answers[k]);
     }
-    if (!collected) return sum;
-    bool smaller = elliptic_answer_cost(collected) < elliptic_answer_cost(sum);   // repeated surd coefficients can cost more
-    free_expr(smaller ? sum : collected);
-    return smaller ? collected : sum;
+    Expr* best = sum;
+    if (collected) {
+        bool smaller = elliptic_answer_cost(collected) < elliptic_answer_cost(sum);   // repeated surd coefficients can cost more
+        free_expr(smaller ? sum : collected);
+        best = smaller ? collected : sum;
+    }
+    Expr* algebraic = algebraic_collected(best);                    // the groups' algebraic parts as one fraction
+    if (!algebraic) return best;
+    free_expr(best);
+    return algebraic;
 }
 
 // Σ coef·G(t(x)) over the groups, G = ∫ g dt without letters; *form NULL when every g is real nowhere
