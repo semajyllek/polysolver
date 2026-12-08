@@ -22,6 +22,9 @@ Expr* answer_read_back(const Expr* e);
 
 // whether new and old differ by a constant on the domain, by d/dx(new − old) at sample points (answercheck.c)
 bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d);
+// F' = f on the domain at sample points where f is real: 1 when they agree, 0 when no parameter values satisfy the
+// domain (an impossible case), −1 at a disagreement or too few points (answercheck.c)
+int  integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d);
 
 // the shortest equivalent antiderivative the rules find (a new expression; a copy of F when none is shorter); the
 // integrand (NULL for none) suggests bases, such as the linear factors Rubi expands in

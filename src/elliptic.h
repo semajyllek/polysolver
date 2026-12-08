@@ -8,5 +8,9 @@
 #include "expression.h"
 
 Expr* integrate_elliptic(const Expr* f, const char** why);
+// elliptic integrals of roots of sin and cos (t = tan(A/2)) or algebraic ones; NULL with *why (anyint.c)
+Expr* integrate_elliptic_any(const Expr* f, const char** why);
+// ∫ f dx for f without parameters by the CLI's routes, elliptic integrals after a refusal or a proof; NULL with *why
+Expr* integrate_letter_free(const Expr* f, const char** why);
 
 #endif

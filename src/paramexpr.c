@@ -221,6 +221,17 @@ static Expr* replaced_node(const Expr* e, const Replacement* r) {
     return e->type == EXPR_LN ? create_ln(c) : create_function(e->type, c);
 }
 
+// an elliptic integral with its amplitude, parameter and characteristic replaced; NULL when one of them is
+static Expr* replaced_elliptic(const Expr* e, const Replacement* r) {
+    Expr *n = e->elliptic.n ? replaced(e->elliptic.n, r) : NULL, *phi = replaced(e->elliptic.phi, r), *m = replaced(e->elliptic.m, r);
+    if (phi && m && (n || !e->elliptic.n))
+        return e->type == EXPR_ELLIPTIC_PI ? create_elliptic_pi(n, phi, m) : create_elliptic(e->type, phi, m);
+    if (n) free_expr(n);
+    if (phi) free_expr(phi);
+    if (m) free_expr(m);
+    return NULL;
+}
+
 static Expr* replaced(const Expr* e, const Replacement* r) {
     if (r->x && (e->type == EXPR_VAR || e->type == EXPR_POLY || e->type == EXPR_RATIONAL_FN || e->type == EXPR_ROOTSUM))
         return expr_subst_x(e, r->x);                     // x itself, polynomials, rational functions and RootSums
@@ -231,6 +242,7 @@ static Expr* replaced(const Expr* e, const Replacement* r) {
         case EXPR_COS: case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C:
             return replaced_node(e, r);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: return replaced_elliptic(e, r);
         default: return expr_copy(e);
     }
 }

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Elliptic integrals with letters** (`1/sqrt(a+b*x^4)`, `(z+x)/sqrt(a+b*x^3)`, `sqrt(cos(c+d*x))`,
+  `(a+b*cos(c+d*x))^2/sqrt(cos(c+d*x))`): a new last route of the parameter integrator, `paramletters.c`, takes
+  x = ρ·t + σ (t = c + d·x for sin and cos, ρ = |a/b|^(1/n) for a binomial a + b·xⁿ), splits the integrand into
+  letter-free integrals times letter coefficients, letters leaving a root only where positive (one sign case per key,
+  at most 3), and integrates each piece by the CLI's routes, elliptic ones included (`anyint.c`). Each case is checked
+  numerically at letters with its signs, and must be real wherever the integrand is; cases real nowhere are left out.
+  Rubi's suite with parameters symbolic: 33,431 solved (31,210 before), 0 wrong, 2,029 of the 2,221 new answers
+  elliptic; without parameters and specialized unchanged (7,709 and 40,902). The new answers are at a median of 1.9
+  times Rubi's size (a split counts its largest case), 1,173 of 2,218 within twice it.
+- **Found on the way (not fixed):** some letter-free elliptic answers use an amplitude such as asin(sqrt(x + 1)) that is
+  complex on part of the line where the integrand is real (`1/(sqrt(x)*sqrt(x^2-1))` for x > 1); with asin's standard
+  branch there the derivative is −f. The elliptic checks skip such points and SymPy's symbolic derivative cannot see
+  the branch, so neither caught it. The new route refuses letters whose cases hit it.
+
 - **Elliptic integrals of the third kind** (`1/((x+3)*sqrt(x*(x-1)*(x-2)))`, `1/((x^2-3)*sqrt((x^2-1)*(x^2-4)))`,
   `sqrt(cos(x))/(2+cos(x))`): a new node `elliptic_pi(n, phi, m)` (SymPy's order), evaluated by Carlson's R_J (a
   pole inside the interval by the principal-value transformation) and differentiated exactly; in the reduction each

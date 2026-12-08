@@ -472,6 +472,21 @@ $ ./polysolver integrate "1/((x+3)*sqrt(x*(x-1)*(x-2)))"
 note: no elementary antiderivative: the part sqrt(x^3 - 3x^2 + 2x) / (x^4 - 7x^2 + 6x) (an elliptic integral of the third kind: the divisor of its residues is not torsion, since a rational point of finite order has order at most 12)
 ```
 
+With letters, x = ρ·t + σ splits the integrand into letter-free elliptic integrals: t = c + d·x for sin and cos of c + d·x, and x = |a/b|^(1/n)·t for a binomial a + b·xⁿ. A letter leaves a root only where it is positive, so the answer comes in sign cases, and each case is checked numerically at letters with its signs. Cases where the integrand is real nowhere are left out (a < 0 and b < 0 here):
+
+```console
+$ ./polysolver integrate "1/sqrt(a+b*x^4)"
+if a*b > 0 and a > 0: (a / b)^(1/4) / sqrt(a) * 1/2 * elliptic_f(2 * atan((b / a)^(1/4) * x), 1/2)
+if a*b < 0 and a > 0: (-a / b)^(1/4) / sqrt(a) * elliptic_f(asin((-b / a)^(1/4) * x), -1)
+if a*b < 0 and a < 0: (-a / b)^(1/4) / sqrt(-a) * sqrt(2) * 1/2 * elliptic_f(asin(sqrt(((-b / a)^(1/4) * x)^2 - 1) / ((-b / a)^(1/4) * x)), 1/2)
+provided a != 0, b != 0
+if a = 0 and b != 0: b*x^2 / sqrt(b*x^4) * -1 / (b*x)
+
+$ ./polysolver integrate "1/sqrt(cos(c+d*x))"
+1 / d * 2 * elliptic_f(asin(tan(1/2 * (d*x + c))), -1)
+provided d != 0
+```
+
 ```console
 $ ./polysolver integrate "1/sqrt(1+x^4)"
 1/2 * elliptic_f(2 * atan(x), 1/2)
@@ -495,7 +510,7 @@ Not yet:
 - the third kind at x² = ∓1/q² when C/A is not a square, biquadratics with irrational real roots in x² that are not positive on the whole line (`1/sqrt(1 - 3*x^2 + x^4)`), and other quartics;
 - cubics whose real roots are irrational, other than binomials (`1/sqrt(x^3 + x + 1)`), and quartics with no rational root that are not biquadratics or positive on the whole line;
 - fourth roots of two bases beside a third square root, two cube roots that do not join into one quadratic (`(2 + 3*x^2)^(1/3)/(5*x)^(2/3)`), and poles beside a cube root of a quadratic (the third kind);
-- parameters; roots of sin and cos whose half-angle radicand has irrational roots (`sqrt(2 + 3*sin(x))`), and products of roots real only where both are imaginary (`sqrt(1/cos(x))/sqrt(sin(x))` where sin and cos are negative).
+- letters that no scaling of x separates, such as two binomials whose ratio sets the modulus (`sqrt(a+b*x^2)/sqrt(c+d*x^2)`), sin and cos inside a sum with letters under a root (`sqrt(a+b*cos(x))`), and cases whose letter-free answer is not real where the integrand is (such a case refuses the whole answer); roots of sin and cos whose half-angle radicand has irrational roots (`sqrt(2 + 3*sin(x))`), and products of roots real only where both are imaginary (`sqrt(1/cos(x))/sqrt(sin(x))` where sin and cos are negative).
 
 Not yet:
 - poles that are not rational, or not linear factors with parameters (`exp(a*x)/(x^2+1)`);

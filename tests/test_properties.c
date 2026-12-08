@@ -1336,6 +1336,34 @@ static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Ratio
     return compared;
 }
 
+// elliptic integrals with letters (paramletters.c: x = ρ·t + σ, one sign case per key): each answer specialized at
+// random nonzero letters (the case whose signs hold) against the specialized integrand
+static void test_prop_elliptic_letters(void) {
+    static const char* SHAPES[] = { "1/sqrt(a + b*x^4)", "x^2/sqrt(a + b*x^4)", "x^2/(a + b*x^2)^(1/4)",
+                                    "(c + x)/sqrt(a + b*x^3)", "sqrt(cos(c + d*x))", "(a + b*cos(c + d*x))^2/sqrt(cos(c + d*x))" };
+    enum { SHAPE_COUNT = sizeof SHAPES / sizeof SHAPES[0], SPECIALIZATIONS = 6 };
+    unsigned long long outer = rng_state;               // the other tests' random inputs unchanged
+    rng_state ^= 0x9b05688c2b3e6c1fULL;
+    int points = 0;
+    for (int shape = 0; shape < SHAPE_COUNT; shape++) {
+        Expr* e = parse_input(SHAPES[shape]);
+        ParamIntegral r;
+        if (!integrate_params(e, NULL, &r)) { fprintf(stderr, "    letters refused for %s: %s\n", SHAPES[shape], r.reason); assert(0); }
+        for (int s = 0; s < SPECIALIZATIONS; s++) {
+            Rational v[MP_VARS];
+            for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+            for (int k = 0; k < 4; k++) mpq_set_si(v[k].val, rnd(0, 1) ? rnd(1, 5) : -rnd(1, 5), 1);   // a, b, c, d nonzero
+            points += specialized_agrees(e, &r, v);
+            for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+        }
+        free_param_integral(&r);
+        free_expr(e);
+    }
+    rng_state = outer;
+    assert(points >= SHAPE_COUNT * 4);
+    printf("  test_prop_elliptic_letters PASSED (%d shapes, %d points checked)\n", SHAPE_COUNT, points);
+}
+
 // what the trials did: refusals, and answers at special values compared
 typedef struct {
     int refused, specials;
@@ -1627,7 +1655,7 @@ static void test_reg_param_roots(void) {
         { "sin(a+b*sqrt(x))", "-2 * sqrt(x) / b * cos(a + b * sqrt(x)) + 2 / b^2 * sin(a + b * sqrt(x))\nprovided b != 0\nif b = 0: x * sin(a)" },
     };
     for (size_t i = 0; i < sizeof exact / sizeof exact[0]; i++) expect_str(param_integral_str(exact[i][0], NULL), exact[i][1]);
-    const char* refused[] = { "sqrt(a+b*x^3)", "sqrt(a+b*x)*sin(c+d*x)" };   // a cubic, Fresnel (two linear roots: paramsqfree.c)
+    const char* refused[] = { "sqrt(a+b*x+x^3)", "sqrt(a+b*x)*sin(c+d*x)" };   // a trinomial cubic, Fresnel (two linear roots: paramsqfree.c)
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) assert(!param_integral_str(refused[i], NULL));
     printf("  test_reg_param_roots PASSED (%zu answers, %zu refused)\n", sizeof exact / sizeof exact[0], sizeof refused / sizeof refused[0]);
 }
@@ -1710,7 +1738,7 @@ static void test_reg_param_quadratic_roots(void) {
     expect_str(printed, "x / (1/2)");
     free_expr(over_half); rat_clear(&h);
     assert(!param_integral_str("sqrt(a+b*x^2)*sqrt(c+x)", NULL));
-    assert(!param_integral_str("sqrt(a+b*x^3)", NULL));
+    assert(!param_integral_str("sqrt(a+b*x+x^3)", NULL));
     expect_str(param_integral_str("sqrt(b*x^2)", NULL),                     // Euler degenerates; normalized: ±sqrt(b)·x
                "sqrt(b*x^2) / x * 1/2x^2");
     printf("  test_reg_param_quadratic_roots PASSED (13 answers, 2 refused, 1 printed)\n");
@@ -2085,8 +2113,10 @@ static void test_reg_param_x_by_parts(void) {
     char* square = param_integral_str("x*(a+b*tan(c+d*x^2))^2", NULL);
     assert(square && strstr(square, "tan(d * x^2 + c)"));
     free(square);
-    assert(!param_integral_str("x*sin(a*x)/(a*x*cos(a*x)-sin(a*x))^2", NULL));
-    printf("  test_reg_param_x_by_parts PASSED (4 answers, 1 refused)\n");
+    char* scaled = param_integral_str("x*sin(a*x)/(a*x*cos(a*x)-sin(a*x))^2", NULL);   // t = a·x: letter-free (paramletters.c)
+    assert(scaled && strstr(scaled, "tan(1/2 * a*x)") && strstr(scaled, "provided a != 0"));
+    free(scaled);
+    printf("  test_reg_param_x_by_parts PASSED (5 answers)\n");
 }
 
 // hyperbolic functions (written with exp) under a root, odd in sinh or cosh: u = sinh H or cosh H with z² = u² ± 1
@@ -2112,7 +2142,7 @@ static void test_reg_param_chebyshev(void) {
     assert(fourth && strstr(fourth, "-1 / (a*x) * (b*x^4 + a)^(1/4)"));
     free(fourth);
     char* scaled = param_integral_str("(a + b*x^2)^(1/3)/(c*x)^(11/3)", NULL);   // w = c·x
-    assert(scaled && strstr(scaled, "(c * x)^(1/3) * (b*x^2 + a)^(1/3)") && !strstr(scaled, "if "));
+    assert(scaled && strstr(scaled, "(c * x)^(1/3) * (b*x^2 + a)^(1/3)") && strncmp(scaled, "if ", 3) != 0);   // no sign cases
     free(scaled);
     assert(!param_integral_str("x^2*(a+b*x^4)^(1/3)", NULL));                // neither of Chebyshev's cases
     printf("  test_reg_param_chebyshev PASSED (3 answers, 1 refused)\n");
@@ -2284,7 +2314,7 @@ static void test_reg_param_any_power_substitution(void) {
     char* inverse = param_integral_str("x^3*(a+b*asin(c+d*x^2))", NULL);   // u = x²: asin of a line
     assert(inverse && strstr(inverse, "asin(d * x^2 + c)") && !strstr(inverse, "if "));
     free(inverse);
-    assert(!param_integral_str("sqrt(a+b*x^3)", NULL));                     // x·f = x·sqrt(a + b·x³): no n
+    assert(!param_integral_str("sqrt(a+b*x+x^3)", NULL));                     // x·f = x·sqrt(a + b·x³): no n
     printf("  test_reg_param_any_power_substitution PASSED (3 answers, 1 refused)\n");
 }
 
@@ -2979,7 +3009,9 @@ static bool check_expanded(Expr* integrand, const Polynomial* num, const Polynom
     char* Gs = expr_to_string(G);
     bool radical = !strstr(Gs, "RootSum") && (strstr(Gs, "^(") || strstr(Gs, "pi"));
     if (radical && !numeric_derivative_is(G, num, den)) {
-        fprintf(stderr, "    expanded antiderivative wrong: %s\n", Gs);
+        char* fs = expr_to_string(integrand);
+        fprintf(stderr, "    expanded antiderivative wrong for %s: %s\n", fs, Gs);
+        free(fs);
         assert(0);
     }
     free(Gs);
@@ -5669,6 +5701,7 @@ void run_property_tests(void) {
     RUN(test_prop_hidden_zero);
     RUN(test_prop_special);
     RUN(test_prop_elliptic);
+    RUN(test_prop_elliptic_letters);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

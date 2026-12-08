@@ -186,6 +186,9 @@ extern int param_parts_blocked;   // > 0 while integrating in u = F(L): those ea
 bool  integrate_x_by_parts(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 bool  integrate_moved_x(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);   // x = w − s or 1/w (paramxmove.c)
 bool  integrate_sum_termwise(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
+// ∫ f dx by x = ρ·t + σ when that splits f into letter-free integrals (elliptic ones included), one sign case per key
+// (paramletters.c), for the integrand as given; false with out->reason
+bool  integrate_letters_scaled(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out);
 // ∫ f dx by u = x^n when x·f = H(x^n) for any f (roots and functions too), after every route refuses (parampow.c)
 // e's top-level product with its monomial factors x^k replaced by 1, Σ k (divisors negative) in *m
 Expr* param_without_monomials(const Expr* e, long* m);

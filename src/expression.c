@@ -1307,19 +1307,24 @@ static double elliptic_reduced(bool first, double phi, double m) {
 }
 
 // Π(n; φ|m) = sin φ·R_F(c², Δ², 1) + (n/3)·sin³φ·R_J(c², Δ², 1, 1 − n·sin²φ) for |φ| <= π/2 (beyond: not evaluated)
-static double elliptic_pi_value(const Expr* e, double x, bool* ok) {
-    double n = expr_eval(e->elliptic.n, x, ok), phi = expr_eval(e->elliptic.phi, x, ok), m = expr_eval(e->elliptic.m, x, ok);
-    double s = sin(phi), c2 = cos(phi) * cos(phi), d2 = 1 - m * s * s, p = 1 - n * s * s;
-    if (!*ok || !isfinite(phi) || fabs(phi) > M_PI / 2 || d2 <= 0 || fabs(p) < 1e-12) { *ok = false; return 0; }
-    return s * carlson_rf(c2, d2, 1) + n / 3 * s * s * s * carlson_rj(c2, d2, 1, p);
+static double elliptic_pi_reduced(const EllipticArgs* a, bool* ok) {
+    double s = sin(a->phi), c2 = cos(a->phi) * cos(a->phi), d2 = 1 - a->m * s * s, p = 1 - a->n * s * s;
+    if (!isfinite(a->phi) || fabs(a->phi) > M_PI / 2 || d2 <= 0 || fabs(p) < 1e-12) { *ok = false; return 0; }
+    return s * carlson_rf(c2, d2, 1) + a->n / 3 * s * s * s * carlson_rj(c2, d2, 1, p);
 }
 
+double elliptic_numeric(ExprType type, const EllipticArgs* a, bool* ok) {
+    if (type == EXPR_ELLIPTIC_PI) return elliptic_pi_reduced(a, ok);
+    if (!isfinite(a->phi) || a->m >= 1 || fabs(a->phi) > 1e6) { *ok = false; return 0; }
+    bool first = type == EXPR_ELLIPTIC_F;
+    double k = round(a->phi / M_PI);
+    return elliptic_reduced(first, a->phi - k * M_PI, a->m) + 2 * k * elliptic_reduced(first, M_PI / 2, a->m);
+}
+
+// an elliptic node at x
 static double elliptic_value(const Expr* e, double x, bool* ok) {
-    double phi = expr_eval(e->elliptic.phi, x, ok), m = expr_eval(e->elliptic.m, x, ok);
-    if (!*ok || !isfinite(phi) || m >= 1 || fabs(phi) > 1e6) { *ok = false; return 0; }
-    bool first = e->type == EXPR_ELLIPTIC_F;
-    double k = round(phi / M_PI);
-    return elliptic_reduced(first, phi - k * M_PI, m) + 2 * k * elliptic_reduced(first, M_PI / 2, m);
+    EllipticArgs a = { e->elliptic.n ? expr_eval(e->elliptic.n, x, ok) : 0, expr_eval(e->elliptic.phi, x, ok), expr_eval(e->elliptic.m, x, ok) };
+    return *ok ? elliptic_numeric(e->type, &a, ok) : 0;
 }
 
 double expr_eval(const Expr* e, double x, bool* ok) {
@@ -1351,8 +1356,7 @@ double expr_eval(const Expr* e, double x, bool* ok) {
         }
         case EXPR_ASINH: return asinh(expr_eval(e->fn_arg, x, ok));
         case EXPR_ERF: return erf(expr_eval(e->fn_arg, x, ok));
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return elliptic_value(e, x, ok);
-        case EXPR_ELLIPTIC_PI: return elliptic_pi_value(e, x, ok);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: return elliptic_value(e, x, ok);
         case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C:
             *ok = false;                                  // not evaluated in doubles (checks on them fail closed)
             return 0.0;

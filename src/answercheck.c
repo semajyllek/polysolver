@@ -8,7 +8,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-enum { WANT_POINTS = 6, PARAM_SETS = 3, TRIES = 400 };
+enum { WANT_POINTS = 6, PARAM_SETS = 3, TRIES = 400, DENSE_POINTS = 41 };
 
 typedef struct {
     double complex x;
@@ -103,6 +103,19 @@ static double complex function_value(const Expr* e, const Point* p, bool* ok) {
     }
 }
 
+// a real value of a complex one; *ok false when it is not real
+static double real_part(double complex v, bool* ok) {
+    if (fabs(cimag(v)) > 1e-12 * (1 + cabs(v))) *ok = false;
+    return creal(v);
+}
+
+// an elliptic integral at real arguments only
+static double complex elliptic_at(const Expr* e, const Point* p, bool* ok) {
+    EllipticArgs a = { e->elliptic.n ? real_part(eval(e->elliptic.n, p, ok), ok) : 0, real_part(eval(e->elliptic.phi, p, ok), ok),
+                       real_part(eval(e->elliptic.m, p, ok), ok) };
+    return *ok ? elliptic_numeric(e->type, &a, ok) : 0;
+}
+
 static double complex eval(const Expr* e, const Point* p, bool* ok) {
     if (!*ok) return 0;
     switch (e->type) {
@@ -118,6 +131,7 @@ static double complex eval(const Expr* e, const Point* p, bool* ok) {
         case EXPR_TRIG: return trig_value(e);
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
         case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return function_value(e, p, ok);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: return elliptic_at(e, p, ok);
         default: *ok = false; return 0;                  // RootSum: never checked, so never rewritten
     }
 }
@@ -218,4 +232,40 @@ bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain*
         }
     }
     return agreed >= WANT_POINTS;
+}
+
+// --- an antiderivative against its integrand ---
+
+// at x: 1 when F' = f where f is real, 0 when f is not real there, −1 otherwise (F must be real where f is: an elliptic
+// amplitude off the real line, which is not evaluated, refuses)
+static int derivative_once(const Expr* F, const Expr* f, const Point* p, double x) {
+    bool real;
+    double complex v = value_at(f, p, x, &real);
+    if (!real) return 0;
+    Slopes s = slopes_at(F, F, p, x);                   // F against itself: the slope of F in .old
+    if (!s.real) return -1;                             // not real where f is (an amplitude off the real line): refused
+    double tolerance = 1e-6 * (1 + fabs(creal(v))) + 1e-10 * s.size / s.h;
+    return fabs(s.old - creal(v)) <= tolerance ? 1 : -1;
+}
+
+// at x, a disagreement retested at two neighbours (cancellation next to a pole, as compare_at)
+static int derivative_at(const Expr* F, const Expr* f, const Point* p, double x) {
+    int c = derivative_once(F, f, p, x);
+    if (c >= 0) return c;
+    return derivative_once(F, f, p, x + 0.37) > 0 || derivative_once(F, f, p, x - 0.37) > 0 ? 0 : -1;
+}
+
+int integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d) {
+    unsigned state = 12345u;
+    int agreed = 0;
+    for (int s = 0; s < PARAM_SETS; s++) {
+        Point p = { 0 };
+        if (!choose_parameters(&p, d, &state)) { if (s == 0) return 0; break; }
+        for (int i = 0; i < DENSE_POINTS; i++) {         // a denser grid: the integrand may be real on a short piece
+            int c = derivative_at(F, f, &p, -5.93 + 0.2917 * i);
+            if (c < 0) return -1;
+            agreed += c;
+        }
+    }
+    return agreed >= WANT_POINTS ? 1 : -1;
 }

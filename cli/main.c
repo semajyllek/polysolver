@@ -156,7 +156,7 @@ static bool print_special(const Expr* integrand) {
     ParamIntegral r;
     if (!expr_has_exp(integrand) && !expr_has_ln(integrand) && (!expr_has_trig(integrand) || expr_has_sqrt(integrand))) {
         const char* why = NULL;                         // roots: elliptic integrals (of sin and cos by t = tan(A/2))
-        Expr* e = expr_has_trig(integrand) ? integrate_trig_elliptic(integrand, &why) : integrate_elliptic(integrand, &why);
+        Expr* e = integrate_elliptic_any(integrand, &why);
         if (e) print_and_free(e);
         if (e || !expr_has_trig(integrand)) return e != NULL;
     }
@@ -172,7 +172,7 @@ static int print_risch(RischResult r, const Expr* integrand) {
     if (r.status == RISCH_OK) return print_and_free(simplified(r.result, integrand));
     if (r.status != RISCH_NONELEMENTARY && expr_has_sqrt(integrand) && !expr_has_exp(integrand) && !expr_has_ln(integrand)) {
         const char* why = NULL;                         // refused without a proof: an elliptic integral, maybe
-        Expr* e = expr_has_trig(integrand) ? integrate_trig_elliptic(integrand, &why) : integrate_elliptic(integrand, &why);
+        Expr* e = integrate_elliptic_any(integrand, &why);
         if (e) { if (r.result) free_expr(r.result); return print_and_free(e); }
     }
     if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }

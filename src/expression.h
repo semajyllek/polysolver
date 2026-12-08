@@ -150,6 +150,11 @@ const char* integrate_error(void);                  // reason for the last NULL 
 
 // numeric value at x (for verification); *ok becomes false on a pole or domain error
 double expr_eval(const Expr* expr, double x, bool* ok);
+// F(φ|m), E(φ|m) (any real φ, m < 1) or Π(n; φ|m) (|φ| <= π/2) by Carlson's forms; *ok false outside
+typedef struct {
+    double n, phi, m;
+} EllipticArgs;
+double elliptic_numeric(ExprType type, const EllipticArgs* a, bool* ok);
 
 // output and memory
 char* expr_to_string(const Expr* expr);

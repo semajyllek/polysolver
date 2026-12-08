@@ -3,7 +3,11 @@
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
 with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V); quartics with a rational root r (x = r + 1/s); fourth roots of a linear base (w = L^(1/4)), of a base in x² (u = x²) or a shifted quadratic; two linear bases (t⁴ = B2/B1); cube roots the same way, two cube roots joined into one quadratic base; roots of sin and cos of one linear argument (t = tan(A/2)); simple poles where w is rational (the third kind, elliptic_pi).
 
-    python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
+With --letters: integrands with letters (a, b, c, d, z) answered in sign cases; each case is specialized at letter
+values satisfying its signs and conditions and checked the same way, and random letter values where no case holds must
+leave the integrand real nowhere (no case missing).
+
+    python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1] [--letters]    # needs sympy and ./polysolver (make cli)
 """
 import argparse, os, random, subprocess, sys
 import mpmath as mp
@@ -50,15 +54,20 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "({p0} + x)/((x - {r3} - {p1})*sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})))", "1/((2*x - 1)*sqrt(x*(x - {r3} - 1)*(x + {p1})))",   # the third kind
           "1/((x^2 - {s})*sqrt({k}*(x^2 - {p})*(x^2 - {q})))", "sqrt(cos(x))/({A} + cos(x))", "1/(({C} + cos({A} + {p1}*x))*sqrt(cos({A} + {p1}*x)))"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
+LETTER_SHAPES = ["1/sqrt(a + b*x^4)", "x^2/sqrt(a + b*x^4)", "sqrt(a + b*x^4)", "(a + b*x^4)^(3/2)/x^2",
+                 "1/sqrt(a + b*x^3)", "x/sqrt(a + b*x^3)", "sqrt(a + b*x^3)/x^2", "(z + x)/sqrt(a + b*x^3)",
+                 "(c*x)^(3/2)*sqrt(a + b*x^2)", "sqrt(c*x)/(a + b*x^2)^(3/2)", "1/(sqrt(c*x)*sqrt(a + b*x^2))",
+                 "x^2/(a + b*x^2)^(1/4)", "(a + b*x^2)^(1/4)/x^2", "(c*x)^(3/2)*(a + b*x^2)^(1/4)", "x*(a + b*x^2)^(1/3)",
+                 "x^3/(a + b*x^4)^(1/4)", "(a + b*x)^(1/4)*sqrt(x)",
+                 "sqrt(cos(c + d*x))", "z/sqrt(cos(c + d*x))", "(z + y*cos(c + d*x))*cos(c + d*x)^(3/2)",
+                 "sqrt(b*cos(c + d*x))", "sin(c + d*x)^2/sqrt(b*cos(c + d*x))", "(a + b*cos(c + d*x))^2/sqrt(cos(c + d*x))",
+                 "1/(sqrt(b*sin(c + d*x)))", "sqrt(1/cos(c + d*x))*(z + y/cos(c + d*x))"]
+LETTERS = sp.symbols("a b c d y z")
+VALUES = [sp.Rational(k, 2) for k in (-7, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 7)]
 
 
-def check(text):
-    """(points compared, mismatches), or None when refused."""
-    out = subprocess.run([os.path.join(ROOT, "polysolver"), "integrate", text], capture_output=True, text=True).stdout
-    answer = out.split("\nnote:")[0].strip()
-    if not answer or answer.startswith("no elementary") or "elliptic" not in answer:
-        return None
-    f, F = cs.to_sympy(text.replace("^", "**")), cs.to_sympy(answer)
+def compared_points(f, F):
+    """(points compared, mismatches) of F' against f on POINTS where f is real."""
     fv, dv = sp.lambdify(cs.x, f, "mpmath"), sp.lambdify(cs.x, sp.diff(F, cs.x), "mpmath")
     compared = bad = 0
     with mp.workdps(40):
@@ -75,13 +84,82 @@ def check(text):
     return compared, bad
 
 
+def run_cli(text):
+    return subprocess.run([os.path.join(ROOT, "polysolver"), "integrate", text], capture_output=True, text=True).stdout
+
+
+def check(text):
+    """(points compared, mismatches), or None when refused."""
+    answer = run_cli(text).split("\nnote:")[0].strip()
+    if not answer or answer.startswith("no elementary") or "elliptic" not in answer:
+        return None
+    return compared_points(cs.to_sympy(text.replace("^", "**")), cs.to_sympy(answer))
+
+
+def holds(cond, values):
+    """'P > 0', 'P < 0' or 'P != 0' at the values."""
+    poly, op = cond.strip().rsplit(" ", 2)[0], cond.strip().rsplit(" ", 2)[1]
+    v = cs.to_sympy(poly).subs(values)
+    return v > 0 if op == ">" else v < 0 if op == "<" else v != 0
+
+
+def sign_cases(out):
+    """[(conditions, answer)] of the sign cases (no special values), and the 'provided' conditions."""
+    cases, provided = [], []
+    for line in out.strip().splitlines():
+        if line.startswith("provided "):
+            provided = line[len("provided "):].split(", ")
+        elif line.startswith("if ") and " = " not in line.split(": ", 1)[0]:
+            conds, answer = line[3:].split(": ", 1)
+            cases.append((conds.split(" and "), answer))
+        elif not line.startswith("if ") and not line.startswith("note:") and not cases:
+            cases.append(([], line))
+    return cases, provided
+
+
+def real_somewhere(f, values):
+    fv = sp.lambdify(cs.x, f.subs(values), "mpmath")
+    for x0 in POINTS:
+        try:
+            if abs(mp.mpc(fv(mp.mpf(x0))).imag) < 1e-30:
+                return True
+        except (ZeroDivisionError, ValueError):
+            pass
+    return False
+
+
+def check_letters(text, r):
+    """(points compared, mismatches, cases missing), or None when refused."""
+    out = run_cli(text)
+    cases, provided = sign_cases(out)
+    if not cases or "elliptic" not in out:
+        return None
+    f = cs.to_sympy(text.replace("^", "**"))
+    compared = bad = missing = 0
+    for _ in range(12):
+        values = {l: r.choice(VALUES) for l in LETTERS}
+        if not all(holds(c, values) for c in provided):
+            continue
+        chosen = [ans for conds, ans in cases if all(holds(c, values) for c in conds)]
+        if not chosen:
+            missing += real_somewhere(f, values)
+            continue
+        n, b = compared_points(f.subs(values), cs.to_sympy(chosen[0]).subs(values))
+        compared += n
+        bad += b
+    return compared, bad, missing
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--letters", action="store_true", help="integrands with letters, every sign case specialized")
     a = ap.parse_args()
     r = random.Random(a.seed)
     counts = {"answered": 0, "points": 0, "wrong": 0, "refused": 0}
+    if a.letters:
+        return letters_main(a, r, counts)
     for t in range(a.trials):
         r1 = r.randint(-4, 0); r2 = r1 + r.randint(1, 3); r3 = r2 + r.randint(1, 3)
         q, p = sorted(r.sample([-3, -2, -1, 1, 2, 3, 4], 2))   # biquadratics: p > q, both nonzero
@@ -101,6 +179,26 @@ def main():
         if res[1]:
             counts["wrong"] += 1
             print(f"WRONG {text}: {res[1]} of {res[0]} points", flush=True)
+    print(counts)
+    return 1 if counts["wrong"] else 0
+
+
+def letters_main(a, r, counts):
+    """--letters: each shape (cycled) checked at letter values in every case."""
+    counts["missing"] = 0
+    for t in range(a.trials):
+        text = LETTER_SHAPES[(t + a.seed) % len(LETTER_SHAPES)]
+        res = check_letters(text, r)
+        if res is None:
+            counts["refused"] += 1
+            print(f"REFUSED {text}", flush=True)
+            continue
+        counts["answered"] += 1
+        counts["points"] += res[0]
+        counts["missing"] += res[2]
+        if res[1] or res[2]:
+            counts["wrong"] += 1
+            print(f"WRONG {text}: {res[1]} of {res[0]} points, {res[2]} letter values with no case", flush=True)
     print(counts)
     return 1 if counts["wrong"] else 0
 

@@ -130,6 +130,7 @@
 #define elimination_express psi_elimination_express
 #define elimination_free psi_elimination_free
 #define elimination_init psi_elimination_init
+#define elliptic_numeric psi_elliptic_numeric
 #define exp_form psi_exp_form
 #define exp_form_free psi_exp_form_free
 #define exp_form_in psi_exp_form_in
@@ -215,6 +216,7 @@
 #define hermite_reduce psi_hermite_reduce
 #define hermite_split psi_hermite_split
 #define hermite_split_free psi_hermite_split_free
+#define integral_agrees psi_integral_agrees
 #define integrate ps_integrate
 #define integrate_algebraic psi_integrate_algebraic
 #define integrate_any_power_substituted psi_integrate_any_power_substituted
@@ -223,6 +225,7 @@
 #define integrate_definite ps_integrate_definite
 #define integrate_definite_sqrt ps_integrate_definite_sqrt
 #define integrate_elliptic psi_integrate_elliptic
+#define integrate_elliptic_any psi_integrate_elliptic_any
 #define integrate_error ps_integrate_error
 #define integrate_even_root psi_integrate_even_root
 #define integrate_exp ps_integrate_exp
@@ -234,6 +237,8 @@
 #define integrate_inverse_params psi_integrate_inverse_params
 #define integrate_inverse_substituted psi_integrate_inverse_substituted
 #define integrate_inverted psi_integrate_inverted
+#define integrate_letter_free psi_integrate_letter_free
+#define integrate_letters_scaled psi_integrate_letters_scaled
 #define integrate_ln_parts psi_integrate_ln_parts
 #define integrate_ln_substituted psi_integrate_ln_substituted
 #define integrate_ln_trig psi_integrate_ln_trig
