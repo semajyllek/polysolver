@@ -2,9 +2,10 @@
 // in t = tan(A/2), where the roots of sin A and cos A become a product ρ(t) of square roots of polynomials; its answer's
 // algebraic terms are q_i(t)·ρ(t). With the integrand's roots sqrt(g_j(A)) written g_j(t) in t, ρ/Π sqrt(g_j(t)) is a
 // rational k(t) up to sign where both are real (k² = Π r/Π g_j is a square), so Σ q_i·ρ = S·Π sqrt(g_j) with
-// S = ±k·Σ q_i rational in t, written in sin A and cos A as --simplify's half-angle rule does:
+// S = ±k·Σ q_i rational in t, written in sin A and cos A (its odd part through tan(A/2) when shorter) as --simplify's
+// half-angle rule does:
 //   ∫ cos(x)^(5/2): (6/5·t⁵ + 8/5·t³ + 2t)·sqrt(1 − t²)·sqrt(1 + t²)/(1 + t²)³
-//                 →  (2/5·cos² x + 2/5·cos x + 6/5)·sin x·sqrt(cos x)/(cos x + 1)
+//                 →  tan(x/2)·(2/5·cos² x + 2/5·cos x + 6/5)·sqrt(cos x)
 // The caller tries both signs and keeps the one that differentiates back.
 #include "trigroots.h"
 #include "answerrules.h"
@@ -190,7 +191,7 @@ Expr* answer_in_written_roots(const Expr* G, const WrittenRoots* w, int sign) {
     if (!ok) { pq_free(&sum); return NULL; }
     PFrac S = pq_mul(&sum, &k);
     pq_free(&sum); pq_free(&k);
-    Expr* form = pq_is_zero(&S) ? NULL : half_angle_rational(&S, LETTER, w->A);
+    Expr* form = pq_is_zero(&S) ? NULL : half_angle_rational(&S, LETTER, w->tangent);
     pq_free(&S);
     if (!form) return NULL;
     Expr* algebraic = create_mul(form, written_product(w)), *rest = elliptic_terms(&t, w);

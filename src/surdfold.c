@@ -229,6 +229,7 @@ static void collect(Product* p, Expr* e, bool below) {
         collect(p, in, below);
         return;
     }
+    if (expr_is_tan_ratio(e)) { push_factor(p, e, below); return; }    // tan(u) and 1/tan(u) stay one factor
     if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) {
         Expr* l = e->binop.left, *r = e->binop.right;
         bool flip = e->binop.op == OP_DIV;

@@ -155,6 +155,7 @@
 #define expr_has_rootsum psi_expr_has_rootsum
 #define expr_has_sqrt psi_expr_has_sqrt
 #define expr_has_trig psi_expr_has_trig
+#define expr_is_tan_ratio psi_expr_is_tan_ratio
 #define expr_lead psi_expr_lead
 #define expr_map_fractions psi_expr_map_fractions
 #define expr_map_polys psi_expr_map_polys
@@ -612,6 +613,7 @@
 #define sb_appendf psi_sb_appendf
 #define sb_finish psi_sb_finish
 #define sb_new psi_sb_new
+#define scaled_put_back psi_scaled_put_back
 #define ser_add psi_ser_add
 #define ser_constant psi_ser_constant
 #define ser_copy psi_ser_copy

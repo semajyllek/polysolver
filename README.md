@@ -457,7 +457,7 @@ $ ./polysolver integrate "1/sqrt(x*(x-1)*(x^2+1))"
 note: no elementary antiderivative: the part sqrt(x^4 - x^3 + x^2 - x) / (x^4 - x^3 + x^2 - x) (after Hermite reduction and the logarithms a differential with no residues remains that is not exact, as in an elliptic integral)
 
 $ ./polysolver integrate "x^5*(2+3*x^4)^(1/4)"
-(3x^4 + 2)^(1/4) * (1/7x^6 + 2/63x^2) - 4/189 * 18^(1/4) * elliptic_f(asin(2^(1/4) * sqrt(1/2 * sqrt(2) * sqrt(3x^4 + 2) - 1) / ((3x^4 + 2)^(1/4))), 1/2)
+(3x^4 + 2)^(1/4) * (1/7x^6 + 2/63x^2) + 4/189 * 72^(1/4) * elliptic_f(asin(2^(1/4) / ((3x^4 + 2)^(1/4))), -1)
 note: no elementary antiderivative: the part x^5 * (2 + 3 * x^4)^(1/4) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
 $ ./polysolver integrate "(5+7*x)^(1/3)/sqrt(2+3*x)"
@@ -478,7 +478,7 @@ With letters, x = ρ·t + σ splits the integrand into letter-free elliptic inte
 $ ./polysolver integrate "1/sqrt(a+b*x^4)"
 if a*b > 0 and a > 0: (a / b)^(1/4) / sqrt(a) * 1/2 * elliptic_f(2 * atan((b / a)^(1/4) * x), 1/2)
 if a*b < 0 and a > 0: (-a / b)^(1/4) / sqrt(a) * elliptic_f(asin((-b / a)^(1/4) * x), -1)
-if a*b < 0 and a < 0: (-a / b)^(1/4) / sqrt(-a) * sqrt(2) * 1/2 * elliptic_f(asin(sqrt(((-b / a)^(1/4) * x)^2 - 1) / ((-b / a)^(1/4) * x)), 1/2)
+if a*b < 0 and a < 0: -(-a / b)^(1/4) / sqrt(-a) * elliptic_f(asin(1 / ((-b / a)^(1/4) * x)), -1)
 provided a != 0, b != 0
 if a = 0 and b != 0: b*x^2 / sqrt(b*x^4) * -1 / (b*x)
 

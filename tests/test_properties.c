@@ -1336,18 +1336,32 @@ static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Ratio
     return compared;
 }
 
-// short forms of elliptic answers: the half-angle algebraic part in sin, cos and the integrand's own root
-// (trigroots.c), and with letters each elliptic node once, its letter coefficients summed (ellcollect.c)
-static void test_reg_elliptic_short_forms(void) {
-    Expr* f = parse_input("cos(x)^(5/2)");
+// the printed integral of text by route (integrate_trig_elliptic or integrate_elliptic) is expected exactly
+static void assert_elliptic_printed(const char* text, Expr* (*route)(const Expr*, const char**), const char* expected) {
+    Expr* f = parse_input(text);
     const char* why = NULL;
-    Expr* F = integrate_trig_elliptic(f, &why);
-    char* s = expr_to_string(F);
-    assert(strcmp(s, "(2/5 * cos(x)^2 + 2/5 * cos(x) + 6/5) * sin(x) * sqrt(cos(x)) / (cos(x) + 1) - 6/5 * elliptic_f(asin(tan(1/2x)), -1) + 6/5 * elliptic_e(asin(tan(1/2x)), -1)") == 0);
+    Expr* F = route(f, &why);
+    char* s = F ? expr_to_string(F) : NULL;
+    if (!s || strcmp(s, expected) != 0) fprintf(stderr, "    %s: %s\n", text, s ? s : why);
+    assert(s && strcmp(s, expected) == 0);
     free(s); free_expr(F); free_expr(f);
+}
+
+// short forms of elliptic answers: the half-angle algebraic part in sin, cos and the integrand's own root, its odd part
+// through tan(x/2) (trigroots.c); Legendre's p/x² outside a biquadratic's roots; with letters each elliptic node once,
+// its letter coefficients summed (ellcollect.c), and the sign factor t/sqrt(t²) put back as x/sqrt(x²) (tputback.c)
+static void test_reg_elliptic_short_forms(void) {
+    assert_elliptic_printed("cos(x)^(5/2)", integrate_trig_elliptic,
+        "tan(1/2x) * (2/5 * cos(x)^2 + 2/5 * cos(x) + 6/5) * sqrt(cos(x)) - 6/5 * elliptic_f(asin(tan(1/2x)), -1) + 6/5 * elliptic_e(asin(tan(1/2x)), -1)");
+    assert_elliptic_printed("sqrt(-cos(x))", integrate_trig_elliptic,
+        "-2 / tan(1/2x) * sqrt(-cos(x)) + 2 * elliptic_f(asin(1 / tan(1/2x)), -1) - 2 * elliptic_e(asin(1 / tan(1/2x)), -1)");
+    assert_elliptic_printed("1/sqrt(x^4-1)", integrate_elliptic, "-elliptic_f(asin(1 / x), -1)");
     char* p = param_integral_str("(a + b*cos(c + d*x))*(z + y*cos(c + d*x)^2)*sqrt(1/cos(c + d*x))", NULL);
     const char* first = strstr(p, "elliptic_f(");
     assert(first && !strstr(first + 1, "elliptic_f(") && strstr(p, "(2/3*a*y + 2*a*z - 6/5*b*y - 2*b*z) / d * elliptic_f("));
+    free(p);
+    p = param_integral_str("(a - b*x^2)^(3/4)", NULL);
+    assert(strstr(p, "elliptic_f(") && strstr(p, "x / sqrt(x^2)") && !strstr(p, "/ sqrt((sqrt(b / a) * x)^2)"));
     free(p);
     printf("  test_reg_elliptic_short_forms PASSED\n");
 }

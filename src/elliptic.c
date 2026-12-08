@@ -213,13 +213,13 @@ static bool prefers_half_line(const CubicRoots* q, const SqfCtx* c) {
 // U = C·(x² − p)·(x² − q), p > q: by the signs of C, p and q (false where U > 0 nowhere)
 //   C > 0, 0 < q < p: w = x²/q, m = q/p (x² < q), or w = p/x² (x² > p, when the written roots are real only there)
 //                                                  C < 0, 0 < q < p: w = (p − x²)/(p − q), m = (p − q)/p
-//   C < 0, q < 0 < p: w = x²/p, m = p/q           C > 0, q < 0 < p: w = (x² − p)/x², m = q/(q − p)
+//   C < 0, q < 0 < p: w = x²/p, m = p/q           C > 0, q < 0 < p: w = p/x², m = q/p
 //   C > 0, q < p < 0: w = x²/(x² − q), m = (p − q)/p
 static bool biquadratic_legendre(const Biquadratic* b, bool outside, Legendre* L) {
     int sc = mpq_sgn(b->C.val), sp = mpq_sgn(b->p.val), sq = mpq_sgn(b->q.val);
-    Rational one = rat_from_si(1, 1), mone = rat_from_si(-1, 1), zero, np, nq, pq, t;
-    rat_init(&zero); rat_init(&np); rat_init(&nq); rat_init(&pq); rat_init(&t);
-    rat_neg(&np, &b->p); rat_neg(&nq, &b->q); rat_sub(&pq, &b->p, &b->q);
+    Rational one = rat_from_si(1, 1), mone = rat_from_si(-1, 1), zero, nq, pq;
+    rat_init(&zero); rat_init(&nq); rat_init(&pq);
+    rat_neg(&nq, &b->q); rat_sub(&pq, &b->p, &b->q);
     rat_init(&L->m);
     L->odd_kind = true;
     L->atan_form = false;
@@ -229,13 +229,11 @@ static bool biquadratic_legendre(const Biquadratic* b, bool outside, Legendre* L
     else if (sc > 0 && sq > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->q)); rat_div(&L->m, &b->q, &b->p); }
     else if (sc < 0 && sq > 0) { L->w = ratio(quadratic(&b->p, NULL, &mone), poly_constant(&pq)); rat_div(&L->m, &pq, &b->p); }
     else if (sc < 0 && sq < 0 && sp > 0) { L->w = ratio(quadratic(&zero, NULL, &one), poly_constant(&b->p)); rat_div(&L->m, &b->p, &b->q); }
-    else if (sc > 0 && sq < 0 && sp > 0) {
-        L->w = ratio(quadratic(&np, NULL, &one), quadratic(&zero, NULL, &one));
-        rat_sub(&t, &b->q, &b->p); rat_div(&L->m, &b->q, &t);
-    } else if (sc > 0 && sp < 0) { L->w = ratio(quadratic(&zero, NULL, &one), quadratic(&nq, NULL, &one)); rat_div(&L->m, &pq, &b->p); }
+    else if (sc > 0 && sq < 0 && sp > 0) { L->w = ratio(poly_constant(&b->p), quadratic(&zero, NULL, &one)); rat_div(&L->m, &b->q, &b->p); }
+    else if (sc > 0 && sp < 0) { L->w = ratio(quadratic(&zero, NULL, &one), quadratic(&nq, NULL, &one)); rat_div(&L->m, &pq, &b->p); }
     else ok = false;
     if (!ok) rat_clear(&L->m);
-    rat_clear(&one); rat_clear(&mone); rat_clear(&zero); rat_clear(&np); rat_clear(&nq); rat_clear(&pq); rat_clear(&t);
+    rat_clear(&one); rat_clear(&mone); rat_clear(&zero); rat_clear(&nq); rat_clear(&pq);
     return ok;
 }
 

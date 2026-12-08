@@ -17,6 +17,7 @@ typedef struct {
     const Expr* u;
     char letter;
     Expr* h;                    // 2u
+    const Expr* tangent;        // tan(u)
 } Half;
 
 // whether e is sin(u)/cos(u) for one u; *u set to it
@@ -159,6 +160,31 @@ static Expr* term_in_cos(const MPoly* x, const MPoly* e, int s, const Half* h, c
     return negative ? create_neg(out) : out;
 }
 
+// the factor·Q·(1 + sign·cos H)/E, factor = tan(H/2) for sign 1 and 1/tan(H/2) for −1 (both sin H/(1 + sign·cos H))
+static Expr* by_half_tangent(const MPoly* q, const MPoly* e, int sign, const Half* h, const Expr* cos_h) {
+    MPoly one = mv_const_si(1), c = mv_times_power(&one, 'x', 1), side = mv_add(&one, &c, sign), q1 = mv_mul(q, &side);
+    const Expr* u = h->u;
+    Expr* factor = sign > 0 ? expr_copy(h->tangent) : create_div(create_cos(expr_copy(u)), create_sin(expr_copy(u)));
+    Expr* rest = term_in_cos(&q1, e, 0, h, cos_h), *out = sign > 0 ? create_mul(factor, rest) : create_mul(rest, factor);   // a / tan(u)
+    mv_free(&one); mv_free(&c); mv_free(&side); mv_free(&q1);
+    return out;
+}
+
+// the shorter of two forms (both taken)
+static Expr* shorter_of(Expr* a, Expr* b) {
+    bool first = answer_cost(a) <= answer_cost(b);
+    free_expr(first ? b : a);
+    return first ? a : b;
+}
+
+// the odd part sin H·Q/E, or through tan(H/2) or 1/tan(H/2) (sin H = tan(H/2)·(1 + cos H) = (1 − cos H)/tan(H/2))
+static Expr* odd_term(const MPoly* q, const MPoly* e, const Half* h, const Expr* cos_h) {
+    Expr* by_sin = term_in_cos(q, e, 1, h, cos_h);
+    if (!by_sin) return NULL;
+    Expr* best = shorter_of(by_sin, by_half_tangent(q, e, 1, h, cos_h));
+    return shorter_of(best, by_half_tangent(q, e, -1, h, cos_h));
+}
+
 // R(t) = N/D in sin H and cos H: P/E + sin H·Q/E
 static Expr* sin_cos_form(const PFrac* r, const Half* h) {
     int m = mv_degree(&r->num, h->letter), md = mv_degree(&r->den, h->letter);
@@ -170,7 +196,7 @@ static Expr* sin_cos_form(const PFrac* r, const Half* h) {
     for (int i = 0; i < 2; i++) { mv_free(&n[i]); mv_free(&d[i]); }
     cancelled(pqe);
     Expr* cos_h = create_cos(expr_copy(h->h)), *a = term_in_cos(&pqe[0], &pqe[2], 0, h, cos_h);
-    Expr* b = term_in_cos(&pqe[1], &pqe[2], 1, h, cos_h);
+    Expr* b = odd_term(&pqe[1], &pqe[2], h, cos_h);
     free_expr(cos_h);
     for (int i = 0; i < 3; i++) mv_free(&pqe[i]);
     if (!a) return b ? b : create_const(0);
@@ -324,18 +350,22 @@ Expr* rule_half_angles(const Expr* e, const RuleContext* c) {
     const Expr* u = first_tan(e);
     char letter = u ? param_spare_letter(e) : 0;
     if (!u || !letter) return NULL;
-    Half h = { u, letter, doubled(u) };
+    Expr* tangent = create_div(create_sin(expr_copy(u)), create_cos(expr_copy(u)));
+    Half h = { u, letter, doubled(u), tangent };
     Expr* marked = lettered(e, &h);
     bool changed = false;
     Expr* out = rewritten(marked, e, &h, &changed);
-    free_expr(marked); free_expr(h.h);
+    free_expr(marked); free_expr(h.h); free_expr(tangent);
     if (!changed) { free_expr(out); return NULL; }
     return out;
 }
 
-// r(t) in sin H and cos H (t = tan(H/2) the letter), or NULL past the budget
-Expr* half_angle_rational(const PFrac* r, char letter, const Expr* H) {
-    if (too_large(r, letter)) return NULL;
-    Half h = { NULL, letter, (Expr*)H };                 // sin_cos_form only copies H
-    return sin_cos_form(r, &h);
+// r(t) in sin H and cos H (t = tangent = tan(H/2) the letter), or NULL past the budget
+Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent) {
+    const Expr* u;
+    if (too_large(r, letter) || !tan_node(tangent, &u)) return NULL;
+    Half h = { u, letter, doubled(u), tangent };
+    Expr* out = sin_cos_form(r, &h);
+    free_expr(h.h);
+    return out;
 }

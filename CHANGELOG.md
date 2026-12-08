@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Elliptic answers closer to Rubi's size** (default output): outside a biquadratic's roots with q < 0 < p, Legendre's
+  w = p/x² (m = q/p) replaces (x² − p)/x², so the amplitude is asin(√p/x) (`1/sqrt(x^4-1)` is
+  `-elliptic_f(asin(1 / x), -1)`, sqrt(−cos) and sqrt(b·sec) with b < 0 get asin(1 / tan(H/2)) with m = −1); the odd
+  part of a half-angle answer is written through tan(H/2) or 1/tan(H/2) when shorter (∫ sqrt(cos x) is
+  `2 * tan(1/2x) * sqrt(cos(x)) - 2F + 2E`), cos(u)/sin(u) prints as `1 / tan(u)` everywhere (also --simplify, notes and
+  `differentiate`); and with letters the sign factor t/sqrt(t²) of x = ρ·t is put back as x/sqrt(x²) (`tputback.c`).
+  The elliptic answers with parameters symbolic that were over twice Rubi's size went from 296 to 108 of 2,029 (median
+  1.24 to 1.08); 115 integrals refused before are now answered (sin/cos powers such as (a + a·sin H)/(z·cos H)^(3/2),
+  with a sign case on z), so symbolic solves 33,546 (33,431 before), its whole median 1.37 times Rubi's (1.39), 78% within twice (77%);
+  without parameters 7,709 and specialized 40,902 unchanged; 0 wrong in all three, the branch audit 0 wrong, 0 missing.
+  23 answers grew by at most 9 leaves (the engine's cost proxy and the benchmark's count differ there).
 - **Shorter elliptic answers** (default output, not `--simplify`): the algebraic part of a sin/cos elliptic answer,
   integrated in t = tan(A/2), is written back in sin A, cos A and the integrand's own roots (`trigroots.c`:
   ∫ cos(x)^(5/2) is now `(2/5·cos² x + 2/5·cos x + 6/5)·sin x·sqrt(cos x)/(cos x + 1)` plus its elliptic terms), and

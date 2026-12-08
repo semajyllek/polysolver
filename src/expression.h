@@ -158,6 +158,7 @@ double elliptic_numeric(ExprType type, const EllipticArgs* a, bool* ok);
 
 // output and memory
 char* expr_to_string(const Expr* expr);
+bool expr_is_tan_ratio(const Expr* e);     // sin(u)/cos(u) or cos(u)/sin(u) with one u (printed tan(u), 1 / tan(u))
 void print_expr(const Expr* expr);
 void free_expr(Expr* expr);
 

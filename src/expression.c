@@ -542,6 +542,16 @@ static void emit_factor(const Expr* e, StrBuf* sb) {
 }
 
 // emit a * b, eliding coefficients of 1 and -1
+static bool is_trig_ratio(const Expr* e, ExprType top, ExprType bottom);
+
+// a / tan(u) for a times cot = cos(u)/sin(u)
+static void emit_over_tan(const Expr* a, const Expr* cot, StrBuf* sb) {
+    emit_factor(a, sb);
+    sb_append(sb, " / tan(");
+    expr_to_string_impl(cot->binop.left->fn_arg, sb);
+    sb_append(sb, ")");
+}
+
 static void emit_mul(const Expr* left, const Expr* right, StrBuf* sb) {
     bool minus_one = right->type == EXPR_BINOP && right->binop.op == OP_MUL && is_neg_one_const(right->binop.left);
     if ((right->type == EXPR_NEG || minus_one) && !is_neg_one_const(left) && left->type != EXPR_NEG) {   // a * -b: -a * b
@@ -554,6 +564,12 @@ static void emit_mul(const Expr* left, const Expr* right, StrBuf* sb) {
     } else if (is_neg_one_const(left)) {
         sb_append(sb, "-");
         emit_factor(right, sb);
+    } else if (is_trig_ratio(right, EXPR_COS, EXPR_SIN)) {         // a * cos(u)/sin(u) as a / tan(u)
+        emit_over_tan(left, right, sb);
+    } else if (right->type == EXPR_BINOP && right->binop.op == OP_MUL && is_trig_ratio(right->binop.left, EXPR_COS, EXPR_SIN)) {
+        emit_over_tan(left, right->binop.left, sb);                 // a * (cos(u)/sin(u) * b) as a / tan(u) * b
+        sb_append(sb, " * ");
+        emit_factor(right->binop.right, sb);
     } else {
         emit_factor(left, sb);
         sb_append(sb, " * ");
@@ -561,16 +577,21 @@ static void emit_mul(const Expr* left, const Expr* right, StrBuf* sb) {
     }
 }
 
-// sin(u)/cos(u), printed as tan(u)
-static bool is_tan(const Expr* e) {
+// top(u)/bottom(u) with one argument u
+static bool is_trig_ratio(const Expr* e, ExprType top, ExprType bottom) {
     if (e->type != EXPR_BINOP || e->binop.op != OP_DIV) return false;
     const Expr *l = e->binop.left, *r = e->binop.right;
-    if (l->type != EXPR_SIN || r->type != EXPR_COS) return false;
+    if (l->type != top || r->type != bottom) return false;
     char *a = expr_to_string(l->fn_arg), *b = expr_to_string(r->fn_arg);
     bool same = strcmp(a, b) == 0;
     free(a); free(b);
     return same;
 }
+
+// sin(u)/cos(u), printed as tan(u)
+static bool is_tan(const Expr* e) { return is_trig_ratio(e, EXPR_SIN, EXPR_COS); }
+
+bool expr_is_tan_ratio(const Expr* e) { return is_tan(e) || is_trig_ratio(e, EXPR_COS, EXPR_SIN); }
 
 // emit a / b with minimal parenthesization
 static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
@@ -745,8 +766,8 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
                 case OP_SUB: emit_sub(expr->binop.left, expr->binop.right, sb); break;
                 case OP_MUL: emit_mul(expr->binop.left, expr->binop.right, sb); break;
                 case OP_DIV:
-                    if (is_tan(expr)) {
-                        sb_append(sb, "tan(");
+                    if (is_tan(expr) || is_trig_ratio(expr, EXPR_COS, EXPR_SIN)) {   // cos(u)/sin(u) as 1 / tan(u)
+                        sb_append(sb, is_tan(expr) ? "tan(" : "1 / tan(");
                         expr_to_string_impl(expr->binop.left->fn_arg, sb);
                         sb_append(sb, ")");
                     } else emit_div(expr->binop.left, expr->binop.right, sb);

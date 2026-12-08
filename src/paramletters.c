@@ -11,6 +11,7 @@
 #include "pfrac.h"
 #include "elliptic.h"
 #include "ellcollect.h"
+#include "tputback.h"
 #include "algsqrt.h"
 #include "answersimp.h"
 #include <stdlib.h>
@@ -791,7 +792,7 @@ static bool groups_integrated(const Group* G, int n, const Scaling* sc, ParamAns
     for (; done < n; done++) {
         Expr* F = integrate_letter_free(G[done].g, why);
         if (!F) break;
-        answers[done] = expr_subst_x(F, t);
+        answers[done] = pq_is_zero(&sc->slope) ? scaled_put_back(F, t) : expr_subst_x(F, t);   // t = x/ρ, ρ > 0: signs in x
         coefs[done] = coefficient_expr(G[done].lead);
         free_expr(F);
         coefficient_conditions(a, G[done].lead);
