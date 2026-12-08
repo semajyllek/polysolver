@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Elliptic integrals of roots of sin and cos** (`sqrt(cos(x))`, `1/sqrt(cos(x))`, `(1/cos(5+7*x))^(3/2)`,
+  `cos(5+7*x)^(-1/2)*(2+2*cos(5+7*x))^2`): t = tan(A/2) for one linear argument A makes them algebraic for the
+  elliptic routes, and t goes back as sin(A/2)/cos(A/2); every answer is checked over two periods of A. Rubi's suite
+  with parameters specialized: 40,237 solved (37,824 before), 0 wrong; the 2,222 trig answers at a median of 0.80 of
+  Rubi's size, 2,144 within twice it.
+- **A wrong-answer gap closed:** a root of a quotient √(N/D), split as √N/√D, is wrong where both are negative, and
+  the answer there has a complex amplitude, which the numerical check could not evaluate, so it passed
+  (`sqrt(3*(1+x^2)/(1-x^2))/sqrt(4*x/(1+x^2))` for x < −1). Every elliptic answer is now checked, and at points where
+  the integrand is real only through imaginary roots of quotients the answer must have been compared, else it is
+  refused. This costs one correct answer without parameters (7,653 solved, 7,654 before).
+
 - **Elliptic integrals of cube roots** (`(5+7*x)^(1/3)/sqrt(2+3*x)`, `x^4*(2+3*x^2)^(1/3)`,
   `(2+3*x)^(1/3)*(5+7*x)^(1/3)`, `x^2/((1-x)^(1/3)*(2-x)^(1/3))`): the one-base route now takes w = L^(1/N) for
   N = 3, 4 or 6 (`fourthroot.c` renamed `radicalbase.c`); two cube roots whose exponents agree mod 1 are joined into

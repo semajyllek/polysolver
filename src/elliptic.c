@@ -1760,12 +1760,45 @@ static Expr* elliptic_root_shift(const Split* sp, const char** why) {
     return out;
 }
 
+// a written root of a quotient N/D (D not constant) that is imaginary at a sample point where f is real: f is real
+// there only through two imaginary roots, which the split √(N/D) = √N/√D gets wrong (fail closed)
+static bool quotient_root_imaginary(const Expr* e, double x0) {
+    if (e->type == EXPR_SQRT) {
+        Expr* c = canonicalize((Expr*)e->fn_arg);
+        bool ok = true, quotient = c && c->type == EXPR_RATIONAL_FN && polynomial_degree(c->ratfn.den) > 0;
+        double v = quotient ? expr_eval(c, x0, &ok) : 0;
+        if (c) free_expr(c);
+        if (quotient && ok && v < 0) return true;
+        return quotient_root_imaginary(e->fn_arg, x0);
+    }
+    if (e->type == EXPR_BINOP) return quotient_root_imaginary(e->binop.left, x0) || quotient_root_imaginary(e->binop.right, x0);
+    if (e->type == EXPR_NEG) return quotient_root_imaginary(e->operand, x0);
+    return false;
+}
+
+// the sample points where f is real only through imaginary roots of quotients, into pts (at most max): how many
+static int imaginary_quotient_points(const Expr* f, double* pts, int max) {
+    static const double PTS[] = { -13.7, -5.3, -2.9, -1.63, -0.77, -0.31, 0.13, 0.42, 0.87, 1.37, 2.71, 6.1, 17.3 };
+    int n = 0;
+    for (size_t k = 0; k < sizeof PTS / sizeof PTS[0] && n < max; k++)
+        if (sqrt_real_at(f, PTS[k]) && quotient_root_imaginary(f, PTS[k])) pts[n++] = PTS[k];
+    return n;
+}
+
+// F' = f at each such point, compared there (an amplitude off the real line, not evaluated, fails)
+static bool checked_at_imaginary_quotients(const Expr* F, const Expr* f) {
+    double pts[16];
+    int n = imaginary_quotient_points(f, pts, 16);
+    return !n || sqrt_agree_only(F, f, &(PointSet){ pts, n, false, 1e6, 1e-6, 1 }) == n;
+}
+
 Expr* integrate_elliptic(const Expr* f, const char** why) {
     const char* quarter = NULL;                 // cube and fourth roots of one base: w = L^(1/N) first
     Expr* F = integrate_radical_base(f, &quarter);
     if (F || quarter) { if (quarter) *why = quarter; return F; }
     F = integrate_elliptic_inner(f, why);
-    if (F) return F;
+    if (F && sqrt_agrees(F, f) && checked_at_imaginary_quotients(F, f)) return F;   // the identity is exact; the roots' signs checked here
+    if (F) { free_expr(F); *why = "internal check failed: the elliptic answer does not differentiate back where the roots' signs differ"; return NULL; }
     const char* first = *why;                   // a binomial is scaled after any refusal (its odd classes: u = x²)
     Split sp;
     if (!split_integrand(f, &sp, why)) { split_free(&sp); return NULL; }
@@ -1776,7 +1809,7 @@ Expr* integrate_elliptic(const Expr* f, const char** why) {
     else if (L) F = elliptic_in_root(&sp, L, &inner);
     else if (!(F = first == NOT_HANDLED ? elliptic_root_shift(&sp, &inner) : NULL) && !inner) F = elliptic_scaled(&sp, &inner);
     if (h) free_polynomial(h);
-    if (F && !sqrt_agrees(F, f)) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
+    if (F && (!sqrt_agrees(F, f) || !checked_at_imaginary_quotients(F, f))) { free_expr(F); F = NULL; inner = "internal check failed: the substituted answer does not differentiate back"; }
     *why = !F && inner && first == NOT_HANDLED ? inner : first;
     if (L) free_polynomial(L);
     split_free(&sp);

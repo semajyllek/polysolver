@@ -258,6 +258,7 @@
 #define integrate_sum_termwise psi_integrate_sum_termwise
 #define integrate_symbolic_bases psi_integrate_symbolic_bases
 #define integrate_tower2 psi_integrate_tower2
+#define integrate_trig_elliptic psi_integrate_trig_elliptic
 #define integrate_trig_root psi_integrate_trig_root
 #define integrate_x_by_parts psi_integrate_x_by_parts
 #define is_inverse_function psi_is_inverse_function

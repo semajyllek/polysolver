@@ -6,6 +6,8 @@
 // rational in u, so roots of sin and cos together (sqrt(cos)·sqrt(2 + 2·sin), sin^(3/2)/cos^(3/2)) become
 // roots of rational functions of u rather than roots of an expression in y0.
 #include "algsqrt.h"
+#include "elliptic.h"
+#include "surdfold.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -247,4 +249,121 @@ RischResult integrate_trig_root(const Expr* f, bool exact_quotients) {
     if (half.status != RISCH_UNSUPPORTED) return half;
     r.reason = why;
     return r;
+}
+
+// --- elliptic integrals of sin and cos of one linear A = c + d·x: t = tan(A/2) ---
+
+// the trig arguments as integer multiples m·A of one linear A (c + d·x, d ≠ 0)
+typedef struct {
+    Polynomial* A;
+    bool failed;
+} TrigArgs;
+
+// n with P = n·A for an integer n; false otherwise
+static bool integer_multiple(const Polynomial* P, const Polynomial* A, long* n) {
+    Rational pa, aa, r;
+    rat_init(&pa); rat_init(&aa); rat_init(&r);
+    poly_coeff(&pa, P, 1); poly_coeff(&aa, A, 1);
+    bool ok = polynomial_degree(P) == 1 && !rat_is_zero(&aa);
+    if (ok) rat_div(&r, &pa, &aa);
+    Polynomial* rA = ok ? poly_scale(A, &r) : NULL;
+    ok = ok && mpz_cmp_ui(mpq_denref(r.val), 1) == 0 && sqf_same_poly(rA, P);
+    if (ok) *n = mpz_get_si(mpq_numref(r.val));
+    if (rA) free_polynomial(rA);
+    rat_clear(&pa); rat_clear(&aa); rat_clear(&r);
+    return ok;
+}
+
+static void scan_trig_args(const Expr* e, TrigArgs* s) {
+    if (e->type == EXPR_SIN || e->type == EXPR_COS) {
+        Expr* c = canonicalize((Expr*)e->fn_arg);
+        Polynomial* P = c && c->type == EXPR_POLY && polynomial_degree(c->poly) == 1 ? poly_copy(c->poly) : NULL;
+        if (c) free_expr(c);
+        long n;
+        if (!P) s->failed = true;
+        else if (!s->A) s->A = P;
+        else if (integer_multiple(P, s->A, &n)) free_polynomial(P);
+        else if (integer_multiple(s->A, P, &n)) { free_polynomial(s->A); s->A = P; }   // the finer argument
+        else { s->failed = true; free_polynomial(P); }
+        return;
+    }
+    if (e->type == EXPR_BINOP) { scan_trig_args(e->binop.left, s); scan_trig_args(e->binop.right, s); }
+    else if (e->type == EXPR_NEG) scan_trig_args(e->operand, s);
+    else if (e->type == EXPR_SQRT) scan_trig_args(e->fn_arg, s);
+}
+
+// e with sin/cos(m·A) rational in t = tan(A/2) (written as x); NULL where x stands outside sin and cos
+static Expr* image_in_t(const Expr* e, const Polynomial* A) {
+    Expr* c = NULL;
+    switch (e->type) {
+        case EXPR_SIN: case EXPR_COS: {
+            Expr* arg = canonicalize((Expr*)e->fn_arg);
+            long m = 0;
+            bool ok = arg && arg->type == EXPR_POLY && integer_multiple(arg->poly, A, &m);
+            if (arg) free_expr(arg);
+            return ok ? half_angle_value(e->type == EXPR_SIN, m) : NULL;
+        }
+        case EXPR_CONST: return expr_copy(e);
+        case EXPR_POLY: return polynomial_degree(e->poly) <= 0 ? expr_copy(e) : NULL;
+        case EXPR_NEG: return (c = image_in_t(e->operand, A)) ? create_neg(c) : NULL;
+        case EXPR_SQRT: return (c = image_in_t(e->fn_arg, A)) ? create_sqrt(c) : NULL;
+        case EXPR_BINOP: {
+            Expr* l = image_in_t(e->binop.left, A), *r = l ? image_in_t(e->binop.right, A) : NULL;
+            if (l && r) return binop_image(e->binop.op, l, r);
+            if (l) free_expr(l);
+            return NULL;
+        }
+        default: return NULL;
+    }
+}
+
+// sin(A/2)/cos(A/2)
+static Expr* half_tangent(const Polynomial* A) {
+    Rational half = rat_from_si(1, 2);
+    Polynomial* h = poly_scale(A, &half);
+    rat_clear(&half);
+    Expr* s = create_sin(create_poly_expr(poly_copy(h))), *c = create_cos(create_poly_expr(h));
+    return create_div(s, c);
+}
+
+// F' = f at every point where A = c + d·x is in each quadrant (two periods) and f is real: the fixed points may miss
+// a quadrant, and a point where F cannot be evaluated (an amplitude off the real line) fails rather than passing
+static bool agrees_in_every_quadrant(const Expr* F, const Expr* f, const Polynomial* A) {
+    enum { POINTS = 16 };
+    double pts[POINTS];
+    Rational c, d;
+    rat_init(&c); rat_init(&d);
+    poly_coeff(&c, A, 0); poly_coeff(&d, A, 1);
+    double c0 = mpq_get_d(c.val), d0 = mpq_get_d(d.val);
+    for (int k = 0; k < POINTS; k++) pts[k] = ((2 * k + 1) * 3.14159265358979 / 8 + 0.0123 - c0) / d0;   // A = (2k + 1)·π/8
+    rat_clear(&c); rat_clear(&d);
+    int real = 0;
+    for (int k = 0; k < POINTS; k++) real += sqrt_real_at(f, pts[k]);
+    return sqrt_agree_only(F, f, &(PointSet){ pts, POINTS, false, 1e6, 1e-6, 1 }) == real;
+}
+
+Expr* integrate_trig_elliptic(const Expr* f, const char** why) {
+    TrigArgs s = { NULL, false };
+    scan_trig_args(f, &s);
+    if (s.failed || !s.A) { if (s.A) free_polynomial(s.A); *why = "sin and cos of arguments that are not integer multiples of one linear argument"; return NULL; }
+    Expr* image = image_in_t(f, s.A), *out = NULL;
+    if (!image) *why = "x outside sin and cos beside a square root (not yet)";
+    else {
+        Rational d, two_over_d;
+        rat_init(&d); rat_init(&two_over_d);
+        poly_coeff(&d, s.A, 1);
+        rat_set_si(&two_over_d, 2, 1); rat_div(&two_over_d, &two_over_d, &d);
+        Expr* h = create_mul(image, create_rational_fn(poly_constant(&two_over_d), one_plus_square()));   // dx = 2/(d·(1 + t²)) dt
+        Expr* G = integrate_elliptic(h, why);
+        if (G) {
+            Expr* T = half_tangent(s.A);
+            out = fold_surd_products(expr_subst_x(G, T));
+            free_expr(T); free_expr(G);
+            if (!sqrt_agrees(out, f) || !agrees_in_every_quadrant(out, f, s.A)) { free_expr(out); out = NULL; *why = "internal check failed: the half-angle elliptic integral does not differentiate back"; }
+        }
+        free_expr(h);
+        rat_clear(&d); rat_clear(&two_over_d);
+    }
+    free_polynomial(s.A);
+    return out;
 }

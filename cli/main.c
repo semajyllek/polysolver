@@ -154,11 +154,11 @@ static Expr* simplified(Expr* answer, const Expr* integrand) {
 static bool print_special(const Expr* integrand) {
     ParamAssumptions none = { { 0 } };
     ParamIntegral r;
-    if (!expr_has_exp(integrand) && !expr_has_trig(integrand) && !expr_has_ln(integrand)) {   // roots: elliptic integrals
-        const char* why = NULL;
-        Expr* e = integrate_elliptic(integrand, &why);
+    if (!expr_has_exp(integrand) && !expr_has_ln(integrand) && (!expr_has_trig(integrand) || expr_has_sqrt(integrand))) {
+        const char* why = NULL;                         // roots: elliptic integrals (of sin and cos by t = tan(A/2))
+        Expr* e = expr_has_trig(integrand) ? integrate_trig_elliptic(integrand, &why) : integrate_elliptic(integrand, &why);
         if (e) print_and_free(e);
-        return e != NULL;
+        if (e || !expr_has_trig(integrand)) return e != NULL;
     }
     if (!expr_has_exp(integrand) && !expr_has_trig(integrand)) return false;
     bool ok = integrate_params(integrand, &none, &r);
@@ -170,10 +170,9 @@ static bool print_special(const Expr* integrand) {
 // an antiderivative, a proof that there is none (not an error), or why it was not found; the exit code
 static int print_risch(RischResult r, const Expr* integrand) {
     if (r.status == RISCH_OK) return print_and_free(simplified(r.result, integrand));
-    if (r.status != RISCH_NONELEMENTARY && expr_has_sqrt(integrand) && !expr_has_exp(integrand) && !expr_has_trig(integrand) &&
-        !expr_has_ln(integrand)) {                      // refused without a proof: an elliptic integral, maybe
-        const char* why = NULL;
-        Expr* e = integrate_elliptic(integrand, &why);
+    if (r.status != RISCH_NONELEMENTARY && expr_has_sqrt(integrand) && !expr_has_exp(integrand) && !expr_has_ln(integrand)) {
+        const char* why = NULL;                         // refused without a proof: an elliptic integral, maybe
+        Expr* e = expr_has_trig(integrand) ? integrate_trig_elliptic(integrand, &why) : integrate_elliptic(integrand, &why);
         if (e) { if (r.result) free_expr(r.result); return print_and_free(e); }
     }
     if (r.status != RISCH_NONELEMENTARY) { fprintf(stderr, "Error: could not integrate: %s.\n", r.reason); return 1; }

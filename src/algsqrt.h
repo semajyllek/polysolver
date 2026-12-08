@@ -71,6 +71,9 @@ typedef struct {
 bool conic_param(const Polynomial* U, ConicParam* out);
 void conic_param_free(ConicParam* C);                                   // the reason of Chebyshev's proofs (algsqrt.c, fracpow.c)
 RischResult integrate_trig_root(const Expr* f, bool exact_quotients);  // sqrttrig.c: x = tan, sin or cos of g·t
+// elliptic integrals of roots of sin and cos of one linear A (multiples m·A only): t = tan(A/2) makes them algebraic
+// for integrate_elliptic, t put back as sin(A/2)/cos(A/2) and checked; NULL with *why (sqrttrig.c)
+Expr* integrate_trig_elliptic(const Expr* f, const char** why);
 RischResult integrate_sqrt_plain(const Expr* f);                       // integrate_sqrt without substitutions
 // In these comments U is the radicand, b the cofactor of y = sqrt(U), Q the algebraic part, P/D the log part.
 // Q with ∫ b·sqrt(U) = Q·sqrt(U) exactly, for any deg U (algpart.c); false when there is none
