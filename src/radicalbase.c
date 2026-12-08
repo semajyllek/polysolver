@@ -474,7 +474,7 @@ static Expr* positive_x_powers(Expr* e) {
     rat_clear(&q);
     if (e->type == EXPR_BINOP) { e->binop.left = positive_x_powers(e->binop.left); e->binop.right = positive_x_powers(e->binop.right); }
     else if (e->type == EXPR_NEG) e->operand = positive_x_powers(e->operand);
-    else if (e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E) e->elliptic.phi = positive_x_powers(e->elliptic.phi);
+    else if (e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E || e->type == EXPR_ELLIPTIC_PI) e->elliptic.phi = positive_x_powers(e->elliptic.phi);
     else if (e->type == EXPR_ATAN || e->type == EXPR_ASIN || e->type == EXPR_SQRT) e->fn_arg = positive_x_powers(e->fn_arg);
     else if (e->type == EXPR_LN) e->ln_arg = positive_x_powers(e->ln_arg);
     return e;
@@ -797,7 +797,7 @@ static Expr* split_number_roots(Expr* e) {
     }
     if (e->type == EXPR_BINOP) { e->binop.left = split_number_roots(e->binop.left); e->binop.right = split_number_roots(e->binop.right); }
     else if (e->type == EXPR_NEG) e->operand = split_number_roots(e->operand);
-    else if (e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E) e->elliptic.phi = split_number_roots(e->elliptic.phi);
+    else if (e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E || e->type == EXPR_ELLIPTIC_PI) e->elliptic.phi = split_number_roots(e->elliptic.phi);
     else if (e->type == EXPR_ATAN || e->type == EXPR_ASIN || e->type == EXPR_SQRT) e->fn_arg = split_number_roots(e->fn_arg);
     else if (e->type == EXPR_LN) e->ln_arg = split_number_roots(e->ln_arg);
     return e;

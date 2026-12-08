@@ -304,7 +304,7 @@ static bool radicand_identity(const Legendre* L, const Polynomial* U, Rational* 
 
 // --- the reduction N/(D·ρ) = (P/W·ρ)' + Σ c_i·K_i/ρ ---
 
-enum { MAX_KINDS = 5 };
+enum { MAX_POLES = 4, MAX_KINDS = 5 + MAX_POLES };
 
 typedef struct {
     const Polynomial *N, *D, *U;
@@ -312,11 +312,64 @@ typedef struct {
     Polynomial* G;              // the kinds' common denominator
     Polynomial* KG[MAX_KINDS];  // K_i·G, polynomials
     int kinds;
+    int base_kinds;             // 1, g, x, the atan form's third kinds; then 1/(1 − n_i·w) for Π(n_i)
+    Rational pn[MAX_POLES];
+    int poles;
 } System;
 
 static void system_free(System* s) {
     free_polynomial(s->W); free_polynomial(s->G);
     for (int i = 0; i < s->kinds; i++) free_polynomial(s->KG[i]);
+    for (int i = 0; i < s->poles; i++) rat_clear(&s->pn[i]);
+}
+
+// c with w ≡ c on the roots of d (w constant there: a rational pole in x, or in x² for even w); false otherwise
+static bool w_on_factor(const QFn* w, const Polynomial* d, Rational* c) {
+    Polynomial* a = poly_mod(w->num, d), *b = poly_mod(w->den, d);
+    bool ok = !poly_is_zero(b);
+    if (ok && poly_is_zero(a)) rat_set_si(c, 0, 1);
+    else if (ok) {
+        Rational la, lb;
+        rat_init(&la); rat_init(&lb);
+        poly_coeff(&la, a, polynomial_degree(a)); poly_coeff(&lb, b, polynomial_degree(b));
+        rat_div(c, &la, &lb);
+        Polynomial* cb = poly_scale(b, c);
+        ok = polynomial_degree(a) == polynomial_degree(b) && sqf_same_poly(cb, a);
+        free_polynomial(cb);
+        rat_clear(&la); rat_clear(&lb);
+    }
+    free_polynomial(a); free_polynomial(b);
+    return ok;
+}
+
+// n = 1/c for each factor of D off U's roots where w ≡ c ≠ 0 (and n ≠ 1, m: not a branch point), distinct, into s
+static void pole_characteristics(System* s, const Legendre* L) {
+    s->poles = 0;
+    if (L->quartic_q || polynomial_degree(s->D) <= 0) return;
+    Factorization* fz = factorize(s->D);
+    Rational c, n;
+    rat_init(&c); rat_init(&n);
+    for (int i = 0; fz && i < fz->count && s->poles < MAX_POLES; i++) {
+        Polynomial* r = poly_mod(s->U, fz->factors[i]);
+        bool off = !poly_is_zero(r);
+        free_polynomial(r);
+        if (!off || !w_on_factor(&L->w, fz->factors[i], &c) || rat_is_zero(&c)) continue;
+        Rational one = rat_from_si(1, 1);
+        rat_div(&n, &one, &c);
+        rat_clear(&one);
+        bool fresh = !rat_is_one(&n) && rat_cmp(&n, &L->m) != 0;
+        for (int j = 0; j < s->poles && fresh; j++) fresh = rat_cmp(&s->pn[j], &n) != 0;
+        if (fresh) { rat_init(&s->pn[s->poles]); rat_set(&s->pn[s->poles++], &n); }
+    }
+    if (fz) free_factorization(fz);
+    rat_clear(&c); rat_clear(&n);
+}
+
+// 1/(1 − n·w)
+static QFn pi_kind(const Legendre* L, const Rational* n) {
+    QFn nq = qfn_rat(n), nw = qfn_mul(&nq, &L->w), one = qfn_const(1, 1), d = qfn_add(&one, &nw, -1), k = qfn_inv(&d);
+    qfn_free(&nq); qfn_free(&nw); qfn_free(&one); qfn_free(&d);
+    return k;
 }
 
 // the factors of a product that divide U to their power, the others to one less
@@ -373,13 +426,16 @@ static QFn third_kind(const Legendre* L, const Polynomial* U, int sign) {
 
 // the kinds K_i over one denominator G (their lcm), and W from D·G
 static System system_of(const Polynomial* N, const Polynomial* D, const Polynomial* U, const Legendre* L) {
-    System s = { N, D, U, NULL, NULL, { NULL }, L->atan_form ? 5 : L->odd_kind ? 3 : 2 };
+    System s = { N, D, U, NULL, NULL, { NULL }, L->atan_form ? 5 : L->odd_kind ? 3 : 2, 0, { { { 0 } } }, 0 };
+    s.base_kinds = s.kinds;
+    pole_characteristics(&s, L);
     QFn K[MAX_KINDS];
     K[0] = qfn_const(1, 1);
     if (L->quartic_q) { Polynomial* x2 = monomial_poly(2); K[1] = qfn_poly(x2); free_polynomial(x2); }
     else K[1] = second_kind(L);
     if (s.kinds > 2) { Polynomial* x = monomial_poly(1); K[2] = qfn_poly(x); free_polynomial(x); }
     if (s.kinds > 3) { K[3] = third_kind(L, U, 1); K[4] = third_kind(L, U, -1); }
+    for (int i = 0; i < s.poles; i++) K[s.kinds++] = pi_kind(L, &s.pn[i]);   // the third kind: Π(n_i; φ|m)
     s.G = poly_copy(K[0].den);
     for (int i = 1; i < s.kinds; i++) { Polynomial* l = poly_lcm(s.G, K[i].den); free_polynomial(s.G); s.G = l; }
     for (int i = 0; i < s.kinds; i++) {                 // K_i·G
@@ -723,15 +779,27 @@ static Expr* phi_expr(const Legendre* L) {
     return create_function(EXPR_ASIN, s);
 }
 
-// c_0·F(φ|m) + c_1·E(φ|m), each coefficient times κ; NULL when both are 0
-static Expr* legendre_terms(const Legendre* L, const Reduced* r, const Rational* kappa) {
+// the parts of an answer: the split, the system and its solution
+typedef struct {
+    const Split* sp;
+    const System* sys;
+    const Reduced* r;
+} Parts;
+
+// c_0·F(φ|m) + c_1·E(φ|m) + Σ c_i·Π(n_i; φ|m), each coefficient times κ; NULL when all are 0
+static Expr* legendre_terms(const Parts* in, const Legendre* L, const Rational* kappa) {
     Expr* out = NULL;
-    for (int i = 0; i < 2; i++) {
+    int base = in->sys->base_kinds;
+    for (int i = 0; i < in->sys->kinds; i++) {
+        if (i >= 2 && i < base) continue;              // x and the atan form's kinds are not elliptic
         Rational c;
         rat_init(&c);
-        rat_mul(&c, &r->c[i], kappa);
+        rat_mul(&c, &in->r->c[i], kappa);
         if (!rat_is_zero(&c)) {
-            Expr* t = create_mul(create_const_rat(&c), create_elliptic(i ? EXPR_ELLIPTIC_E : EXPR_ELLIPTIC_F, phi_expr(L), create_const_rat(&L->m)));
+            Expr* phi = phi_expr(L), *m = create_const_rat(&L->m);
+            Expr* fn = i >= base ? create_elliptic_pi(create_const_rat(&in->sys->pn[i - base]), phi, m)
+                                 : create_elliptic(i ? EXPR_ELLIPTIC_E : EXPR_ELLIPTIC_F, phi, m);
+            Expr* t = create_mul(create_const_rat(&c), fn);
             out = out ? create_add(out, t) : t;
         }
         rat_clear(&c);
@@ -786,12 +854,7 @@ static Expr* inverse_term(const Split* sp, const Third* t) {
     return create_mul(front, fn);
 }
 
-// (P/W)·ρ + R·(c_0·F + c_1·E)
-typedef struct {
-    const Split* sp;
-    const System* sys;
-    const Reduced* r;
-} Parts;
+// (P/W)·ρ + R·(c_0·F + c_1·E + Σ c_i·Π_i)
 
 static Expr* algebraic_and_elliptic(const Parts* in, const Legendre* L, const Rational* K) {
     const Split* sp = in->sp;
@@ -826,12 +889,12 @@ static Expr* algebraic_and_elliptic(const Parts* in, const Legendre* L, const Ra
         square_part(K, &root, &s);
         rat_set_si(&kappa, sigma, 1);
         rat_mul(&kappa, &kappa, &root);
-        terms = legendre_terms(L, r, &kappa);
+        terms = legendre_terms(in, L, &kappa);
         if (terms && s != 1) terms = create_mul(create_sqrt(create_const(s)), terms);
         free_expr(whole);
     } else {
         rat_set_si(&kappa, 1, 1);
-        terms = legendre_terms(L, r, &kappa);
+        terms = legendre_terms(in, L, &kappa);
         terms = terms ? create_mul(whole, terms) : (free_expr(whole), NULL);
     }
     out = plus(out, terms);
@@ -1458,7 +1521,7 @@ typedef struct {
     bool overflow;
 } TermFactors;
 
-static bool is_elliptic_node(const Expr* e) { return e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E; }
+static bool is_elliptic_node(const Expr* e) { return e->type == EXPR_ELLIPTIC_F || e->type == EXPR_ELLIPTIC_E || e->type == EXPR_ELLIPTIC_PI; }
 
 // the factors of a term that depend on x (through products, quotients, negations), elliptic ones noted apart
 static void term_factors(Expr** e, bool below, TermFactors* tf) {
@@ -1696,12 +1759,11 @@ static Expr* back_in_x(const Expr* e, const RootShift* rs) {
         case EXPR_NEG: return (a = back_in_x(e->operand, rs)) ? create_neg(a) : NULL;
         case EXPR_LN: return (a = back_in_x(e->ln_arg, rs)) ? create_ln(a) : NULL;
         case EXPR_ATAN: case EXPR_ASIN: case EXPR_ATANH: return (a = back_in_x(e->fn_arg, rs)) ? create_function(e->type, a) : NULL;
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: {
-            Expr* phi = back_in_x(e->elliptic.phi, rs), *m = back_in_x(e->elliptic.m, rs);
-            if (phi && m) return create_elliptic(e->type, phi, m);
-            if (phi) free_expr(phi);
-            if (m) free_expr(m);
-            return NULL;
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: {   // n and m are numbers: copied
+            Expr* phi = back_in_x(e->elliptic.phi, rs);
+            if (!phi) return NULL;
+            Expr* m = expr_copy(e->elliptic.m);
+            return e->type == EXPR_ELLIPTIC_PI ? create_elliptic_pi(expr_copy(e->elliptic.n), phi, m) : create_elliptic(e->type, phi, m);
         }
         case EXPR_BINOP: return binop_or_null(e->binop.op, back_in_x(e->binop.left, rs), back_in_x(e->binop.right, rs));
         default: return NULL;
@@ -1831,13 +1893,13 @@ static Expr* integrate_elliptic_inner(const Expr* f, const char** why) {
     Expr* out = NULL, *odd = NULL;
     if (!reduce(&sys, &r)) *why = "an elliptic integral of the third kind (not yet)";
     else {
-        if (sys.kinds < 3 || odd_part(&sp, &r.c[2], &odd)) {
+        if (sys.base_kinds < 3 || odd_part(&sp, &r.c[2], &odd)) {
             Parts parts = { &sp, &sys, &r };
             Expr* main_part = L.quartic_q ? quartic_answer(&parts, &L) : algebraic_and_elliptic(&parts, &L, &K);
             if (!main_part && L.quartic_q) { *why = "the sign of the written roots is not settled"; if (odd) free_expr(odd); }
             else {
                 out = plus(plus(rational_part(&sp.s.c[0]), main_part), odd);
-                if (sys.kinds > 3) out = plus(plus(out, inverse_term(&sp, &(Third){ &L, &r.c[3], 1 })), inverse_term(&sp, &(Third){ &L, &r.c[4], -1 }));
+                if (sys.base_kinds > 3) out = plus(plus(out, inverse_term(&sp, &(Third){ &L, &r.c[3], 1 })), inverse_term(&sp, &(Third){ &L, &r.c[4], -1 }));
                 if (!out) out = create_const(0);
             }
         } else *why = "the odd part did not integrate";

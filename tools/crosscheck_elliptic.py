@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Elliptic answers (elliptic_f, elliptic_e) differentiated by SymPy and compared with the integrand to 25 digits at
 points on every interval where the integrand is real, not only the principal one: random cubics k·(x−r1)(x−r2)(x−r3)
-with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V); quartics with a rational root r (x = r + 1/s); fourth roots of a linear base (w = L^(1/4)), of a base in x² (u = x²) or a shifted quadratic; two linear bases (t⁴ = B2/B1); cube roots the same way, two cube roots joined into one quadratic base; roots of sin and cos of one linear argument (t = tan(A/2)).
+with distinct integer roots, biquadratics k·(x²−p)(x²−q) and a + b·x² + c·x⁴ positive on the line (complex roots in x², or b > 0), the roots written joined or apart, numerators up to x², poles at branch points; cubics with one rational root and a complex pair (u = sqrt(x - r)); binomials a + b·x³, a + b·x⁴ with irrational roots (x = k·t); radicands with a square factor h² (ρ = ±h·√V); quartics with a rational root r (x = r + 1/s); fourth roots of a linear base (w = L^(1/4)), of a base in x² (u = x²) or a shifted quadratic; two linear bases (t⁴ = B2/B1); cube roots the same way, two cube roots joined into one quadratic base; roots of sin and cos of one linear argument (t = tan(A/2)); simple poles where w is rational (the third kind, elliptic_pi).
 
     python3 tools/crosscheck_elliptic.py --trials 100 [--seed 1]     # needs sympy and ./polysolver (make cli)
 """
@@ -46,7 +46,9 @@ SHAPES = ["({p0} + {p1}*x)/sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3}))",
           "({A} + {C}*x)^(1/3)/sqrt({p1} + x)", "({p0} + x)*({A} + {C}*x)^(2/3)*sqrt({A} + x)",                  # cube roots
           "x^{m}*({A} + {C}*x^2)^(1/3)", "({A} + {C}*x^2)^(2/3)/x^2", "({A} + {p1}*x)^(1/3)*({C} + {A}*x)^(1/3)", "x/(({A} - x)^(1/3)*({C} + x)^(1/3))",
           "({p0} + cos({A} + {p1}*x))*sqrt(cos({A} + {p1}*x))", "(1/cos({p1}*x))^(3/2)", "sin({A} + x)^2/sqrt(cos({A} + x))",   # t = tan(A/2)
-          "({A} + {C}*cos(x)^2)/sqrt({C}*cos(x))", "sqrt(1/cos({A} + {p1}*x))*({p0} + cos({A} + {p1}*x))^2"]
+          "({A} + {C}*cos(x)^2)/sqrt({C}*cos(x))", "sqrt(1/cos({A} + {p1}*x))*({p0} + cos({A} + {p1}*x))^2",
+          "({p0} + x)/((x - {r3} - {p1})*sqrt({k}*(x - {r1})*(x - {r2})*(x - {r3})))", "1/((2*x - 1)*sqrt(x*(x - {r3} - 1)*(x + {p1})))",   # the third kind
+          "1/((x^2 - {s})*sqrt({k}*(x^2 - {p})*(x^2 - {q})))", "sqrt(cos(x))/({A} + cos(x))", "1/(({C} + cos({A} + {p1}*x))*sqrt(cos({A} + {p1}*x)))"]
 POINTS = [v / 8 + 0.013 for v in range(-80, 81, 3)]
 
 

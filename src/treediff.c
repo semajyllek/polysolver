@@ -40,7 +40,8 @@ static bool depends(const Expr* e) {
         case EXPR_NEG: return depends(e->operand);
         case EXPR_LN: return depends(e->ln_arg);
         case EXPR_ROOTSUM: return true;
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return depends(e->elliptic.phi) || depends(e->elliptic.m);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            return depends(e->elliptic.phi) || depends(e->elliptic.m) || (e->elliptic.n && depends(e->elliptic.n));
         default: return depends(e->fn_arg);
     }
 }
@@ -114,12 +115,15 @@ static Expr* chain(Expr* outer, const Expr* u) {
     return create_mul(outer, du);
 }
 
-// F(φ|m)' = φ'/√(1 − m·sin²φ), E(φ|m)' = φ'·√(1 − m·sin²φ), for m free of x
+// F(φ|m)' = φ'/√(1 − m·sin²φ), E(φ|m)' = φ'·√(1 − m·sin²φ), Π(n; φ|m)' = φ'/((1 − n·sin²φ)·√(1 − m·sin²φ)), for m
+// and n free of x
 static Expr* elliptic_derivative(const Expr* e) {
-    if (depends(e->elliptic.m)) return NULL;
+    if (depends(e->elliptic.m) || (e->elliptic.n && depends(e->elliptic.n))) return NULL;
     Expr* s2 = create_pow(create_sin(expr_copy(e->elliptic.phi)), create_const(2));
-    Expr* delta = create_sqrt(create_sub(create_const(1), create_mul(expr_copy(e->elliptic.m), s2)));
-    Expr* outer = e->type == EXPR_ELLIPTIC_F ? create_div(create_const(1), delta) : delta;
+    Expr* delta = create_sqrt(create_sub(create_const(1), create_mul(expr_copy(e->elliptic.m), expr_copy(s2))));
+    Expr* outer = e->type == EXPR_ELLIPTIC_E ? delta : create_div(create_const(1), delta);
+    if (e->type == EXPR_ELLIPTIC_PI) outer = create_div(outer, create_sub(create_const(1), create_mul(expr_copy(e->elliptic.n), expr_copy(s2))));
+    free_expr(s2);
     return chain(outer, e->elliptic.phi);
 }
 
@@ -133,7 +137,7 @@ Expr* tree_derivative(const Expr* e) {
         case EXPR_BINOP:
             if (e->binop.op == OP_ADD || e->binop.op == OP_SUB) return sum_derivative(e);
             return e->binop.op == OP_POW ? power_rule(e) : product_rule(e);
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return elliptic_derivative(e);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: return elliptic_derivative(e);
         default: return chain(outer_derivative(e->type, e->fn_arg), e->fn_arg);
     }
 }

@@ -97,6 +97,7 @@
 #define create_cos ps_expr_cos
 #define create_div ps_expr_div
 #define create_elliptic psi_create_elliptic
+#define create_elliptic_pi psi_create_elliptic_pi
 #define create_exp ps_expr_exp
 #define create_function psi_create_function
 #define create_ln ps_expr_ln

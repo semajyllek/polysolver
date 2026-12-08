@@ -932,6 +932,19 @@ static int matches_on(const Expr* answer, const Expr* f, double lo, double hi) {
     return compared;
 }
 
+// the interval each test shape of test_prop_elliptic is sampled on, where it is not around its random roots (shapes
+// 0 .. 8 and 17 keep [r1 − 1, r3 + 1]): the whole line, a half line, or where its roots are real
+static void elliptic_range(int shape, double* lo, double* hi) {
+    static const double RANGE[][2] = {
+        [9] = { -4, 4 }, [10] = { -4, 4 }, [11] = { -8, 4 }, [12] = { -1, 4 }, [13] = { -0.9, 0.9 }, [14] = { -1, 4 },
+        [15] = { -0.5, 4 }, [16] = { -2, 4 }, [18] = { -0.5, 4 }, [19] = { -3, 4 }, [20] = { -0.5, 4 }, [21] = { 0.05, 4 },
+        [22] = { -0.4, 4 }, [23] = { -3, 4 }, [24] = { -0.4, 4 }, [25] = { -1.4, 4 }, [26] = { -1.4, 1.4 }, [27] = { -6, 6 },
+        [28] = { -1.4, 1.4 },
+    };
+    if (shape < 9 || shape == 17) return;
+    *lo = RANGE[shape][0]; *hi = RANGE[shape][1];
+}
+
 // elliptic integrals of the first and second kind: random cubics k·(x − r1)(x − r2)(x − r3) with distinct integer
 // roots and biquadratics k·(x² − p)(x² − q), the roots written joined or apart, numerators up to x², poles at branch points; each answer differentiated
 // on its principal interval, and its negative rejected
@@ -964,12 +977,13 @@ static void test_prop_elliptic(void) {
                                     "x^4*(%5$ld + 3*x^2)^(1/3)",
                                     "(1 + x)^(1/3)*(%5$ld + 2*x)^(1/3)",                          // two cube roots joined
                                     "(%4$ld + cos(2 + 3*x))*sqrt(cos(2 + 3*x))",                 // sin and cos: t = tan(A/2)
-                                    "(%5$ld + cos(x)^2)/sqrt(cos(x))" };
+                                    "(%5$ld + cos(x)^2)/sqrt(cos(x))",
+                                    "(%4$ld + x)/((2*x + 2*%5$ld - 1)*sqrt(%6$ld*x*(x - 4)*(x + 4)))",          // the third kind: Π (roots spread for points)
+                                    "sqrt(cos(x))/(%5$ld + 1 + cos(x))" };
     int answered = 0, points = 0;
     for (int trial = 0; trial < TRIALS; trial++) {
         long r1 = rnd(-4, 0), r2 = r1 + rnd(1, 3), r3 = r2 + rnd(1, 3), p0 = rnd(-3, 3), p1 = rnd(1, 3), k = rnd(0, 1) ? 1 : -2;
-        int shape = trial % 27;
-        bool whole_line = shape >= 9 && shape != 17;          // 18: real for x > −p1/2, 19 on the line                       // a + b·x² + c·x⁴ > 0 everywhere; the last three real on a half-line or (−0.9, 0.9)
+        int shape = trial % 29;
         if (shape >= 6 && shape <= 8 && r1 == 0) r1 = -1;   // x² − 0 would square x
         if (shape >= 6 && shape <= 8 && r3 == 0) r3 = 1;
         char text[200];
@@ -979,8 +993,8 @@ static void test_prop_elliptic(void) {
         const char* why = NULL;
         Expr* F = expr_has_trig(f) ? integrate_trig_elliptic(f, &why) : integrate_elliptic(f, &why);
         if (F) {
-            double lo = whole_line ? (shape == 11 ? -8.0 : shape == 12 || shape == 14 ? -1.0 : shape == 13 ? -0.9 : shape == 15 ? -0.5 : shape == 16 ? -2.0 : shape == 18 || shape == 20 ? -0.5 : shape == 19 ? -3.0 : shape == 21 ? 0.05 : shape == 22 || shape == 24 ? -0.4 : shape == 23 ? -3.0 : shape >= 25 ? -1.4 : -4.0) : (double)r1 - 1;
-            double hi = shape == 13 ? 0.9 : shape == 26 ? 1.4 : whole_line ? 4.0 : (double)r3 + (shape == 17 ? 7 : 1);
+            double lo = (double)r1 - 1, hi = (double)r3 + (shape == 17 ? 7 : 1);
+            elliptic_range(shape, &lo, &hi);
             int n = matches_on(F, f, lo, hi);
             if (n < 2) { char* t = expr_to_string(F); printf("elliptic: %s -> %s (%d points)\n", text, t, n); free(t); }
             assert(n >= 2);

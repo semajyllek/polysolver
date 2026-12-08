@@ -483,9 +483,10 @@ Expr* fold_surd_products(Expr* e) {
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
             e->fn_arg = fold_surd_products(e->fn_arg);
             return e;
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E:
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
             e->elliptic.phi = fold_surd_products(e->elliptic.phi);
             e->elliptic.m = fold_surd_products(e->elliptic.m);
+            if (e->elliptic.n) e->elliptic.n = fold_surd_products(e->elliptic.n);
             return e;
         default: return e;
     }

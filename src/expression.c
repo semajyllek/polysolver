@@ -119,6 +119,17 @@ Expr* create_elliptic(ExprType type, Expr* phi, Expr* m) {
     return e;
 }
 
+Expr* create_elliptic_pi(Expr* n, Expr* phi, Expr* m) {
+    Expr* e = create_elliptic(EXPR_ELLIPTIC_PI, phi, m);
+    e->elliptic.n = n;
+    return e;
+}
+
+// an elliptic node of e's kind with new arguments (n NULL for F and E); takes all three
+static Expr* elliptic_like(const Expr* e, Expr* n, Expr* phi, Expr* m) {
+    return e->type == EXPR_ELLIPTIC_PI ? create_elliptic_pi(n, phi, m) : create_elliptic(e->type, phi, m);
+}
+
 Expr* create_rootsum(Polynomial* q, Polynomial** s, int s_deg) {
     Expr* e = malloc(sizeof(Expr));
     e->type = EXPR_ROOTSUM;
@@ -187,7 +198,8 @@ Expr* expr_map_fractions(const Expr* e, Expr* (*frac)(const Polynomial*, const P
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C: return create_unary_fn(e->type, expr_map_fractions(e->fn_arg, frac, ctx));
         case EXPR_BINOP: return create_binop(e->binop.op, expr_map_fractions(e->binop.left, frac, ctx), expr_map_fractions(e->binop.right, frac, ctx));
         case EXPR_ROOTSUM: return rootsum_map_terms(e, map_term, &(FracMap){ frac, ctx });
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return create_elliptic(e->type, expr_map_fractions(e->elliptic.phi, frac, ctx), expr_map_fractions(e->elliptic.m, frac, ctx));
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            return elliptic_like(e, e->elliptic.n ? expr_map_fractions(e->elliptic.n, frac, ctx) : NULL, expr_map_fractions(e->elliptic.phi, frac, ctx), expr_map_fractions(e->elliptic.m, frac, ctx));
         default: return expr_copy(e);                          // constants
     }
 }
@@ -260,7 +272,8 @@ Expr* expr_copy(const Expr* e) {
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return create_unary_fn(e->type, expr_copy(e->fn_arg));
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C: return create_unary_fn(e->type, expr_copy(e->fn_arg));
         case EXPR_TRIG: return create_trig(e->trig.kind, &e->trig.angle);
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return create_elliptic(e->type, expr_copy(e->elliptic.phi), expr_copy(e->elliptic.m));
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            return elliptic_like(e, e->elliptic.n ? expr_copy(e->elliptic.n) : NULL, expr_copy(e->elliptic.phi), expr_copy(e->elliptic.m));
         case EXPR_ROOTSUM: {
             if (e->rootsum.c) {
                 int n = polynomial_degree(e->rootsum.q);
@@ -286,7 +299,8 @@ static bool has_type(const Expr* e, ExprType t) {
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return has_type(e->fn_arg, t);
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return has_type(e->fn_arg, t);
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C: return has_type(e->fn_arg, t);
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return has_type(e->elliptic.phi, t) || has_type(e->elliptic.m, t);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            return has_type(e->elliptic.phi, t) || has_type(e->elliptic.m, t) || (e->elliptic.n && has_type(e->elliptic.n, t));
         default: return false;
     }
 }
@@ -302,7 +316,8 @@ bool expr_has_param(const Expr* e) {
         case EXPR_ATAN: case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: return expr_has_param(e->fn_arg);
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return expr_has_param(e->fn_arg);
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C: return expr_has_param(e->fn_arg);
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return expr_has_param(e->elliptic.phi) || expr_has_param(e->elliptic.m);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            return expr_has_param(e->elliptic.phi) || expr_has_param(e->elliptic.m) || (e->elliptic.n && expr_has_param(e->elliptic.n));
         default: return false;
     }
 }
@@ -325,9 +340,10 @@ bool expr_has_rootsum(const Expr* e) {
 void free_expr(Expr* expr) {
     if (!expr) return;
     switch (expr->type) {
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E:
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
             free_expr(expr->elliptic.phi);
             free_expr(expr->elliptic.m);
+            free_expr(expr->elliptic.n);
             break;
         case EXPR_VAR: case EXPR_PARAM:
             free(expr->var_name);
@@ -692,8 +708,9 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
     if (!expr) { sb_append(sb, "NULL"); return; }
 
     switch (expr->type) {
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E:
-            sb_append(sb, expr->type == EXPR_ELLIPTIC_F ? "elliptic_f(" : "elliptic_e(");
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
+            sb_append(sb, expr->type == EXPR_ELLIPTIC_F ? "elliptic_f(" : expr->type == EXPR_ELLIPTIC_E ? "elliptic_e(" : "elliptic_pi(");
+            if (expr->elliptic.n) { expr_to_string_impl(expr->elliptic.n, sb); sb_append(sb, ", "); }
             expr_to_string_impl(expr->elliptic.phi, sb);
             sb_append(sb, ", ");
             expr_to_string_impl(expr->elliptic.m, sb);
@@ -1073,7 +1090,7 @@ Expr* canonicalize(Expr* expr) {
         case EXPR_COS:
         case EXPR_ASIN: case EXPR_ACOS: case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH:
         case EXPR_PARAM: case EXPR_PFRAC:                 // parameters: simplify_params (paramexpr.c)
-        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E:
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI:
         case EXPR_ERF: case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C:
             return NULL;
     }
@@ -1241,12 +1258,60 @@ static double carlson_rd(double x, double y, double z) {
     return 3 * sum + scale * series / (mu * sqrt(mu));
 }
 
+// R_C(x, y) = R_F(x, y, y), x >= 0, y != 0 (y < 0: the Cauchy principal value √(x/(x − y))·R_C(x − y, −y))
+static double carlson_rc(double x, double y) {
+    if (y < 0) return sqrt(x / (x - y)) * carlson_rc(x - y, -y);
+    for (int k = 0; k < 60; k++) {
+        double l = 2 * sqrt(x) * sqrt(y) + y;
+        x = (x + l) / 4; y = (y + l) / 4;
+        double mu = (x + 2 * y) / 3, s = (y - mu) / mu;
+        if (fabs(s) < 1e-12) break;
+    }
+    double mu = (x + 2 * y) / 3, s = (y - mu) / mu;
+    return (1 + s * s * (0.3 + s * (1.0 / 7 + s * (0.375 + s * 9.0 / 22)))) / sqrt(mu);
+}
+
+// R_J(x, y, z, p) for x, y, z >= 0 and p > 0, by duplication (Numerical Recipes' rj)
+static double carlson_rj_positive(double x, double y, double z, double p) {
+    double sum = 0, fac = 1, mu, dx, dy, dz, dp;
+    for (int k = 0; k < 60; k++) {
+        double sx = sqrt(x), sy = sqrt(y), sz = sqrt(z), l = sx * (sy + sz) + sy * sz;
+        double alpha = p * (sx + sy + sz) + sx * sy * sz, beta = p * (p + l) * (p + l);
+        sum += fac * carlson_rc(alpha * alpha, beta);
+        fac /= 4;
+        x = (x + l) / 4; y = (y + l) / 4; z = (z + l) / 4; p = (p + l) / 4;
+        mu = (x + y + z + 2 * p) / 5;
+        dx = (mu - x) / mu; dy = (mu - y) / mu; dz = (mu - z) / mu; dp = (mu - p) / mu;
+        if (fmax(fmax(fabs(dx), fabs(dy)), fmax(fabs(dz), fabs(dp))) < 1e-12) break;
+    }
+    double ea = dx * (dy + dz) + dy * dz, eb = dx * dy * dz, ec = dp * dp, ed = ea - 3 * ec, ee = eb + 2 * dp * (ea - ec);
+    double c1 = 3.0 / 14, c2 = 1.0 / 3, c3 = 3.0 / 22, c4 = 3.0 / 26, c5 = 0.75 * c3, c6 = 1.5 * c4, c7 = 0.5 * c2, c8 = c3 + c3;
+    return 3 * sum + fac * (1 + ed * (-c1 + c5 * ed - c6 * ee) + eb * (c7 + dp * (-c8 + dp * c4)) + dp * ea * (c2 - dp * c3) - c2 * dp * ec) / (mu * sqrt(mu));
+}
+
+// R_J for p != 0: p < 0 by Carlson's principal-value transformation through q = y + (z − y)(y − x)/(y − p), x <= y <= z
+static double carlson_rj(double x, double y, double z, double p) {
+    if (p > 0) return carlson_rj_positive(x, y, z, p);
+    double lo = fmin(x, fmin(y, z)), hi = fmax(x, fmax(y, z)), mid = x + y + z - lo - hi;
+    double a = 1 / (mid - p), b = a * (hi - mid) * (mid - lo), q = mid + b;
+    double rho = lo * hi / mid, tau = p * q / mid;
+    return a * (b * carlson_rj_positive(lo, mid, hi, q) + 3 * (carlson_rc(rho, tau) - carlson_rf(lo, mid, hi)));
+}
+
 // F(φ|m) = sin φ·R_F(cos²φ, Δ², 1), E(φ|m) = F − (m/3)·sin³φ·R_D(cos²φ, Δ², 1), Δ² = 1 − m·sin²φ, for |φ| <= π/2;
 // beyond, F(φ + kπ) = F(φ) + 2k·K(m) and E(φ + kπ) = E(φ) + 2k·E(m) (m < 1)
 static double elliptic_reduced(bool first, double phi, double m) {
     double s = sin(phi), c2 = cos(phi) * cos(phi), d2 = 1 - m * s * s;
     double f = s * carlson_rf(c2, d2, 1);
     return first ? f : f - m / 3 * s * s * s * carlson_rd(c2, d2, 1);
+}
+
+// Π(n; φ|m) = sin φ·R_F(c², Δ², 1) + (n/3)·sin³φ·R_J(c², Δ², 1, 1 − n·sin²φ) for |φ| <= π/2 (beyond: not evaluated)
+static double elliptic_pi_value(const Expr* e, double x, bool* ok) {
+    double n = expr_eval(e->elliptic.n, x, ok), phi = expr_eval(e->elliptic.phi, x, ok), m = expr_eval(e->elliptic.m, x, ok);
+    double s = sin(phi), c2 = cos(phi) * cos(phi), d2 = 1 - m * s * s, p = 1 - n * s * s;
+    if (!*ok || !isfinite(phi) || fabs(phi) > M_PI / 2 || d2 <= 0 || fabs(p) < 1e-12) { *ok = false; return 0; }
+    return s * carlson_rf(c2, d2, 1) + n / 3 * s * s * s * carlson_rj(c2, d2, 1, p);
 }
 
 static double elliptic_value(const Expr* e, double x, bool* ok) {
@@ -1287,6 +1352,7 @@ double expr_eval(const Expr* e, double x, bool* ok) {
         case EXPR_ASINH: return asinh(expr_eval(e->fn_arg, x, ok));
         case EXPR_ERF: return erf(expr_eval(e->fn_arg, x, ok));
         case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: return elliptic_value(e, x, ok);
+        case EXPR_ELLIPTIC_PI: return elliptic_pi_value(e, x, ok);
         case EXPR_ERFI: case EXPR_EI: case EXPR_LI: case EXPR_SI: case EXPR_CI: case EXPR_FRESNEL_S: case EXPR_FRESNEL_C:
             *ok = false;                                  // not evaluated in doubles (checks on them fail closed)
             return 0.0;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Elliptic integrals of the third kind** (`1/((x+3)*sqrt(x*(x-1)*(x-2)))`, `1/((x^2-3)*sqrt((x^2-1)*(x^2-4)))`,
+  `sqrt(cos(x))/(2+cos(x))`): a new node `elliptic_pi(n, phi, m)` (SymPy's order), evaluated by Carlson's R_J (a
+  pole inside the interval by the principal-value transformation) and differentiated exactly; in the reduction each
+  simple pole off the branch points where the Legendre variable w is rational adds the kind 1/(1 − n·w), n = 1/w
+  there, so trig poles through t = tan(A/2) are covered too. Rubi's suite: 7,709 solved without parameters (7,653
+  before) and 40,902 with them specialized (40,237 before), 0 wrong; the 692 third-kind answers at a median of 0.35 of
+  Rubi's size, 685 of 686 within twice it.
+
 - **Elliptic integrals of roots of sin and cos** (`sqrt(cos(x))`, `1/sqrt(cos(x))`, `(1/cos(5+7*x))^(3/2)`,
   `cos(5+7*x)^(-1/2)*(2+2*cos(5+7*x))^2`): t = tan(A/2) for one linear argument A makes them algebraic for the
   elliptic routes, and t goes back as sin(A/2)/cos(A/2); every answer is checked over two periods of A. Rubi's suite

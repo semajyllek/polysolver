@@ -58,7 +58,7 @@ def to_sympy(text, extra=None):
                                         "asin": sp.asin, "acos": sp.acos, "asinh": sp.asinh, "acosh": sp.acosh,
                                         "atanh": sp.atanh, "erf": sp.erf, "erfi": sp.erfi, "Ei": sp.Ei, "li": sp.li,
                                         "Si": sp.Si, "Ci": sp.Ci, "fresnels": sp.fresnels, "fresnelc": sp.fresnelc,
-                                        "elliptic_f": sp.elliptic_f, "elliptic_e": sp.elliptic_e,
+                                        "elliptic_f": sp.elliptic_f, "elliptic_e": sp.elliptic_e, "elliptic_pi": sp.elliptic_pi,
                                         **(extra or {})},
                       transformations=TRANSFORMS)
 
