@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Shorter elliptic answers** (default output, not `--simplify`): the algebraic part of a sin/cos elliptic answer,
+  integrated in t = tan(A/2), is written back in sin A, cos A and the integrand's own roots (`trigroots.c`:
+  ∫ cos(x)^(5/2) is now `(2/5·cos² x + 2/5·cos x + 6/5)·sin x·sqrt(cos x)/(cos x + 1)` plus its elliptic terms), and
+  with letters the elliptic terms of the letter groups are collected, each node once with its coefficients summed
+  (`ellcollect.c`). Each form is checked and kept only when its leaf count is smaller. The 2,029 elliptic answers with
+  parameters symbolic went from a median of 1.84 to 1.24 times Rubi's size (1,112 to 1,733 within twice), and the
+  whole symbolic table from 1.42 to 1.39 (75% to 77% within twice); specialized 0.62 to 0.60 (96% to 97%). Solved
+  counts unchanged (7,709, 40,902, 33,431), 0 wrong.
 - **Elliptic integrals with letters** (`1/sqrt(a+b*x^4)`, `(z+x)/sqrt(a+b*x^3)`, `sqrt(cos(c+d*x))`,
   `(a+b*cos(c+d*x))^2/sqrt(cos(c+d*x))`): a new last route of the parameter integrator, `paramletters.c`, takes
   x = ρ·t + σ (t = c + d·x for sin and cos, ρ = |a/b|^(1/n) for a binomial a + b·xⁿ), splits the integrand into

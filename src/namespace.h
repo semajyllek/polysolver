@@ -37,6 +37,7 @@
 #define answer_free psi_answer_free
 #define answer_has_x psi_answer_has_x
 #define answer_in_powers psi_answer_in_powers
+#define answer_in_written_roots psi_answer_in_written_roots
 #define answer_joint psi_answer_joint
 #define answer_map psi_answer_map
 #define answer_merge psi_answer_merge
@@ -130,6 +131,8 @@
 #define elimination_express psi_elimination_express
 #define elimination_free psi_elimination_free
 #define elimination_init psi_elimination_init
+#define elliptic_answer_cost psi_elliptic_answer_cost
+#define elliptic_collected psi_elliptic_collected
 #define elliptic_numeric psi_elliptic_numeric
 #define exp_form psi_exp_form
 #define exp_form_free psi_exp_form_free
@@ -142,6 +145,7 @@
 #define expr_copy ps_expr_copy
 #define expr_eval ps_expr_eval
 #define expr_has_atan psi_expr_has_atan
+#define expr_has_elliptic psi_expr_has_elliptic
 #define expr_has_exp psi_expr_has_exp
 #define expr_has_fracpow psi_expr_has_fracpow
 #define expr_has_inverse psi_expr_has_inverse
@@ -211,6 +215,7 @@
 #define gs_power psi_gs_power
 #define gs_scale psi_gs_scale
 #define gs_sin_cos psi_gs_sin_cos
+#define half_angle_rational psi_half_angle_rational
 #define hermite_log_free psi_hermite_log_free
 #define hermite_log_split psi_hermite_log_split
 #define hermite_reduce psi_hermite_reduce
@@ -680,6 +685,7 @@
 #define sqrt_value_at psi_sqrt_value_at
 #define square_free_decompose ps_square_free
 #define squarefree_root psi_squarefree_root
+#define sum_terms_of psi_sum_terms_of
 #define surd_times psi_surd_times
 #define tan_form psi_tan_form
 #define tan_frac psi_tan_frac

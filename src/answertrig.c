@@ -332,3 +332,10 @@ Expr* rule_half_angles(const Expr* e, const RuleContext* c) {
     if (!changed) { free_expr(out); return NULL; }
     return out;
 }
+
+// r(t) in sin H and cos H (t = tan(H/2) the letter), or NULL past the budget
+Expr* half_angle_rational(const PFrac* r, char letter, const Expr* H) {
+    if (too_large(r, letter)) return NULL;
+    Half h = { NULL, letter, (Expr*)H };                 // sin_cos_form only copies H
+    return sin_cos_form(r, &h);
+}

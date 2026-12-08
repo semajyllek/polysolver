@@ -8,6 +8,8 @@
 #include "algsqrt.h"
 #include "elliptic.h"
 #include "surdfold.h"
+#include "trigroots.h"
+#include "ellcollect.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -342,6 +344,68 @@ static bool agrees_in_every_quadrant(const Expr* F, const Expr* f, const Polynom
     return sqrt_agree_only(F, f, &(PointSet){ pts, POINTS, false, 1e6, 1e-6, 1 }) == real;
 }
 
+// whether a constant exponent (q, −q or p/q of constants) has denominator 2
+static bool half_integer(const Expr* e) {
+    if (e->type == EXPR_NEG) return half_integer(e->operand);
+    if (e->type == EXPR_CONST) return mpz_cmp_ui(mpq_denref(e->constant.val), 2) == 0;
+    if (e->type != EXPR_BINOP || e->binop.op != OP_DIV || e->binop.left->type != EXPR_CONST || e->binop.right->type != EXPR_CONST) return false;
+    Rational q;
+    rat_init(&q);
+    bool ok = !rat_is_zero(&e->binop.right->constant);
+    if (ok) rat_div(&q, &e->binop.left->constant, &e->binop.right->constant);
+    ok = ok && mpz_cmp_ui(mpq_denref(q.val), 2) == 0;
+    rat_clear(&q);
+    return ok;
+}
+
+// sqrt(B) for a written root of f: sqrt(B) itself, or B^(k/2) with k odd; NULL otherwise
+static Expr* written_root(const Expr* e) {
+    if (e->type == EXPR_SQRT) return expr_copy(e);
+    bool half = e->type == EXPR_BINOP && e->binop.op == OP_POW && half_integer(e->binop.right);
+    return half ? create_sqrt(expr_copy(e->binop.left)) : NULL;
+}
+
+// whether w has the root already (by text)
+static bool has_written(const WrittenRoots* w, const Expr* root) {
+    char* text = expr_to_string(root);
+    bool seen = false;
+    for (int j = 0; j < w->n && !seen; j++) { char* o = expr_to_string(w->roots[j]); seen = strcmp(o, text) == 0; free(o); }
+    free(text);
+    return seen;
+}
+
+// the distinct square roots of f, with their radicands in t; false past MAX_WRITTEN or for a radicand not rational in t
+static bool collect_written(const Expr* e, const Polynomial* A, WrittenRoots* w) {
+    Expr* root = written_root(e);
+    if (root) {
+        if (has_written(w, root)) { free_expr(root); return true; }
+        Expr* square = w->n < MAX_WRITTEN ? image_in_t(root->fn_arg, A) : NULL;
+        if (!square) { free_expr(root); return false; }
+        w->roots[w->n] = root; w->squares[w->n++] = square;
+        return true;
+    }
+    if (e->type == EXPR_BINOP) return collect_written(e->binop.left, A, w) && collect_written(e->binop.right, A, w);
+    if (e->type == EXPR_NEG) return collect_written(e->operand, A, w);
+    return true;
+}
+
+// G (in t) with its algebraic part in sin A, cos A and f's own roots when that is shorter and differentiates back;
+// NULL otherwise
+static Expr* in_written_roots(const Expr* G, const Expr* f, const Polynomial* A, const Expr* plain) {
+    WrittenRoots w = { .n = 0 };
+    Expr* angle = create_poly_expr(poly_copy(A)), *tangent = half_tangent(A), *best = NULL;
+    w.A = angle; w.tangent = tangent;
+    if (collect_written(f, A, &w))
+        for (int sign = 1; sign >= -1 && !best; sign -= 2) {
+            Expr* F = answer_in_written_roots(G, &w, sign);
+            if (F && elliptic_answer_cost(F) < elliptic_answer_cost(plain) && sqrt_agrees(F, f) && agrees_in_every_quadrant(F, f, A)) best = F;
+            else if (F) free_expr(F);
+        }
+    for (int j = 0; j < w.n; j++) { free_expr(w.squares[j]); free_expr(w.roots[j]); }
+    free_expr(angle); free_expr(tangent);
+    return best;
+}
+
 Expr* integrate_trig_elliptic(const Expr* f, const char** why) {
     TrigArgs s = { NULL, false };
     scan_trig_args(f, &s);
@@ -358,8 +422,11 @@ Expr* integrate_trig_elliptic(const Expr* f, const char** why) {
         if (G) {
             Expr* T = half_tangent(s.A);
             out = fold_surd_products(expr_subst_x(G, T));
-            free_expr(T); free_expr(G);
+            free_expr(T);
             if (!sqrt_agrees(out, f) || !agrees_in_every_quadrant(out, f, s.A)) { free_expr(out); out = NULL; *why = "internal check failed: the half-angle elliptic integral does not differentiate back"; }
+            Expr* shorter = out ? in_written_roots(G, f, s.A, out) : NULL;
+            if (shorter) { free_expr(out); out = shorter; }
+            free_expr(G);
         }
         free_expr(h);
         rat_clear(&d); rat_clear(&two_over_d);

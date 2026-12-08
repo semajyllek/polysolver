@@ -29,6 +29,7 @@ Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)
 Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
+Expr* half_angle_rational(const PFrac* r, char letter, const Expr* H);   // r(tan(H/2)) in sin H, cos H (NULL: too large)
 bool  answer_has_x(const Expr* e);                              // whether e depends on x
 Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleContext* c), const RuleContext* c, bool* changed);
 

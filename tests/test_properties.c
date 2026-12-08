@@ -1336,6 +1336,22 @@ static int specialized_agrees(const Expr* e, const ParamIntegral* r, const Ratio
     return compared;
 }
 
+// short forms of elliptic answers: the half-angle algebraic part in sin, cos and the integrand's own root
+// (trigroots.c), and with letters each elliptic node once, its letter coefficients summed (ellcollect.c)
+static void test_reg_elliptic_short_forms(void) {
+    Expr* f = parse_input("cos(x)^(5/2)");
+    const char* why = NULL;
+    Expr* F = integrate_trig_elliptic(f, &why);
+    char* s = expr_to_string(F);
+    assert(strcmp(s, "(2/5 * cos(x)^2 + 2/5 * cos(x) + 6/5) * sin(x) * sqrt(cos(x)) / (cos(x) + 1) - 6/5 * elliptic_f(asin(tan(1/2x)), -1) + 6/5 * elliptic_e(asin(tan(1/2x)), -1)") == 0);
+    free(s); free_expr(F); free_expr(f);
+    char* p = param_integral_str("(a + b*cos(c + d*x))*(z + y*cos(c + d*x)^2)*sqrt(1/cos(c + d*x))", NULL);
+    const char* first = strstr(p, "elliptic_f(");
+    assert(first && !strstr(first + 1, "elliptic_f(") && strstr(p, "(2/3*a*y + 2*a*z - 6/5*b*y - 2*b*z) / d * elliptic_f("));
+    free(p);
+    printf("  test_reg_elliptic_short_forms PASSED\n");
+}
+
 // elliptic integrals with letters (paramletters.c: x = ρ·t + σ, one sign case per key): each answer specialized at
 // random nonzero letters (the case whose signs hold) against the specialized integrand
 static void test_prop_elliptic_letters(void) {
@@ -5702,6 +5718,7 @@ void run_property_tests(void) {
     RUN(test_prop_special);
     RUN(test_prop_elliptic);
     RUN(test_prop_elliptic_letters);
+    RUN(test_reg_elliptic_short_forms);
     RUN(test_prop_param_normalized_roots);
     RUN(test_reg_factor_content_and_big_roots);
     RUN(test_reg_factor_beyond_rational_roots);

@@ -10,6 +10,7 @@
 #include "paramexpr.h"
 #include "pfrac.h"
 #include "elliptic.h"
+#include "ellcollect.h"
 #include "algsqrt.h"
 #include "answersimp.h"
 #include <stdlib.h>
@@ -764,6 +765,20 @@ static void coefficient_conditions(ParamAnswer* a, const Piece* p) {
     }
 }
 
+// Σ coefs[k]·answers[k] with the elliptic terms collected when that is smaller, else the plain sum; all taken
+static Expr* joined_groups(Expr** coefs, Expr** answers, int n) {
+    Expr* collected = elliptic_collected(coefs, answers, n), *sum = NULL;
+    for (int k = 0; k < n; k++) {
+        sum = expr_append_sum(sum, coefs[k] ? create_mul(expr_copy(coefs[k]), expr_copy(answers[k])) : expr_copy(answers[k]));
+        if (coefs[k]) free_expr(coefs[k]);
+        free_expr(answers[k]);
+    }
+    if (!collected) return sum;
+    bool smaller = elliptic_answer_cost(collected) < elliptic_answer_cost(sum);   // repeated surd coefficients can cost more
+    free_expr(smaller ? sum : collected);
+    return smaller ? collected : sum;
+}
+
 // Σ coef·G(t(x)) over the groups, G = ∫ g dt without letters; *form NULL when every g is real nowhere
 static bool groups_integrated(const Group* G, int n, const Scaling* sc, ParamAnswer* a, Expr** form, const char** why) {
     int real = 0;
@@ -771,19 +786,21 @@ static bool groups_integrated(const Group* G, int n, const Scaling* sc, ParamAns
     *form = NULL;
     if (real == 0) return true;
     if (real < n) { *why = "a letter-free part that is real nowhere beside one that is real (with parameters)"; return false; }
-    Expr* t = t_of_x(sc);
-    bool ok = true;
-    for (int i = 0; i < n && ok; i++) {
-        Expr* F = integrate_letter_free(G[i].g, why);
-        if (!(ok = F != NULL)) break;
-        Expr *back = expr_subst_x(F, t), *c = coefficient_expr(G[i].lead);
+    Expr* t = t_of_x(sc), **coefs = malloc((size_t)n * sizeof(Expr*)), **answers = malloc((size_t)n * sizeof(Expr*));
+    int done = 0;
+    for (; done < n; done++) {
+        Expr* F = integrate_letter_free(G[done].g, why);
+        if (!F) break;
+        answers[done] = expr_subst_x(F, t);
+        coefs[done] = coefficient_expr(G[done].lead);
         free_expr(F);
-        *form = expr_append_sum(*form, c ? create_mul(c, back) : back);
-        coefficient_conditions(a, G[i].lead);
+        coefficient_conditions(a, G[done].lead);
     }
     free_expr(t);
-    if (!ok && *form) { free_expr(*form); *form = NULL; }
-    return ok;
+    if (done == n) *form = joined_groups(coefs, answers, n);
+    else for (int k = 0; k < done; k++) { if (coefs[k]) free_expr(coefs[k]); free_expr(answers[k]); }
+    free(coefs); free(answers);
+    return done == n;
 }
 
 // the answer of the case s->mask into *form (NULL: real nowhere); false with *why when it is not found
