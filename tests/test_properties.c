@@ -4831,9 +4831,11 @@ static void test_reg_integrate_power(void) {
 }
 
 // sums print with the signs they mean: a sum on the right of "-" or under a negation keeps its parentheses,
-// and a leading '-' on the right folds into the operator (a + -2·t -> a - 2·t, a - -2·t -> a + 2·t)
+// and a leading '-' on the right folds into the operator (a + -2·t -> a - 2·t, a - -2·t -> a + 2·t), into the front of a
+// product (a * -b -> -a * b) or away under a negation (-(-a * b) -> a * b): no "--", "* -" or "+ -"
 static void test_reg_print_signs(void) {
     Expr* a = create_ln(parse_input("x"));
+    Rational half_neg = rat_from_si(-1, 2);
     struct { Expr* e; const char* want; } cases[] = {
         { create_add(expr_copy(a), create_neg(parse_input("x+1"))), "ln(abs(x)) - (x + 1)" },
         { create_sub(expr_copy(a), parse_input("x+1")), "ln(abs(x)) - (x + 1)" },
@@ -4844,12 +4846,19 @@ static void test_reg_print_signs(void) {
           "ln(abs(x)) - 2 * ln(abs(x)) / (x + 1)" },
         { create_sub(expr_copy(a), create_mul(create_const(-2), create_ln(parse_input("x")))), "ln(abs(x)) + 2 * ln(abs(x))" },
         { create_add(expr_copy(a), create_mul(create_const(-3), parse_input("x+1"))), "ln(abs(x)) - 3 * (x + 1)" },
+        { create_mul(expr_copy(a), create_neg(create_sqrt(parse_input("x")))), "-ln(abs(x)) * sqrt(x)" },            // a * -b
+        { create_mul(expr_copy(a), create_const_rat(&half_neg)), "-ln(abs(x)) * 1/2" },
+        { create_neg(create_mul(create_neg(create_sqrt(parse_input("x"))), expr_copy(a))), "sqrt(x) * ln(abs(x))" },  // not --
+        { create_mul(create_const(-1), create_neg(create_sqrt(parse_input("x")))), "sqrt(x)" },
+        { create_add(expr_copy(a), create_mul(create_const(-3), create_neg(create_sqrt(parse_input("x"))))), "ln(abs(x)) + 3 * sqrt(x)" },
+        { create_sub(expr_copy(a), create_mul(create_const(-3), create_neg(create_sqrt(parse_input("x"))))), "ln(abs(x)) - 3 * sqrt(x)" },
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         expect_str(expr_to_string(cases[i].e), cases[i].want);
         free_expr(cases[i].e);
     }
     free_expr(a);
+    rat_clear(&half_neg);
     printf("  test_reg_print_signs PASSED (%zu forms)\n", sizeof cases / sizeof cases[0]);
 }
 

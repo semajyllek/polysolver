@@ -453,6 +453,8 @@ static void emit_factor(const Expr* e, StrBuf* sb);
 static bool is_sum(const Expr* e);
 
 // emit a term with its sign flipped: -1/2 * ln(abs(x)) → 1/2 * ln(abs(x))
+static char* factor_string(const Expr* e);
+
 static void emit_negated_term(const Expr* expr, StrBuf* sb) {
     if (is_neg_const(expr)) {
         Rational pos; rat_init(&pos);
@@ -473,12 +475,13 @@ static void emit_negated_term(const Expr* expr, StrBuf* sb) {
         rat_neg(&pos, &expr->binop.left->constant);
         if (rat_is_one(&pos)) {
             emit_factor(expr->binop.right, sb);
-        } else {
-            char* s = rat_to_string(&pos);
+        } else {                                          // k * -f as -k * f: the caller flips its operator
+            char *s = rat_to_string(&pos), *f = factor_string(expr->binop.right);
+            if (f[0] == '-') sb_append(sb, "-");
             sb_append(sb, s);
-            free(s);
             sb_append(sb, " * ");
-            emit_factor(expr->binop.right, sb);
+            sb_append(sb, f[0] == '-' ? f + 1 : f);
+            free(s); free(f);
         }
         rat_clear(&pos);
         return;
@@ -509,20 +512,29 @@ static void emit_signed(const Expr* e, const char* op, const char* flipped, StrB
     free(str);
 }
 
+// " op −e" after a left operand, or " flipped" when −e still prints with a leading '-'
+static void emit_negated_after(const Expr* e, const char* op, const char* flipped, StrBuf* sb) {
+    StrBuf b = sb_new();
+    emit_negated_term(e, &b);
+    char* text = sb_finish(&b);
+    bool minus = text[0] == '-';
+    sb_append(sb, minus ? flipped : op);
+    sb_append(sb, text + minus);
+    free(text);
+}
+
 // emit a + b, absorbing negative right-hand sides as subtraction
 static void emit_add(const Expr* left, const Expr* right, StrBuf* sb) {
     expr_to_string_impl(left, sb);
-    if (is_negative_term(right) && !leading_minus_poly(right) && !negative_monomial_product(right)) {
-        sb_append(sb, " - ");
-        emit_negated_term(right, sb);
-    } else emit_signed(right, " + ", " - ", sb);         // a + -x^2 + 3 -> a - x^2 + 3
+    if (is_negative_term(right) && !leading_minus_poly(right) && !negative_monomial_product(right)) emit_negated_after(right, " - ", " + ", sb);
+    else emit_signed(right, " + ", " - ", sb);         // a + -x^2 + 3 -> a - x^2 + 3
 }
 
 // emit a - b: a sum on the right in parentheses, a negative term as addition
 static void emit_sub(const Expr* left, const Expr* right, StrBuf* sb) {
     expr_to_string_impl(left, sb);
     if (is_sum(right)) { sb_append(sb, " - "); emit_factor(right, sb); }
-    else if (is_negative_term(right)) { sb_append(sb, " + "); emit_negated_term(right, sb); }
+    else if (is_negative_term(right)) emit_negated_after(right, " + ", " - ", sb);
     else emit_signed(right, " - ", " + ", sb);
 }
 
@@ -552,29 +564,50 @@ static void emit_over_tan(const Expr* a, const Expr* cot, StrBuf* sb) {
     sb_append(sb, ")");
 }
 
+// the negation of a printed product or call: its leading minus dropped, or one added
+static void append_negated(StrBuf* sb, char* text) {
+    sb_append(sb, text[0] == '-' ? text + 1 : "-");
+    if (text[0] != '-') sb_append(sb, text);
+    free(text);
+}
+
+// e as a factor, into a new string
+static char* factor_string(const Expr* e) {
+    StrBuf b = sb_new();
+    emit_factor(e, &b);
+    return sb_finish(&b);
+}
+
+// a * b with b's leading minus moved to the front (a * -1/2 as -a * 1/2, -a * -b as a * b)
+static void emit_product(const Expr* left, const Expr* right, StrBuf* sb) {
+    char *a = factor_string(left), *b = factor_string(right);
+    bool flip = b[0] == '-', a_minus = a[0] == '-';
+    if (flip && !a_minus) sb_append(sb, "-");
+    sb_append(sb, flip && a_minus ? a + 1 : a);
+    sb_append(sb, " * ");
+    sb_append(sb, flip ? b + 1 : b);
+    free(a); free(b);
+}
+
 static void emit_mul(const Expr* left, const Expr* right, StrBuf* sb) {
     bool minus_one = right->type == EXPR_BINOP && right->binop.op == OP_MUL && is_neg_one_const(right->binop.left);
     if ((right->type == EXPR_NEG || minus_one) && !is_neg_one_const(left) && left->type != EXPR_NEG) {   // a * -b: -a * b
-        sb_append(sb, "-");
-        emit_mul(left, minus_one ? right->binop.right : right->operand, sb);
+        StrBuf b = sb_new();
+        emit_mul(left, minus_one ? right->binop.right : right->operand, &b);
+        append_negated(sb, sb_finish(&b));
         return;
     }
     if (is_one_const(left)) {
         emit_factor(right, sb);
     } else if (is_neg_one_const(left)) {
-        sb_append(sb, "-");
-        emit_factor(right, sb);
+        append_negated(sb, factor_string(right));
     } else if (is_trig_ratio(right, EXPR_COS, EXPR_SIN)) {         // a * cos(u)/sin(u) as a / tan(u)
         emit_over_tan(left, right, sb);
     } else if (right->type == EXPR_BINOP && right->binop.op == OP_MUL && is_trig_ratio(right->binop.left, EXPR_COS, EXPR_SIN)) {
         emit_over_tan(left, right->binop.left, sb);                 // a * (cos(u)/sin(u) * b) as a / tan(u) * b
         sb_append(sb, " * ");
         emit_factor(right->binop.right, sb);
-    } else {
-        emit_factor(left, sb);
-        sb_append(sb, " * ");
-        emit_factor(right, sb);
-    }
+    } else emit_product(left, right, sb);
 }
 
 // top(u)/bottom(u) with one argument u
@@ -755,9 +788,10 @@ static void expr_to_string_impl(const Expr* expr, StrBuf* sb) {
             ExprType t = expr->operand->type;              // a function call needs no parentheses
             bool call = t == EXPR_EXP || t == EXPR_SIN || t == EXPR_COS || t == EXPR_LN || t == EXPR_ATAN || t == EXPR_SQRT || t == EXPR_TRIG || is_inverse_function(t)
                      || (t == EXPR_BINOP && expr->operand->binop.op != OP_ADD && expr->operand->binop.op != OP_SUB);
-            sb_append(sb, call ? "-" : "-(");
+            if (call) { append_negated(sb, expr_to_string(expr->operand)); break; }   // -(-a * b): a * b
+            sb_append(sb, "-(");
             expr_to_string_impl(expr->operand, sb);
-            if (!call) sb_append(sb, ")");
+            sb_append(sb, ")");
             break;
         }
         case EXPR_BINOP:

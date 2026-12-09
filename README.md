@@ -480,7 +480,7 @@ if a*b > 0 and a > 0: (a / b)^(1/4) / sqrt(a) * 1/2 * elliptic_f(2 * atan((b / a
 if a*b < 0 and a > 0: (-a / b)^(1/4) / sqrt(a) * elliptic_f(asin((-b / a)^(1/4) * x), -1)
 if a*b < 0 and a < 0: -(-a / b)^(1/4) / sqrt(-a) * elliptic_f(asin(1 / ((-b / a)^(1/4) * x)), -1)
 provided a != 0, b != 0
-if a = 0 and b != 0: b*x^2 / sqrt(b*x^4) * -1 / (b*x)
+if a = 0 and b != 0: -b*x^2 / sqrt(b*x^4) * 1 / (b*x)
 
 $ ./polysolver integrate "1/sqrt(cos(c+d*x))"
 1 / d * 2 * elliptic_f(asin(tan(1/2 * (d*x + c))), -1)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Signs printed once** (output only): a negation of a term that already prints with a minus drops it (`--b * x`
+  was printed for -(-b·x), `the part --1/3 * sin(...)` in notes), a factor's leading minus moves to the front of its
+  product (`x * -1/2` is `-x * 1/2`, `-1 * -sqrt(2)` is `sqrt(2)`), and a negated term that still starts with a minus
+  flips the operator before it (`a - -sqrt(31) * ...` is `a + sqrt(31) * ...`). Of the 5,068 answers in the Rubi tables
+  that printed `--`, `- -`, `+ -`, `* -` or `/ -`, none does now; every one of the 4,633 solved ones has the same value
+  as before (checked numerically at random letters). The golden corpus re-recorded (5 definite integrals) and one
+  README example.
+
 - **Binomial elliptic answers reduced to one class member** (default output): ∫ c·x^m·(a + b·x^n)^p is also written
   G + c0·∫ x^m0·B^p0 for the member of its class whose answer is shortest (`binomreduce.c`: Chebyshev's recurrences as
   one linear system over Q, exact), as Rubi does: `x^2*(1+x^4)^(3/4)` is `(1/6x^7 + 5/12x^3) / ((x^4 + 1)^(1/4)) - 1/4
