@@ -141,9 +141,16 @@ static int print_and_free(Expr* e) {
     return 0;
 }
 
-// an antiderivative written shorter with --simplify (no parameters: the domain has no conditions), else as it is
+// an antiderivative written shorter with --simplify (no parameters: the domain has no conditions), else with its
+// tan(H/2) parts in sin H and cos H when shorter
 static Expr* simplified(Expr* answer, const Expr* integrand) {
-    if (!simplify_answers || !answer) return answer;
+    if (!answer) return answer;
+    if (!simplify_answers) {
+        Expr* s = expr_has_trig(answer) ? half_angle_answer(answer) : NULL;
+        if (!s) return answer;
+        free_expr(answer);
+        return s;
+    }
     SimplifyDomain d = { NULL, 0, NULL, 0 };
     Expr* s = simplify_antiderivative(answer, &d, integrand);
     free_expr(answer);

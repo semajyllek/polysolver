@@ -219,7 +219,10 @@
 #define gs_power psi_gs_power
 #define gs_scale psi_gs_scale
 #define gs_sin_cos psi_gs_sin_cos
+#define half_angle_answer psi_half_angle_answer
+#define half_angle_param_integral psi_half_angle_param_integral
 #define half_angle_rational psi_half_angle_rational
+#define has_half_tangent psi_has_half_tangent
 #define hermite_log_free psi_hermite_log_free
 #define hermite_log_split psi_hermite_log_split
 #define hermite_reduce psi_hermite_reduce

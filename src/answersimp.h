@@ -31,5 +31,9 @@ int  integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d);
 Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand);
 // every case and special value of r simplified in place, then equal cases merged
 void  simplify_param_integral(ParamIntegral* r, const Expr* integrand);
+// by default, without --simplify: tan(H/2) parts of every case written in sin H and cos H when shorter (checked),
+// then equal cases merged; a parameter-free answer the same way (a new expression)
+void  half_angle_param_integral(ParamIntegral* r);
+Expr* half_angle_answer(const Expr* F);
 
 #endif

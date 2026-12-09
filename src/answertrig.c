@@ -345,6 +345,22 @@ static Expr* doubled(const Expr* u) {
     return param_expr(twice);
 }
 
+// whether some coefficient of u (a fraction over a constant) has an even denominator: 1/2*d*x + 1/2*c, 7/2*x + 5/2
+static bool is_half(const Expr* u) {
+    PFrac p;
+    const char* why = NULL;
+    if (!param_to_pfrac(u, &p, &why)) return false;
+    bool half = false;
+    for (int i = 0; mv_is_const(&p.den) && i < p.num.n && !half; i++) half = mpz_even_p(mpq_denref(p.num.t[i].c.val));
+    pq_free(&p);
+    return half;
+}
+
+bool has_half_tangent(const Expr* e) {
+    const Expr* u = first_tan(e);
+    return u && is_half(u);                             // not x or 7x + 5 (the t = tan(H) route's own tangent)
+}
+
 Expr* rule_half_angles(const Expr* e, const RuleContext* c) {
     (void)c;
     const Expr* u = first_tan(e);

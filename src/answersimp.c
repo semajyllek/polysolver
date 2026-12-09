@@ -22,22 +22,29 @@ typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, rule_half_angles, rule_factored,
                               rule_log_roots };
 
+// one rule's rewrite of F when it is shorter and, as printed, the same antiderivative on the domain; else NULL
+static Expr* rule_applied(Rule rule, const Expr* F, const SimplifyDomain* d, const RuleContext* c) {
+    Expr* candidate = rule(F, c);
+    if (!candidate) return NULL;
+    Expr* printed = answer_cost(candidate) < answer_cost(F) ? answer_read_back(candidate) : NULL;   // no printer ambiguity
+    bool same = printed && same_antiderivative(F, printed, d);
+    if (printed) free_expr(printed);
+    if (!same) { free_expr(candidate); return NULL; }
+    return candidate;
+}
+
 Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand) {
     RuleContext c = rule_context(integrand);
     Expr* best = expr_copy(F);
-    int cost = answer_cost(best);
     clock_t start = clock();
     for (int round = 0; round < MAX_ROUNDS; round++) {
         bool changed = false;
         for (size_t i = 0; i < sizeof RULES / sizeof RULES[0] && clock() - start < BUDGET * CLOCKS_PER_SEC; i++) {
-            Expr* candidate = RULES[i](best, &c);
+            Expr* candidate = rule_applied(RULES[i], best, d, &c);
             if (!candidate) continue;
-            int n = answer_cost(candidate);
-            Expr* printed = n < cost ? answer_read_back(candidate) : NULL;   // checked as printed: no printer ambiguity
-            bool same = printed && same_antiderivative(best, printed, d);
-            if (printed) free_expr(printed);
-            if (same) { free_expr(best); best = candidate; cost = n; changed = true; }
-            else free_expr(candidate);
+            free_expr(best);
+            best = candidate;
+            changed = true;
         }
         if (!changed) break;
     }
@@ -61,4 +68,41 @@ void simplify_param_integral(ParamIntegral* r, const Expr* integrand) {
     simplify_cases(r, integrand);
     for (int i = 0; i < r->n_specials; i++) simplify_param_integral(&r->specials[i].integral, NULL);
     merge_equal_cases(r);
+}
+
+// --- the half-angle rule by default ---
+
+// F with its tan(H/2) parts in sin H and cos H when shorter and checked; NULL when unchanged
+static Expr* half_angles_written(const Expr* F, const SimplifyDomain* d) {
+    if (!has_half_tangent(F)) return NULL;
+    RuleContext c = rule_context(NULL);
+    Expr* out = rule_applied(rule_half_angles, F, d, &c);
+    free_rule_context(&c);
+    return out;
+}
+
+// the half-angle rule over r's cases and special values; whether any answer changed
+static bool half_angle_cases(ParamIntegral* r) {
+    bool changed = false;
+    for (int i = 0; i < r->n_cases; i++) {
+        ParamCase* k = &r->cases[i];
+        SimplifyDomain d = { k->signs, k->n_signs, r->nonzero, r->n_nonzero };
+        Expr* s = half_angles_written(k->answer, &d);
+        if (!s) continue;
+        free_expr(k->answer);
+        k->answer = s;
+        changed = true;
+    }
+    for (int i = 0; i < r->n_specials; i++) changed = half_angle_cases(&r->specials[i].integral) || changed;
+    return changed;
+}
+
+void half_angle_param_integral(ParamIntegral* r) {
+    if (half_angle_cases(r)) merge_equal_cases(r);
+}
+
+Expr* half_angle_answer(const Expr* F) {
+    SimplifyDomain d = { NULL, 0, NULL, 0 };
+    Expr* s = half_angles_written(F, &d);
+    return s ? s : expr_copy(F);
 }

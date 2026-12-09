@@ -21,6 +21,7 @@ Expr* rule_constants(const Expr* e, const RuleContext* c);      // additive cons
 Expr* rule_products(const Expr* e, const RuleContext* c);       // rational factors joined and folded into roots
 Expr* rule_linear_bases(const Expr* e, const RuleContext* c);   // polynomials in powers of a linear base
 Expr* rule_half_angles(const Expr* e, const RuleContext* c);    // rational functions of tan(H/2) in sin H, cos H
+bool  has_half_tangent(const Expr* e);                          // whether e's first tan(u) has a 2u printed shorter than u
 Expr* rule_factored(const Expr* e, const RuleContext* c);       // fractions as products of squarefree powers
 
 Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's rational terms joined, then written shortest

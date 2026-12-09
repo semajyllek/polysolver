@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **tan(x/2) answers in sin and cos by default** (default output): `--simplify`'s half-angle rule (`answertrig.c`)
+  now also runs without the flag, on every case of a parameter integral (`half_angle_param_integral`) and on the CLI's
+  Risch answers (`half_angle_answer`), kept when shorter and checked numerically as before. Only for a true half
+  angle, tan(u) with a coefficient of u over an even denominator (`has_half_tangent`): the t = tan(H) route's own
+  tan(x) rewritten in sin 2x, cos 2x counted shorter here but longer in SymPy's count (12 answers grew), so it is
+  left. `cos(5+7x)^2/(sin(5+7x)^2*(2+2*sin(5+7x)))` is `-1/14 * cos(7x + 5) / sin(7x + 5) - 1/14 * ln|tan(7/2x + 5/2)|`.
+  Parameters symbolic: 2,571 answers shorter, 474 now within twice Rubi's size (27,287 of 33,515, 81%; median
+  1.31 -> 1.26); specialized 1,639 shorter, 33 within twice (38,977); without parameters 20 shorter, 2 within twice
+  (6,879); none longer, solved unchanged (7,709, 40,902, 33,570), 0 wrong. CPU: symbolic 693 -> 718 s, specialized
+  364 -> 367 s, plain 41.1 -> 41.9 s.
 - **Odd trig integrands without letters by the derivative dividing** (default output): the CLI's sin/cos path also
   integrates an integrand odd in sin or cos by u = cos x or sin x (the parameter router's route over Q,
   `integrate_trig_odd_in_u`) and keeps that answer when shorter (checked; a refusal of the tan path answered this way

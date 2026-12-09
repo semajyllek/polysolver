@@ -264,7 +264,7 @@ provided b != 0
 if b = 0 and a != 0: x / a^3
 ```
 
-`--simplify` rewrites the answers shorter, in the forms Rubi uses: products folded into roots, polynomials in powers of a linear factor of the integrand, tan(x/2) written back in sin and cos, coefficients factored. Each rewrite is an exact identity, and each is also checked numerically before it is kept. It costs some time, so it is off by default:
+`--simplify` rewrites the answers shorter, in the forms Rubi uses: products folded into roots, polynomials in powers of a linear factor of the integrand, tan(x/2) written back in sin and cos, coefficients factored. Each rewrite is an exact identity, and each is also checked numerically before it is kept. It costs some time, so it is off by default, except the tan(x/2) rewrite, which is cheap and always on:
 
 ```console
 $ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12"

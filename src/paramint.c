@@ -9,6 +9,7 @@
 // form: c·ln|P| for deg P = 1, ln|P| plus atan or ln of a ratio for deg P = 2 (by the sign of the discriminant: two
 // cases unless it is a square or its sign is known), and κ·ln|P| when s_j = κ·P_j'; anything else is refused.
 #include "paramint.h"
+#include "answersimp.h"
 #include "paramexpr.h"
 #include "pfrac.h"
 #include "risch.h"
@@ -1062,6 +1063,7 @@ bool integrate_params(const Expr* e, const ParamAssumptions* assume, ParamIntegr
     const Expr* f = changed ? plain : e;
     bool ok = param_has_symbolic_bases(f) ? integrate_symbolic_bases(f, assume, out)   // B^V = exp(V·ln B)
                                           : integrate_params_top(f, assume, out);
+    if (ok) half_angle_param_integral(out);             // tan(H/2) parts in sin H, cos H when shorter
     free_expr(plain);
     return ok;
 }
