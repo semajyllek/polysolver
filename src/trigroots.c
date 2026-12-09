@@ -147,25 +147,59 @@ static Expr* written_product(const WrittenRoots* w) {
     return g;
 }
 
-// the terms without elliptic nodes summed as Σ q_i (one product of roots), into *sum and *first; false otherwise
-static bool algebraic_sum(const SumTerms* t, PFrac* sum, Monomial* first) {
-    bool any = false;
-    *sum = pq_const_si(0);
+// the answer's terms without elliptic nodes: the root terms Σ q_i (one product of roots, first's), the rational ones
+// R, and the rest (atan, ln) as they are
+typedef struct {
+    PFrac sum, rational;
+    Monomial first;
+    bool roots, rationals;
+    Expr* others;
+} Parts;
+
+static void parts_free(Parts* p) {
+    pq_free(&p->sum); pq_free(&p->rational);
+    if (p->roots) free_monomial(&p->first);
+    if (p->others) free_expr(p->others);
+}
+
+// a + b into a
+static void add_into(PFrac* a, const PFrac* b) {
+    PFrac next = pq_add(a, b, 1);
+    pq_free(a);
+    *a = next;
+}
+
+// the terms of t without elliptic nodes into p; false when two root terms have different roots
+static bool algebraic_parts(const SumTerms* t, Parts* p) {
+    *p = (Parts){ .sum = pq_const_si(0), .rational = pq_const_si(0), .roots = false, .rationals = false, .others = NULL };
     for (int i = 0; i < t->n; i++) {
         if (expr_has_elliptic(t->term[i])) continue;
         Monomial m = { .q = pq_const_si(t->sign[i]), .n = 0, .ok = true };
         split(t->term[i], &m, false);
-        bool fits = m.ok && m.n > 0 && (!any || same_roots(&m, first));
-        if (fits) {
-            PFrac next = pq_add(sum, &m.q, 1);
-            pq_free(sum); *sum = next;
+        if (m.ok && m.n == 0) { add_into(&p->rational, &m.q); p->rationals = true; free_monomial(&m); continue; }
+        if (!m.ok) {                                        // atan, ln: kept as written
+            Expr* e = expr_copy(t->term[i]);
+            p->others = expr_append_sum(p->others, t->sign[i] < 0 ? create_neg(e) : e);
+            free_monomial(&m);
+            continue;
         }
-        if (fits && !any) { *first = m; any = true; continue; }
-        free_monomial(&m);
-        if (!fits) { if (any) free_monomial(first); pq_free(sum); return false; }
+        if (p->roots && !same_roots(&m, &p->first)) { free_monomial(&m); return false; }
+        add_into(&p->sum, &m.q);
+        if (p->roots) free_monomial(&m);
+        else { p->first = m; p->roots = true; }
     }
-    if (!any) pq_free(sum);
-    return any;
+    return true;
+}
+
+// Σ q_i·ρ as S·Π sqrt(g_j) in sin A and cos A; NULL when ρ/Π sqrt(g_j) is not rational
+static Expr* root_part(const Parts* p, const WrittenRoots* w, int sign) {
+    PFrac k;
+    if (!root_ratio(&p->first, w, sign, &k)) return NULL;
+    PFrac S = pq_mul(&p->sum, &k);
+    pq_free(&k);
+    Expr* form = pq_is_zero(&S) ? NULL : half_angle_rational(&S, LETTER, w->tangent);
+    pq_free(&S);
+    return form ? create_mul(form, written_product(w)) : NULL;
 }
 
 // the elliptic terms at t = tan(A/2)
@@ -180,20 +214,45 @@ static Expr* elliptic_terms(const SumTerms* t, const WrittenRoots* w) {
     return out;
 }
 
+// p without its constant term
+static Expr* without_constant_term(const Polynomial* p) {
+    Polynomial* q = create_polynomial();
+    for (const Term* t = p->head; t; t = t->next) if (t->exponent > 0) add_term(q, &t->coeff, t->exponent);
+    return create_poly_expr(q);
+}
+
+// e without its summands free of x (an antiderivative's constants; e taken)
+static Expr* without_constants(Expr* e) {
+    SumTerms t = { .n = 0, .ok = true };
+    sum_terms_of(e, 1, &t);
+    if (!t.ok) return e;
+    Expr* out = NULL;
+    for (int i = 0; i < t.n; i++) {
+        if (!answer_has_x(t.term[i]) && !expr_has_elliptic(t.term[i])) continue;
+        Expr* c = t.term[i]->type == EXPR_POLY ? without_constant_term(t.term[i]->poly) : expr_copy(t.term[i]);
+        out = expr_append_sum(out, t.sign[i] < 0 ? create_neg(c) : c);
+    }
+    free_expr(e);
+    return out ? out : create_const(0);
+}
+
 Expr* answer_in_written_roots(const Expr* G, const WrittenRoots* w, int sign) {
     SumTerms t = { .n = 0, .ok = true };
     sum_terms_of(G, 1, &t);
-    PFrac sum, k;
-    Monomial first;
-    if (!t.ok || w->n == 0 || !algebraic_sum(&t, &sum, &first)) return NULL;
-    bool ok = root_ratio(&first, w, sign, &k);
-    free_monomial(&first);
-    if (!ok) { pq_free(&sum); return NULL; }
-    PFrac S = pq_mul(&sum, &k);
-    pq_free(&sum); pq_free(&k);
-    Expr* form = pq_is_zero(&S) ? NULL : half_angle_rational(&S, LETTER, w->tangent);
-    pq_free(&S);
-    if (!form) return NULL;
-    Expr* algebraic = create_mul(form, written_product(w)), *rest = elliptic_terms(&t, w);
-    return fold_surd_products(rest ? create_add(algebraic, rest) : algebraic);
+    Parts p;
+    if (!t.ok || w->n == 0 || !algebraic_parts(&t, &p)) { if (t.ok && w->n) parts_free(&p); return NULL; }
+    Expr* roots = p.roots ? root_part(&p, w, sign) : NULL;
+    Expr* rational = p.rationals && !pq_is_zero(&p.rational) ? half_angle_rational(&p.rational, LETTER, w->tangent) : NULL;
+    bool ok = (!p.roots || roots) && (!p.rationals || pq_is_zero(&p.rational) || rational) && (roots || rational);
+    Expr* out = NULL;
+    if (ok) {
+        Expr* others = p.others ? expr_subst_x(p.others, w->tangent) : NULL;
+        Expr* folded = others ? expr_inverses_folded(others) : NULL;
+        if (others) free_expr(others);
+        Expr* pieces[] = { roots, rational, folded, elliptic_terms(&t, w) };
+        for (int i = 0; i < 4; i++) if (pieces[i]) out = expr_append_sum(out, pieces[i]);
+        out = out ? without_constants(fold_surd_products(out)) : NULL;
+    } else { if (roots) free_expr(roots); if (rational) free_expr(rational); }
+    parts_free(&p);
+    return out;
 }

@@ -157,6 +157,7 @@
 #define expr_has_rootsum psi_expr_has_rootsum
 #define expr_has_sqrt psi_expr_has_sqrt
 #define expr_has_trig psi_expr_has_trig
+#define expr_inverses_folded psi_expr_inverses_folded
 #define expr_is_tan_ratio psi_expr_is_tan_ratio
 #define expr_lead psi_expr_lead
 #define expr_map_fractions psi_expr_map_fractions

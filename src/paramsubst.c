@@ -369,32 +369,10 @@ static Expr* t_expr(const Substitution* S) {
     return create_div(create_sin(h_expr(S->A, halves)), create_cos(h_expr(S->A, halves)));
 }
 
-// whether e is sin(u)/cos(u) (tan u), its u in *u
-static bool tan_of(const Expr* e, const Expr** u) {
-    if (e->type != EXPR_BINOP || e->binop.op != OP_DIV) return false;
-    const Expr *l = e->binop.left, *r = e->binop.right;
-    if (l->type != EXPR_SIN || r->type != EXPR_COS) return false;
-    char *a = expr_to_string(l->fn_arg), *b = expr_to_string(r->fn_arg);
-    bool same = strcmp(a, b) == 0;
-    free(a); free(b);
-    *u = l->fn_arg;
-    return same;
-}
-
-// e with ln(exp(u)) and atan(tan(u)) written u (each an antiderivative's term: d/dx atan(tan u) = u' wherever defined)
-static Expr* tidied(const Expr* e) {
-    const Expr* u = NULL;
-    if (e->type == EXPR_LN && e->ln_arg->type == EXPR_EXP) return expr_copy(e->ln_arg->fn_arg);
-    if (e->type == EXPR_ATAN && tan_of(e->fn_arg, &u)) return expr_copy(u);
-    if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, tidied(e->binop.left), tidied(e->binop.right));
-    if (e->type == EXPR_NEG) return create_neg(tidied(e->operand));
-    return expr_copy(e);
-}
-
 // every answer of r with t put back
 static void put_back(ParamIntegral* r, const Expr* t) {
     for (int i = 0; i < r->n_cases; i++) {
-        Expr* back = param_subst_x(r->cases[i].answer, t), *tidy = tidied(back);
+        Expr* back = param_subst_x(r->cases[i].answer, t), *tidy = expr_inverses_folded(back);
         free_expr(r->cases[i].answer); free_expr(back);
         r->cases[i].answer = tidy;
     }

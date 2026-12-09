@@ -626,6 +626,14 @@ static bool is_tan(const Expr* e) { return is_trig_ratio(e, EXPR_SIN, EXPR_COS);
 
 bool expr_is_tan_ratio(const Expr* e) { return is_tan(e) || is_trig_ratio(e, EXPR_COS, EXPR_SIN); }
 
+Expr* expr_inverses_folded(const Expr* e) {
+    if (e->type == EXPR_LN && e->ln_arg->type == EXPR_EXP) return expr_copy(e->ln_arg->fn_arg);
+    if (e->type == EXPR_ATAN && is_tan(e->fn_arg)) return expr_copy(e->fn_arg->binop.left->fn_arg);
+    if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, expr_inverses_folded(e->binop.left), expr_inverses_folded(e->binop.right));
+    if (e->type == EXPR_NEG) return create_neg(expr_inverses_folded(e->operand));
+    return expr_copy(e);
+}
+
 // emit a / b with minimal parenthesization
 static void emit_div(const Expr* left, const Expr* right, StrBuf* sb) {
     bool lp = is_sum(left);

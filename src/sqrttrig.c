@@ -421,7 +421,9 @@ Expr* integrate_trig_elliptic(const Expr* f, const char** why) {
         Expr* G = integrate_elliptic(h, why);
         if (G) {
             Expr* T = half_tangent(s.A);
-            out = fold_surd_products(expr_subst_x(G, T));
+            Expr* back = expr_subst_x(G, T);
+            out = fold_surd_products(expr_inverses_folded(back));      // atan(tan(A/2)) as A/2
+            free_expr(back);
             free_expr(T);
             if (!sqrt_agrees(out, f) || !agrees_in_every_quadrant(out, f, s.A)) { free_expr(out); out = NULL; *why = "internal check failed: the half-angle elliptic integral does not differentiate back"; }
             Expr* shorter = out ? in_written_roots(G, f, s.A, out) : NULL;

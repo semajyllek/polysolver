@@ -105,6 +105,8 @@ Expr* create_poly_expr(Polynomial* poly);
 Expr* create_rational_fn(Polynomial* num, Polynomial* den);
 Expr* create_ln(Expr* arg);
 Expr* expr_append_sum(Expr* acc, Expr* e);          // acc + e, e's terms spliced in; takes both, acc may be NULL
+// e with ln(exp(u)) and atan(tan(u)) written u (terms of an antiderivative: d/dx atan(tan u) = u' wherever defined)
+Expr* expr_inverses_folded(const Expr* e);
 Expr* create_atan(Expr* arg);
 Expr* create_exp(Expr* arg);
 Expr* create_sin(Expr* arg);

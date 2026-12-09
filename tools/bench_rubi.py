@@ -497,10 +497,14 @@ def our_size(out):
     return max(leaf_count(cs.to_sympy(l)) for l in answer_lines(out))
 
 
+UNEVALUATED = re.compile(r"\b(Unintegrable|CannotIntegrate|Int|Integrate)\[")   # Rubi gave the integral back
+
+
 def rubi_size(answer):
-    """The leaf count of Rubi's answer (SymPy's Mathematica parser); None when it does not read."""
+    """The leaf count of Rubi's answer (SymPy's Mathematica parser); None when it does not read or is unevaluated
+    (Unintegrable[...] is no antiderivative to compare with)."""
     from sympy.parsing.mathematica import parse_mathematica
-    if "If[" in answer or not answer.strip() or answer.strip() == "0":
+    if "If[" in answer or not answer.strip() or answer.strip() == "0" or UNEVALUATED.search(answer):
         return None
     return leaf_count(parse_mathematica(answer))
 
@@ -670,9 +674,11 @@ def size_lines(rows):
         return []
     ratios = sorted(a / b for a, b in pairs)
     within = sum(1 for q in ratios if q <= SIZE_RATIO)
+    unevaluated = sum(1 for r in rows if r.get("verdict") == "solved" and UNEVALUATED.search(r.get("answer", "")))
+    left_out = f" {unevaluated} solved where Rubi's answer is unevaluated (Unintegrable[...]) are left out." if unevaluated else ""
     return [f"Answer size (leaf count beside Rubi's, {len(pairs)} solved answers where both read): {within} within "
             f"{SIZE_RATIO} times Rubi's ({100 * within / len(pairs):.0f}%), {len(pairs) - within} larger; median ratio "
-            f"{ratios[len(ratios) // 2]:.2f}. A case split counts its largest case.", ""]
+            f"{ratios[len(ratios) // 2]:.2f}. A case split counts its largest case.{left_out}", ""]
 
 
 def refusal_reasons(rows, top=8):

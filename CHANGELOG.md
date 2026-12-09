@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Trig elliptic answers with their rational terms in sin and cos** (default output): the rewrite of a half-angle
+  answer into sin A, cos A and the integrand's roots (`trigroots.c`) gave up on any term without a root, leaving the
+  whole answer in tan(A/2); now the rational terms are summed and rewritten in sin and cos too, an atan or ln term is
+  put back as written, atan(tan(u)) becomes u (`expr_inverses_folded`, shared with `paramsubst.c`; also on the
+  plain path) and constants are dropped: `sin(5 + 7*x)*(2 + 3/sqrt(sin(5 + 7*x)) + 5*sin(5 + 7*x))` has `- 2/7 *
+  cos(7x + 5) - 5/14 * cos(7x + 5) * sin(7x + 5) + 5/2x`, not a quartic in tan(7/2x + 5/2) and atan(tan(7/2x + 5/2)).
+  30 specialized and 8 symbolic elliptic answers shorter, none longer. The benchmark leaves out answer sizes where
+  Rubi's answer is unevaluated (`Unintegrable[...]`, 103 specialized rows, 65 of them counted over twice before),
+  and says how many.
+
 - **Signs printed once** (output only): a negation of a term that already prints with a minus drops it (`--b * x`
   was printed for -(-b·x), `the part --1/3 * sin(...)` in notes), a factor's leading minus moves to the front of its
   product (`x * -1/2` is `-x * 1/2`, `-1 * -sqrt(2)` is `sqrt(2)`), and a negated term that still starts with a minus
