@@ -40,6 +40,13 @@ static double complex poly_value(const Polynomial* poly, double complex x) {
     return sum;
 }
 
+// u with an imaginary part of rounding size (or a signed zero) made +0, so a function on its cut takes one side however
+// u was reached: C's −(3 + 0i) = −3 − 0i, (−2)·(a + 0i) for a < 0, or tan(x/2)² through complex sin/cos (−1e-31i)
+// would give csqrt and cpow −i·sqrt(3), the other branch
+static double complex on_principal_side(double complex u) {
+    return fabs(cimag(u)) <= 1e-12 * fabs(creal(u)) ? CMPLX(creal(u), 0.0) : u;   // rounding's imaginary part too
+}
+
 // b^k for an integer k by repeated products (cpow's logarithm would blur signs)
 static double complex integer_power(double complex b, long k) {
     double complex r = 1, f = k < 0 ? 1 / b : b;
@@ -62,7 +69,7 @@ static double complex power_value(const Expr* e, const Point* p, bool* ok) {
     }
     double complex k = eval(r, p, ok);
     if (b == 0) { if (creal(k) <= 0) *ok = false; return 0; }
-    return cpow(b, k);
+    return cpow(on_principal_side(b), k);
 }
 
 static double complex binop_value(const Expr* e, const Point* p, bool* ok) {
@@ -88,7 +95,7 @@ static double complex trig_value(const Expr* e) {
 }
 
 static double complex function_value(const Expr* e, const Point* p, bool* ok) {
-    double complex u = eval(e->fn_arg, p, ok);
+    double complex u = on_principal_side(eval(e->fn_arg, p, ok));   // one branch however the argument was reached
     switch (e->type) {
         case EXPR_SQRT: return csqrt(u);
         case EXPR_EXP: return cexp(u);

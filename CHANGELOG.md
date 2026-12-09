@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Numeric check on one branch** (`answercheck.c`): the complex evaluator behind `--simplify`'s check, the default
+  half-angle rewrite, and the letter cases' `integral_agrees` now treats an argument's rounding-sized or signed-zero
+  imaginary part as +0 before sqrt, powers and the other functions (`on_principal_side`). C's −(3 + 0i) = −3 − 0i,
+  (−2)·(a + 0i) for a < 0 and tan(x/2)² through complex sin/cos had sent radicands on the cut to the other root, so
+  correct answers failed the check. Parameters symbolic: 14 more solved (33,584; `sqrt(cos(a+b*x))/sqrt(sin(a+b*x))`,
+  `sqrt(tan(c+d*x))/sqrt(-2+3*tan(c+d*x))`, the (c·sec)^p·(d·csc)^q family; each checked numerically at letters
+  satisfying its cases), 776 answers shorter (half-angle rewrites under roots no longer refused), 55 now within twice
+  Rubi's size (27,354 of 33,529, 82%; median 1.25); none longer, 0 wrong; the other two tables unchanged row for row.
 - **tan(x/2) answers in sin and cos by default** (default output): `--simplify`'s half-angle rule (`answertrig.c`)
   now also runs without the flag, on every case of a parameter integral (`half_angle_param_integral`) and on the CLI's
   Risch answers (`half_angle_answer`), kept when shorter and checked numerically as before. Only for a true half
