@@ -22,6 +22,8 @@ Expr* answer_read_back(const Expr* e);
 
 // whether new and old differ by a constant on the domain, by d/dx(new − old) at sample points (answercheck.c)
 bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d);
+// the same, a disagreement excused only when both neighbours agree (a sign change can hide behind one)
+bool same_antiderivative_strict(const Expr* old, const Expr* new, const SimplifyDomain* d);
 // F' = f on the domain at sample points where f is real: 1 when they agree, 0 when no parameter values satisfy the
 // domain (an impossible case), −1 at a disagreement or too few points (answercheck.c)
 int  integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d);
@@ -35,5 +37,8 @@ void  simplify_param_integral(ParamIntegral* r, const Expr* integrand);
 // then equal cases merged; a parameter-free answer the same way (a new expression)
 void  half_angle_param_integral(ParamIntegral* r);
 Expr* half_angle_answer(const Expr* F);
+// sqrt(B) written sqrt(A)/R (A/B = R²) or R/sqrt(A) (A·B = R²) in F when that is shorter and checked, NULL otherwise
+// (answerroots.c)
+Expr* root_signs_written(const Expr* F, const SimplifyDomain* d);
 
 #endif

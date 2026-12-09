@@ -215,30 +215,51 @@ static int compare_once(const Expr* old, const Expr* new, const Point* p, double
     return fabs(s.difference) <= tolerance ? 1 : -1;
 }
 
+// two antiderivatives compared, and how a disagreement may be excused
+typedef struct {
+    const Expr* old;
+    const Expr* new;
+    bool strict;
+} Comparison;
+
 // at x, a disagreement retested at two neighbours: next to a high pole the answers' terms cancel from 1e20 down,
-// and double rounding alone exceeds the tolerance (80-digit values agree there); a point with an agreeing neighbour
-// is skipped (0), and a wrong rewrite disagrees at all three (−1)
-static int compare_at(const Expr* old, const Expr* new, const Point* p, double x) {
-    int c = compare_once(old, new, p, x);
-    if (c >= 0) return c;
-    return compare_once(old, new, p, x + 0.37) > 0 || compare_once(old, new, p, x - 0.37) > 0 ? 0 : -1;
+// and double rounding alone exceeds the tolerance (80-digit values agree there); the point is skipped (0) when a
+// neighbour agrees, or under strict when both do, and a wrong rewrite disagrees at all three (−1). One agreeing
+// neighbour lets through a rewrite wrong on a whole side of a sign change (x/sqrt(x²) at x = 0, the other neighbour
+// wrong or not real): the root signs, which the check alone makes right, ask for both
+static int compare_at(const Comparison* c, const Point* p, double x) {
+    int here = compare_once(c->old, c->new, p, x);
+    if (here >= 0) return here;
+    bool right = compare_once(c->old, c->new, p, x + 0.37) > 0, left = compare_once(c->old, c->new, p, x - 0.37) > 0;
+    return (c->strict ? right && left : right || left) ? 0 : -1;
 }
 
 static const double XS[] = { -2.71, -1.37, -0.61, -0.23, 0.17, 0.53, 1.19, 1.83, 2.47, 3.31 };
 
-bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d) {
+// whether the comparison agrees at enough points of the domain, none disagreeing
+static bool agrees(const Comparison* c, const SimplifyDomain* d) {
     unsigned state = 12345u;
     int agreed = 0;
     for (int s = 0; s < PARAM_SETS; s++) {
         Point p = { 0 };
         if (!choose_parameters(&p, d, &state)) break;
         for (size_t i = 0; i < sizeof XS / sizeof XS[0]; i++) {
-            int c = compare_at(old, new, &p, XS[i]);
-            if (c < 0) return false;
-            agreed += c;
+            int here = compare_at(c, &p, XS[i]);
+            if (here < 0) return false;
+            agreed += here;
         }
     }
     return agreed >= WANT_POINTS;
+}
+
+bool same_antiderivative(const Expr* old, const Expr* new, const SimplifyDomain* d) {
+    Comparison c = { old, new, false };
+    return agrees(&c, d);
+}
+
+bool same_antiderivative_strict(const Expr* old, const Expr* new, const SimplifyDomain* d) {
+    Comparison c = { old, new, true };
+    return agrees(&c, d);
 }
 
 // --- an antiderivative against its integrand ---

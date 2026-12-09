@@ -602,6 +602,7 @@
 #define root_log_part psi_root_log_part
 #define root_part psi_root_part
 #define root_set_free psi_root_set_free
+#define root_signs_written psi_root_signs_written
 #define rootsum_map_terms psi_rootsum_map_terms
 #define rootsum_real_form psi_rootsum_real_form
 #define rt_chain psi_rt_chain
@@ -615,6 +616,7 @@
 #define rule_log_roots psi_rule_log_roots
 #define rule_products psi_rule_products
 #define same_antiderivative psi_same_antiderivative
+#define same_antiderivative_strict psi_same_antiderivative_strict
 #define sb_append psi_sb_append
 #define sb_append_owned psi_sb_append_owned
 #define sb_appendf psi_sb_appendf

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **One root where two differ by a sign** (default output, `answerroots.c`): two square roots of an answer whose
+  radicands have a square ratio or product, A/B = R² (or A·B = R²), make σ = sqrt(A)/(R·sqrt(B)) a locally constant
+  ±1, which the integrators leave in front of terms odd in sqrt(B). sqrt(B) is then written sqrt(A)/R (or R/sqrt(A)),
+  each plain part reduced by s² = A to P + s·Q, and half angles written in sin and cos once on the result; tried only
+  toward the root that occurs more often and only when the answer is even in sqrt(B) (sqrt(B) negated: the same
+  antiderivative, an identity in the letters), kept when shorter and checked by a stricter numeric check
+  (`same_antiderivative_strict`: a disagreeing point is excused only when both neighbours agree; with one, 26 answers
+  swapped the wrong way passed). `sin(a+b*x)*(d/cos(a+b*x))^(3/2)` is `2*d / b * sqrt(d / cos(b*x + a))`, Rubi's
+  (was `cos(b*x + a) * sqrt(d / cos(b*x + a)) / sqrt(d * cos(b*x + a)) * 2*d^2 / (b * sqrt(d * cos(b*x + a)))`).
+  Parameters symbolic: 597 answers shorter, 193 now within twice Rubi's size (27,547 of 33,529, 82%; median 1.25),
+  13 longer by SymPy's count (by 3 to 29 leaves, where SymPy cancels x·(1/x) inside the old form), every verdict
+  unchanged (33,584 solved), 0 wrong, CPU 712 -> 741 s; the other two tables unchanged row for row. Every case and
+  special-value line of the 919 changed answers was differentiated at three letter sets satisfying it: none wrong. Also: a half-angle term with unit coefficient prints `tan(u)`, not `tan(u) * 1`.
 - **Numeric check on one branch** (`answercheck.c`): the complex evaluator behind `--simplify`'s check, the default
   half-angle rewrite, and the letter cases' `integral_agrees` now treats an argument's rounding-sized or signed-zero
   imaginary part as +0 before sqrt, powers and the other functions (`on_principal_side`). C's −(3 + 0i) = −3 − 0i,

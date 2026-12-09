@@ -2235,6 +2235,19 @@ static void test_reg_param_mobius_roots(void) {
     printf("  test_reg_param_mobius_roots PASSED (3 answers, 1 refused)\n");
 }
 
+// two roots whose radicands differ by a square (answerroots.c): sqrt(B) written sqrt(A)/R, only toward the root that
+// occurs more often, under the strict check; the c < 0 case once swapped the wrong way (σ = x·sqrt(c·x² + b)/
+// sqrt(c·x⁴ + b·x²) dropped as if it were 1, wrong for x < 0)
+static void test_reg_param_root_signs(void) {
+    char* sec = param_integral_str("sin(a + b*x)*(d/cos(a + b*x))^(3/2)", NULL);
+    assert(sec && strstr(sec, "2*d / b * sqrt(d / cos(b*x + a))"));
+    free(sec);
+    char* quartic = param_integral_str("1/sqrt(b*x^2 + c*x^4)", NULL);
+    assert(quartic && strstr(quartic, "if c < 0 and b > 0: ln(abs((sqrt(c*x^4 + b*x^2) / x - sqrt(b)) / x)) / sqrt(b)"));
+    free(quartic);
+    printf("  test_reg_param_root_signs PASSED (2 answers)\n");
+}
+
 // exp(k·acosh L) as (L + sqrt(L − 1)·sqrt(L + 1))^k (principal branches: −sqrt(L² − 1) for L <= −1), exp(k·asinh L)
 // for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
 static void test_reg_param_exp_inverse(void) {
@@ -5760,6 +5773,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_chebyshev);
     RUN(test_reg_param_odd_in_u);
     RUN(test_reg_param_mobius_roots);
+    RUN(test_reg_param_root_signs);
     RUN(test_reg_param_exp_inverse);
     RUN(test_reg_param_undefined_specials);
     RUN(test_reg_answer_cost_and_check);

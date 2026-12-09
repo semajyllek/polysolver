@@ -165,7 +165,10 @@ static Expr* by_half_tangent(const MPoly* q, const MPoly* e, int sign, const Hal
     MPoly one = mv_const_si(1), c = mv_times_power(&one, 'x', 1), side = mv_add(&one, &c, sign), q1 = mv_mul(q, &side);
     const Expr* u = h->u;
     Expr* factor = sign > 0 ? expr_copy(h->tangent) : create_div(create_cos(expr_copy(u)), create_sin(expr_copy(u)));
-    Expr* rest = term_in_cos(&q1, e, 0, h, cos_h), *out = sign > 0 ? create_mul(factor, rest) : create_mul(rest, factor);   // a / tan(u)
+    Expr* rest = term_in_cos(&q1, e, 0, h, cos_h), *out;
+    bool minus = rest->type == EXPR_NEG, unit = (minus ? rest->operand : rest)->type == EXPR_CONST && rat_is_one(&(minus ? rest->operand : rest)->constant);
+    if (unit) { free_expr(rest); out = minus ? create_neg(factor) : factor; }   // tan(u), not tan(u) * 1
+    else out = sign > 0 ? create_mul(factor, rest) : create_mul(rest, factor);   // a / tan(u)
     mv_free(&one); mv_free(&c); mv_free(&side); mv_free(&q1);
     return out;
 }
