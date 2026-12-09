@@ -276,11 +276,6 @@ $ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12" --simplify
 provided a*b != 0
 
 $ ./polysolver integrate "1/cos(f*x)*(1-2/cos(f*x)^2)"
-(-2 * tan(1/2*f*x)^3 - 2 * tan(1/2*f*x)) / (f * (tan(1/2*f*x)^2 - 1)^2)
-provided f != 0
-if f = 0: -x
-
-$ ./polysolver integrate "1/cos(f*x)*(1-2/cos(f*x)^2)" --simplify
 -sin(f*x) / (f * cos(f*x)^2)
 provided f != 0
 if f = 0: -x

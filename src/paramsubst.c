@@ -14,6 +14,7 @@
 // (a linear radicand), paramquad.c (a quadratic one) or paramsqfree.c (ratios of quadratics under tan(H/2):
 // a + a·sec(H) = 2a/(1 − t²)); roots that are all half-angle squares are left to paramhalf.c.
 #include "paramint.h"
+#include "ellcollect.h"
 #include "paramexpr.h"
 #include "pfrac.h"
 #include <stdlib.h>
@@ -378,6 +379,135 @@ static void put_back(ParamIntegral* r, const Expr* t) {
     }
 }
 
+// u² − 1 for u = cos H, sin H, cosh H (−sin², −cos², sinh²), u² + 1 for sinh H (cosh²): w and its sign as a square
+static MPoly square_of_other(const Substitution* S, int* sign) {
+    MPoly u = mv_var('x'), one = mv_const_si(1), out;
+    MPoly u2 = mv_mul(&u, &u);
+    out = mv_add(&u2, &one, S->kind == SUB_SINH ? 1 : -1);
+    *sign = S->kind == SUB_COS || S->kind == SUB_SIN ? -1 : 1;
+    mv_free(&u); mv_free(&u2); mv_free(&one);
+    return out;
+}
+
+// how often w divides p, p divided by it in place
+static int divide_out(MPoly* p, const MPoly* w) {
+    int k = 0;
+    MPoly q;
+    while (!mv_is_zero(p) && mv_divexact(p, w, &q)) { mv_free(p); *p = q; k++; }
+    return k;
+}
+
+// whether u² ∓ 1 divides r's numerator or denominator
+static bool has_other_square(const PFrac* r, const Substitution* S) {
+    int sign;
+    MPoly w = square_of_other(S, &sign), q;
+    bool found = false;
+    for (int side = 0; side < 2 && !found; side++) {
+        const MPoly* p = side ? &r->den : &r->num;
+        if (!mv_is_const(p) && mv_divexact(p, &w, &q)) { found = true; mv_free(&q); }
+    }
+    mv_free(&w);
+    return found;
+}
+
+// the other function (sin H for u = cos H, ...)
+static Expr* other_function(const Substitution* S) {
+    Expr* h = h_expr(S->A, 1);
+    switch (S->kind) {
+        case SUB_COS: return create_sin(h);
+        case SUB_SIN: return create_cos(h);
+        default: {                                       // cosh, sinh as exponentials
+            Expr* plus = create_exp(h), *minus = create_exp(create_neg(expr_copy(h)));
+            return create_div(S->kind == SUB_COSH ? create_sub(plus, minus) : create_add(plus, minus), create_const(2));
+        }
+    }
+}
+
+// r with t put back
+static Expr* back_in_x(const PFrac* r, const Expr* t) {
+    PFrac* copy = malloc(sizeof(PFrac));
+    *copy = pq_copy(r);
+    Expr* body = create_pfrac(copy), *back = param_subst_x(body, t);
+    free_expr(body);
+    return back;
+}
+
+// one side (a numerator or denominator) with t put back
+static Expr* side_back(const MPoly* p, const Expr* t) {
+    PFrac r = pq_from_mp(mv_copy(p));
+    Expr* out = back_in_x(&r, t);
+    pq_free(&r);
+    return out;
+}
+
+// r = N/D in u with t put back, the factors w = u² ∓ 1 of N and D written as powers of the other function z (w = ±z²)
+static Expr* rational_back(const PFrac* r, const Substitution* S, const Expr* t) {
+    int sign;
+    MPoly w = square_of_other(S, &sign), num = mv_copy(&r->num), den = mv_copy(&r->den);
+    int m = divide_out(&num, &w) - divide_out(&den, &w);
+    mv_free(&w);
+    PFrac rest;
+    pq_make(num, den, &rest);
+    if (m == 0) { Expr* out = back_in_x(&rest, t); pq_free(&rest); return out; }
+    Expr* top = side_back(&rest.num, t), *bottom = mv_is_const(&rest.den) ? NULL : side_back(&rest.den, t);
+    pq_free(&rest);
+    Expr* z = create_pow(other_function(S), create_const(2 * (m < 0 ? -m : m)));
+    if (m > 0) top = create_mul(top, z);
+    else bottom = bottom ? create_mul(bottom, z) : z;   // N/(D·z^(2|m|)): -sin(f*x)/(f*cos(f*x)^2)
+    Expr* out = bottom ? create_div(top, bottom) : top;
+    return sign < 0 && (m % 2 != 0) ? create_neg(out) : out;
+}
+
+// ln|r| with t put back: the factors w = ±z² of r as 2·m·ln|z|, the rest ln|r'|
+static Expr* log_back(const PFrac* r, const Substitution* S, const Expr* t) {
+    int sign;
+    MPoly w = square_of_other(S, &sign), num = mv_copy(&r->num), den = mv_copy(&r->den);
+    int m = divide_out(&num, &w) - divide_out(&den, &w);
+    mv_free(&w);
+    PFrac* rest = malloc(sizeof(PFrac));
+    pq_make(num, den, rest);
+    bool unit = !pq_has_x(rest);                        // ln of a constant: dropped
+    Expr* body = create_pfrac(rest), *out = NULL;
+    if (!unit) { Expr* back = param_subst_x(body, t); out = create_ln(back); }
+    free_expr(body);
+    if (m == 0) return out ? out : create_const(0);
+    Expr* z = create_mul(create_const(2 * m), create_ln(other_function(S)));
+    return out ? create_add(out, z) : z;
+}
+
+// an answer in u with t put back, its rational nodes through rational_back
+static Expr* answer_back(const Expr* e, const Substitution* S, const Expr* t) {
+    PFrac r;
+    const char* why = NULL;
+    if (param_to_pfrac(e, &r, &why)) {                  // a rational subtree with a factor u² ∓ 1: one fraction
+        Expr* out = has_other_square(&r, S) ? rational_back(&r, S, t) : NULL;
+        pq_free(&r);
+        if (out) return out;
+        Expr* back = param_subst_x(e, t);               // else as the integrator wrote it (its factored denominators)
+        return back;
+    }
+    if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, answer_back(e->binop.left, S, t), answer_back(e->binop.right, S, t));
+    if (e->type == EXPR_NEG) return create_neg(answer_back(e->operand, S, t));
+    if (e->type == EXPR_LN && param_to_pfrac(e->ln_arg, &r, &why)) {
+        Expr* out = has_other_square(&r, S) ? log_back(&r, S, t) : NULL;
+        pq_free(&r);
+        if (out) return out;
+    }
+    Expr* back = param_subst_x(e, t), *tidy = expr_inverses_folded(back);
+    free_expr(back);
+    return tidy;
+}
+
+// every answer of r in u with t put back, u² ∓ 1 as the other function squared
+static void put_back_in_u(ParamIntegral* r, const Substitution* S, const Expr* t) {
+    if (is_hyperbolic(S)) { put_back(r, t); return; }  // cosh² as exponentials is no shorter
+    for (int i = 0; i < r->n_cases; i++) {
+        Expr* back = answer_back(r->cases[i].answer, S, t);
+        free_expr(r->cases[i].answer);
+        r->cases[i].answer = back;
+    }
+}
+
 // --- the substitution ---
 
 // f·dx/dt in t for the substitution, false when some part does not convert (or f is not even for tan(H))
@@ -687,7 +817,7 @@ static bool substituted_in_u(const Substitution* S, const Problem* pr, ParamInte
     if (!g) { out->reason = "the integrand is not odd in sin or cos"; return false; }
     bool ok = integrate_params_generic(g, pr->assume, out);
     free_expr(g);
-    if (ok) { Expr* t = t_expr(S); put_back(out, t); free_expr(t); }
+    if (ok) { Expr* t = t_expr(S); put_back_in_u(out, S, t); free_expr(t); }
     return ok;
 }
 
@@ -737,6 +867,44 @@ static bool rational_in_u(Substitution* S, const Problem* pr, ParamIntegral* out
     return ok;
 }
 
+// the leaf count of r's largest case
+static int largest_case_cost(const ParamIntegral* r) {
+    int most = 0;
+    for (int i = 0; i < r->n_cases; i++) { int c = elliptic_answer_cost(r->cases[i].answer); if (c > most) most = c; }
+    return most;
+}
+
+// u = cos H, then sin H, for a trig integrand odd in the other function (R(u)·du, as Rubi's derivative-divides rule):
+// a rational integral half the degree of tan(H/2)'s; false, out cleared, when neither applies
+static bool odd_in_u(Substitution* S, const Problem* pr, ParamIntegral* out) {
+    bool found = false;
+    *out = (ParamIntegral){ 0 };
+    for (SubKind k = SUB_COS; k <= SUB_SIN; k++) {
+        S->kind = k;
+        Expr* g = integrand_in_u(S, pr->e);
+        if (!g) continue;
+        free_expr(g);
+        ParamIntegral r = { 0 };
+        if (!substituted(S, pr, &r)) { free_param_integral(&r); continue; }
+        if (found && largest_case_cost(&r) >= largest_case_cost(out)) { free_param_integral(&r); continue; }
+        if (found) free_param_integral(out);
+        *out = r;                                       // both odd (sin·cos): the shorter
+        found = true;
+    }
+    return found;
+}
+
+// the t routes' answer (tan H, else tan(H/2)) in place of out when its largest case is shorter
+static void shorter_t_route(const Substitution* S0, const Problem* pr, ParamIntegral* out) {
+    Substitution S = *S0;
+    ParamIntegral r = { 0 };
+    S.kind = SUB_TAN;
+    bool ok = substituted(&S, pr, &r);
+    if (!ok) { free_param_integral(&r); r = (ParamIntegral){ 0 }; S.kind = SUB_HALF; ok = substituted(&S, pr, &r); }
+    if (ok && largest_case_cost(&r) < largest_case_cost(out)) { free_param_integral(out); *out = r; return; }
+    free_param_integral(&r);
+}
+
 bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     Arguments A = { .has_line = false, .why = NULL };
     rat_init(&A.step);
@@ -745,8 +913,11 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
     if (!A.why && A.has_line && !(A.has_exp && A.has_trig)) {
         Substitution S = { &A, A.has_exp ? SUB_EXP : SUB_TAN, param_spare_letter(e) };
         Problem pr = { e, assume };
-        if (S.kind == SUB_TAN && S.z) ok = substituted(&S, &pr, out);
-        bool roots = param_has_root(e);                   // with roots: u = cos H, then u = sin H (odd integrands)
+        bool roots = param_has_root(e);
+        if (S.kind == SUB_TAN && S.z && !roots && odd_in_u(&S, &pr, out)) { ok = true; shorter_t_route(&S, &pr, out); }   // the derivative divides
+        if (!ok) S.kind = A.has_exp ? SUB_EXP : SUB_TAN;
+        if (!ok && S.kind == SUB_TAN && S.z) ok = substituted(&S, &pr, out);
+        // with roots: u = cos H, then u = sin H (odd integrands)
         for (SubKind k = SUB_COS; !ok && roots && S.z && k <= SUB_SIN && A.has_trig; k++) { *out = (ParamIntegral){ 0 }; S.kind = k; ok = substituted(&S, &pr, out); }
         if (!ok && A.has_trig) { *out = (ParamIntegral){ 0 }; S.kind = SUB_HALF; }
         if (!ok) ok = substituted(&S, &pr, out);

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Odd trig integrands with letters by the derivative dividing** (default output): an integrand odd in sin H or cos H
+  is integrated in u = cos H or sin H first (`paramsubst.c`, Rubi's rule), a rational integral of half the degree in
+  tan(H/2); with both u (sin·cos) and the t route the shortest answer is kept, and a factor u² − 1 is put back as
+  −sin² or −cos², in logs too. `cos(x)/(a^2 - b^2*sin(x)^2)` is two logs of b·sin x ± a (400 leaves before, through
+  tan(x/2)), `1/tan(a+b*x)` is `ln(abs(sin(b*x + a))) / b`, `1/cos(f*x)*(1-2/cos(f*x)^2)` is `-sin(f*x) / (f *
+  cos(f*x)^2)` without --simplify. Parameters symbolic: 1,492 answers shorter, 751 of them now within twice Rubi's
+  size (26,812 of 33,515, 80%; median 1.36 → 1.31), 7 longer (none past twice), solved unchanged (33,570), 0 wrong.
+
 - **Trig elliptic answers with their rational terms in sin and cos** (default output): the rewrite of a half-angle
   answer into sin A, cos A and the integrand's roots (`trigroots.c`) gave up on any term without a root, leaving the
   whole answer in tan(A/2); now the rational terms are summed and rewritten in sin and cos too, an atan or ln term is

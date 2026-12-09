@@ -2198,8 +2198,8 @@ static void test_reg_param_chebyshev(void) {
     printf("  test_reg_param_chebyshev PASSED (3 answers, 1 refused)\n");
 }
 
-// no roots, a denominator of degree >= 3 in t = tan: u = cos H or sin H for integrands odd in the other function, the
-// divisors' images in u as hints (a binomial or an even quartic in u)
+// no roots: u = cos H or sin H first for integrands odd in the other function (the shorter of the two, and of the t
+// routes), u² − 1 put back as −sin² or −cos²; the divisors' images in u as hints (a binomial or an even quartic in u)
 static void test_reg_param_odd_in_u(void) {
     char* quartic = param_integral_str("sin(x)^5/(a - b*sin(x)^4)", NULL);          // u = cos: an even quartic
     assert(quartic && strstr(quartic, "1 / b * cos(x)") && strstr(quartic, "sqrt(4*a / b)"));
@@ -2208,7 +2208,14 @@ static void test_reg_param_odd_in_u(void) {
     assert(cubic && strstr(cubic, "ln(abs(sin(x) + 1))") && strstr(cubic, "(a / b)^(1/3)"));
     free(cubic);
     assert(!param_integral_str("1/(a + b*cos(x)^6)", NULL));                         // even: degree 6 in tan
-    printf("  test_reg_param_odd_in_u PASSED (2 answers, 1 refused)\n");
+    expect_str(param_integral_str("1/tan(a+b*x)", NULL), "ln(abs(sin(b*x + a))) / b\nprovided b != 0");   // u first
+    char* odd = param_integral_str("cos(x)/(a^2 - b^2*sin(x)^2)", NULL);            // not tan(x/2): u = sin x
+    assert(odd && strstr(odd, "ln(abs(b * sin(x) + a)) / (2*a*b)") && !strstr(odd, "tan("));
+    free(odd);
+    char* squared = param_integral_str("1/cos(f*x)*(1-2/cos(f*x)^2)", NULL);        // u² − 1 back as −cos²
+    assert(squared && strstr(squared, "-sin(f*x) / (f * cos(f*x)^2)"));
+    free(squared);
+    printf("  test_reg_param_odd_in_u PASSED (5 answers, 1 refused)\n");
 }
 
 // roots of a Möbius fraction (order >= 3) by u = L^(1/N), x rational in u, the answer grouped as Σ A(x)·L^(e/N);
@@ -2337,7 +2344,7 @@ static void test_reg_param_tan_roots(void) {
 // first), x = 1/w makes sin(a + b/x²) one of w²; the arguments written in x again
 static void test_reg_param_moved_x(void) {
     char* shifted = param_integral_str("x*tan(a + b*x + c*x^2) + (b*tan(a + b*x + c*x^2))/(2*c)", NULL);
-    assert(shifted && strstr(shifted, "ln(abs(tan(c*x^2 + b*x + a)^2 + 1)) / (4*c)") && strstr(shifted, "provided c != 0"));
+    assert(shifted && strstr(shifted, "-ln(abs(cos(c*x^2 + b*x + a))) / (2*c)") && strstr(shifted, "provided c != 0"));
     free(shifted);
     char* inverted = param_integral_str("cos(a + b/x)/x^3", NULL);
     assert(inverted && strstr(inverted, "-1 / b^2 * cos((a*x + b) / x) - 1 / (b*x) * sin((a*x + b) / x)"));
