@@ -18,6 +18,9 @@
 #include "residue.h"
 #include "expsum.h"
 #include "tanfield.h"
+#include "algsqrt.h"
+#include "ellcollect.h"
+#include "paramint.h"
 #include "rischk1.h"
 #include "risch2.h"
 #include "numbase.h"
@@ -775,6 +778,18 @@ static bool use_expsum(const Expr* f, const ExpForm* F) {
     return expr_has_trig(f) || (F->unsupported && !expr_has_ln(f));
 }
 
+// r, or the derivative-divides answer in u = cos H or sin H (an integrand odd in the other function) when r refused
+// or is longer: tan(x/2) answers of sec·tan are rational in cos x (checked; a proof stays)
+static RischResult shorter_in_u(const Expr* f, RischResult r) {
+    if (r.status != RISCH_OK && r.status != RISCH_UNSUPPORTED) return r;
+    Expr* u = NULL;
+    if (!integrate_trig_odd_in_u(f, &u)) return r;
+    bool better = sqrt_agrees(u, f) && (r.status != RISCH_OK || elliptic_answer_cost(u) < elliptic_answer_cost(r.result));
+    if (!better) { free_expr(u); return r; }
+    if (r.result) free_expr(r.result);
+    return (RischResult){ .status = RISCH_OK, .result = u, .reason = NULL };
+}
+
 RischResult integrate_exp(const Expr* f) {
     if (expr_has_param(f)) return failure(RISCH_UNSUPPORTED, PARAMS_NOT_YET);
     RischResult inverse;
@@ -782,7 +797,7 @@ RischResult integrate_exp(const Expr* f) {
     if (expr_has_numeric_power(f)) return integrate_numeric_base(f);   // 13^(2 + 3x): θ = β^w over Q(ln β)(x)
     RischResult inverted;
     if (integrate_inverted(f, &inverted)) return inverted;   // exp(a + b/(x - c)^k): u = 1/(x - c)
-    if (expr_has_trig(f)) return integrate_trig(f);
+    if (expr_has_trig(f)) return shorter_in_u(f, integrate_trig(f));
     ExpForm F = exp_form(f);
     if (use_expsum(f, &F)) {
         RischResult r = integrate_expsum(f);

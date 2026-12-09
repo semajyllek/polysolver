@@ -4153,7 +4153,8 @@ static void test_prop_integrate_tower2(void) {
 }
 
 // denominators in sin/cos: θ = tan(x) (Bioche) or tan(x/2); normal part, polynomial part
-// (p1·θ = c·D(ln(1 + θ²))) and special part (expsum), each with answers and proofs
+// (p1·θ = c·D(ln(1 + θ²))) and special part (expsum), each with answers and proofs; an integrand odd in sin or cos
+// also by u = cos x or sin x (paramsubst.c), that answer kept when shorter
 static void test_reg_integrate_tan(void) {
     const char* ok[][2] = {
         { "tan(x)", "-ln(abs(cos(x)))" },                                 // p1 = 1: -ln|cos|
@@ -4175,6 +4176,9 @@ static void test_reg_integrate_tan(void) {
         { "(1+cos(x))/(x+sin(x))", "ln(abs(x + sin(x)))" },
         { "1/(2+sin(-x))", "2/3 * sqrt(3) * atan(1/3 * sqrt(3) * (2 * tan(1/2x) - 1))" }, // sin(-x) = -sin(x)
         { "sin(-x)/(2+cos(x))", "ln(abs(2 + cos(x)))" },
+        { "tan(x)*(1/cos(x))^3", "1/3 / (cos(x)^3)" },                  // odd in sin: u = cos x, shorter than tan(x/2)
+        { "sin(x)^3/cos(x)^4", "-(cos(x)^2 - 1/3) / (cos(x)^3)" },
+        { "-2*cos(x)/((2*sin(x) + 1)^2 + 1)", "-atan(2 * sin(x) + 1)" }, // u = sin x, not two atans of cubics
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);

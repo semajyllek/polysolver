@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Odd trig integrands without letters by the derivative dividing** (default output): the CLI's sin/cos path also
+  integrates an integrand odd in sin or cos by u = cos x or sin x (the parameter router's route over Q,
+  `integrate_trig_odd_in_u`) and keeps that answer when shorter (checked; a refusal of the tan path answered this way
+  too). `tan(x)*(1/cos(x))^3` is `1/3 / (cos(x)^3)` (a sextic in tan(x/2) before), `sin(x)^3/cos(x)^4` is
+  `-(cos(x)^2 - 1/3) / (cos(x)^3)`, `-2*cos(x)/((2*sin(x) + 1)^2 + 1)` is `-atan(2 * sin(x) + 1)`. Without parameters
+  143 answers shorter, 51 now within twice Rubi's size (6,877 of 7,597, 91%); specialized 1,077 shorter, 105 within
+  twice (38,944 of 40,146, median 0.59); none longer, solved unchanged, 0 wrong.
+
 - **Odd trig integrands with letters by the derivative dividing** (default output): an integrand odd in sin H or cos H
   is integrated in u = cos H or sin H first (`paramsubst.c`, Rubi's rule), a rational integral of half the degree in
   tan(H/2); with both u (sin·cos) and the t route the shortest answer is kept, and a factor u² − 1 is put back as

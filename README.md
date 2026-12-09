@@ -572,7 +572,7 @@ $ ./polysolver integrate "exp(x)*sin(2x)"
 1/5 * exp(x) * sin(2x) - 2/5 * exp(x) * cos(2x)
 
 $ ./polysolver integrate "sin(x)^3*cos(x)^2"
--1/8 * cos(x) - 1/48 * cos(3x) + 1/80 * cos(5x)
+1/5 * cos(x)^5 - 1/3 * cos(x)^3
 
 $ ./polysolver integrate "tan(x)"
 -ln(abs(cos(x)))

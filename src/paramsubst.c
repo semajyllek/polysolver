@@ -935,3 +935,21 @@ bool integrate_substituted(const Expr* e, const ParamAssumptions* assume, ParamI
     rat_clear(&A.step);
     return ok;
 }
+
+bool integrate_trig_odd_in_u(const Expr* e, Expr** answer) {
+    Arguments A = { .has_line = false, .why = NULL };
+    rat_init(&A.step);
+    collect(&A, e);
+    bool ok = false;
+    if (!A.why && A.has_line && A.has_trig && !A.has_exp && !param_has_root(e)) {
+        Substitution S = { &A, SUB_TAN, param_spare_letter(e) };
+        Problem pr = { e, NULL };
+        ParamIntegral r = { 0 };
+        ok = S.z && odd_in_u(&S, &pr, &r) && r.n_cases == 1 && r.n_specials == 0;
+        if (ok) *answer = expr_copy(r.cases[0].answer);
+        free_param_integral(&r);
+    }
+    if (A.has_line) pq_free(&A.line);
+    rat_clear(&A.step);
+    return ok;
+}
