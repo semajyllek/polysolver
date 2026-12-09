@@ -1,13 +1,13 @@
 # Rubi benchmark
 
-polysolver 0.1.0 (bbb871c) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
+polysolver 0.1.0 (effe56c) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --sympy 1000`.
 
 *ours* counts the problems in our input language (variable x, no symbolic parameters, floats or I). *solved* answers differentiate back to the integrand at 30 digits; *nonelementary* are proofs that Rubi's answer (in special functions) agrees with; *wrong* and *wrong-nonelementary* are bugs; *unsupported* is an honest refusal; *rejected* is input the parser or simplifier does not take (such as 2^x). *real-nowhere* integrands (such as sqrt(-9-4x^2)) are not judged: an answer can hold on one side of a branch point only. *nonelementary-unconfirmed* are proofs where Rubi also gave up. answered % counts solved and both non-elementary verdicts.
 
 | group | problems | ours | solved | nonelementary | nonelementary-unconfirmed | unsupported | rejected | timeout | wrong | wrong-nonelementary | real-nowhere | unchecked | answered % | CPU s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0 Independent test suites / Apostol Problems | 175 | 138 | 131 | 0 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 0.4 |
-| 0 Independent test suites / Bondarenko Problems | 35 | 34 | 18 | 10 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.1 |
+| 0 Independent test suites / Bondarenko Problems | 35 | 34 | 18 | 10 | 0 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.2 |
 | 0 Independent test suites / Bronstein Problems | 14 | 14 | 9 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 79 | 0.0 |
 | 0 Independent test suites / Charlwood Problems | 50 | 50 | 41 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 82 | 0.2 |
 | 0 Independent test suites / Hearn Problems | 284 | 173 | 156 | 8 | 1 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 95 | 0.6 |
@@ -18,17 +18,18 @@ polysolver 0.1.0 (bbb871c) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s
 | 0 Independent test suites / Timofeev Problems | 705 | 551 | 485 | 9 | 0 | 56 | 0 | 0 | 0 | 0 | 1 | 0 | 90 | 2.1 |
 | 0 Independent test suites / Welz Problems | 99 | 59 | 39 | 1 | 0 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 68 | 4.2 |
 | 0 Independent test suites / Wester Problems | 9 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 5359 | 4988 | 150 | 0 | 221 | 0 | 0 | 0 | 0 | 0 | 0 | 96 | 24.7 |
+| 1 Algebraic functions | 25876 | 5359 | 4988 | 150 | 0 | 221 | 0 | 0 | 0 | 0 | 0 | 0 | 96 | 25.3 |
 | 2 Exponentials | 965 | 142 | 94 | 13 | 3 | 32 | 0 | 0 | 0 | 0 | 0 | 0 | 77 | 0.4 |
 | 3 Logarithms | 3088 | 119 | 81 | 14 | 5 | 19 | 0 | 0 | 0 | 0 | 0 | 0 | 84 | 0.4 |
-| 4 Trig functions | 22634 | 691 | 585 | 18 | 8 | 80 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 3.0 |
+| 4 Trig functions | 22634 | 691 | 585 | 18 | 8 | 80 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 3.1 |
 | 5 Inverse trig functions | 4630 | 122 | 84 | 20 | 0 | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 85 | 0.5 |
-| 6 Hyperbolic functions | 5079 | 521 | 435 | 16 | 6 | 64 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 2.0 |
+| 6 Hyperbolic functions | 5079 | 521 | 435 | 16 | 6 | 64 | 0 | 0 | 0 | 0 | 0 | 0 | 88 | 2.1 |
 | 7 Inverse hyperbolic functions | 6581 | 175 | 125 | 17 | 4 | 29 | 0 | 0 | 0 | 0 | 0 | 0 | 83 | 0.8 |
 | 8 Special functions | 1949 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0.0 |
-| **all** | 72678 | 8603 | 7709 | 279 | 27 | 587 | 0 | 0 | 0 | 0 | 1 | 0 | 93 | 41.1 |
+| **all** | 72678 | 8603 | 7709 | 279 | 27 | 587 | 0 | 0 | 0 | 0 | 1 | 0 | 93 | 41.9 |
 
-Answer size (leaf count beside Rubi's, 7597 solved answers where both read): 6877 within 2 times Rubi's (91%), 720 larger; median ratio 1.00. A case split counts its largest case.
+Answer size (leaf count beside Rubi's, 7597 solved answers where both read): 6879 within 2 times Rubi's (91%), 718 larger; median ratio 1.00. A case split counts its largest case.
+
 
 ## Beside SymPy 1.14.0 (seeded sample of 1000, 20 s CPU each for SymPy)
 
