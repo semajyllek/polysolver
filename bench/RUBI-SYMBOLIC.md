@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters symbolic
 
-polysolver 0.1.0 (3bf9892) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
+polysolver 0.1.0 (6dc498a) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
 
 This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* counts the distinct integrands left. An answer is judged at two specializations (all parameters positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must differentiate back to the specialized integrand at 30 digits.
 
@@ -20,23 +20,23 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 | 0 Independent test suites / Timofeev Problems | 705 | 105 | 87 | 0 | 0 | 17 | 0 | 0 | 0 | 0 | 1 | 0 | 83 | 0.4 |
 | 0 Independent test suites / Welz Problems | 99 | 30 | 12 | 0 | 0 | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 40 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 17507 | 14703 | 0 | 0 | 2758 | 0 | 29 | 0 | 0 | 14 | 3 | 84 | 478.9 |
-| 2 Exponentials | 965 | 234 | 83 | 0 | 0 | 151 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 0.8 |
-| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 2.2 |
-| 4 Trig functions | 22634 | 17653 | 12066 | 0 | 0 | 5489 | 0 | 4 | 0 | 0 | 94 | 0 | 68 | 166.8 |
-| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 15.0 |
-| 6 Hyperbolic functions | 5079 | 3760 | 2342 | 0 | 0 | 1412 | 0 | 0 | 0 | 0 | 6 | 0 | 62 | 23.3 |
-| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 23.7 |
+| 1 Algebraic functions | 25876 | 17507 | 14727 | 0 | 0 | 2734 | 0 | 29 | 0 | 0 | 14 | 3 | 84 | 464.0 |
+| 2 Exponentials | 965 | 234 | 83 | 0 | 0 | 151 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 0.9 |
+| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 2.5 |
+| 4 Trig functions | 22634 | 17653 | 12066 | 0 | 0 | 5489 | 0 | 4 | 0 | 0 | 94 | 0 | 68 | 165.0 |
+| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 14.9 |
+| 6 Hyperbolic functions | 5079 | 3760 | 2342 | 0 | 0 | 1412 | 0 | 0 | 0 | 0 | 6 | 0 | 62 | 23.1 |
+| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 23.0 |
 | 8 Special functions | 1949 | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 49287 | 33546 | 0 | 0 | 15457 | 9 | 33 | 0 | 0 | 239 | 3 | 68 | 711.7 |
+| **all** | 72678 | 49287 | 33570 | 0 | 0 | 15433 | 9 | 33 | 0 | 0 | 239 | 3 | 68 | 694.3 |
 
-Answer size (leaf count beside Rubi's, 33491 solved answers where both read): 26036 within 2 times Rubi's (78%), 7455 larger; median ratio 1.36. A case split counts its largest case.
+Answer size (leaf count beside Rubi's, 33515 solved answers where both read): 26061 within 2 times Rubi's (78%), 7454 larger; median ratio 1.36. A case split counts its largest case.
 
 Most common refusals:
 
 - 3909: Error: could not integrate expression: functions together with parameters are not supported yet (only rational functions in x and the parameters).
 - 2772: Error: could not integrate expression: functions together with the square root of a quadratic (with parameters).
-- 2108: Error: could not integrate expression: a root of an expression that is not linear in x (with parameters).
+- 2084: Error: could not integrate expression: a root of an expression that is not linear in x (with parameters).
 - 1867: Error: could not integrate expression: exponents must be integers (at most N in size) when there are parameters.
 - 1500: Error: could not integrate expression: an inverse function to a power other than N, or in a denominator, whose cofactors do not integrate algebraicall
 - 1206: Error: could not integrate expression: x outside exp, sin and cos.
