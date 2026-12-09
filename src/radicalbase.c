@@ -1,5 +1,6 @@
 // Cube and fourth roots of one base (radicalbase.h): w = L^(1/N) turns f·dx into an integrand with square roots only.
 #include "radicalbase.h"
+#include "ellcollect.h"
 #include "elliptic.h"
 #include "algsqrt.h"
 #include "sqrtfield.h"
@@ -335,41 +336,70 @@ static bool in_u(const Expr* e, Half* out) {
     }
 }
 
-// the slot of a factor √(c·x²) (c > 0) of a term (through products, numerators, negations), into c; NULL otherwise
-static Expr** abs_x_slot(Expr** e, Rational* c) {
-    Expr* n = *e;
-    if (n->type == EXPR_SQRT && n->fn_arg->type == EXPR_POLY) {
-        const Polynomial* p = n->fn_arg->poly;
-        bool ok = p->head && !p->head->next && p->head->exponent == 2 && mpq_sgn(p->head->coeff.val) > 0;
-        if (ok) rat_set(c, &p->head->coeff);
-        return ok ? e : NULL;
+// sign(x)·n for n = √(c·x^(2j)) or (c·x^(2j))^q (c > 0) an odd power k of |x|: c^q·x^k; NULL for other n
+static Expr* signed_abs_x(const Expr* n) {
+    bool rt = n->type == EXPR_SQRT, pw = n->type == EXPR_BINOP && n->binop.op == OP_POW;
+    const Expr* base = rt ? n->fn_arg : pw ? n->binop.left : NULL;
+    if (!base || base->type != EXPR_POLY) return NULL;
+    const Polynomial* p = base->poly;
+    if (!p->head || p->head->next || p->head->exponent % 2 != 0 || mpq_sgn(p->head->coeff.val) <= 0) return NULL;
+    Rational q, k;
+    rat_init(&q);
+    if (rt) rat_set_si(&q, 1, 2);
+    else if (!sqf_constant_of(n->binop.right, &q)) { rat_clear(&q); return NULL; }
+    k = rat_from_si(p->head->exponent, 1);
+    rat_mul(&k, &k, &q);
+    Expr* out = NULL;
+    if (mpz_cmp_ui(mpq_denref(k.val), 1) == 0 && mpz_odd_p(mpq_numref(k.val))) {
+        out = w_power(mpz_get_si(mpq_numref(k.val)));
+        if (!rat_is_one(&p->head->coeff)) out = create_mul(create_pow(create_const_rat(&p->head->coeff), create_const_rat(&q)), out);
     }
-    if (n->type == EXPR_NEG) return abs_x_slot(&n->operand, c);
-    if (n->type != EXPR_BINOP || (n->binop.op != OP_MUL && n->binop.op != OP_DIV)) return NULL;
-    Expr** s = abs_x_slot(&n->binop.left, c);
-    return s || n->binop.op == OP_DIV ? s : abs_x_slot(&n->binop.right, c);
+    rat_clear(&q); rat_clear(&k);
+    return out;
 }
 
-// e times sign(x), term by term: √(c·x²)·sign(x) = √c·x, any other term times x/√(x²) (e taken)
-static Expr* times_sign_of_x(Expr* e) {
-    if (e->type == EXPR_BINOP && (e->binop.op == OP_ADD || e->binop.op == OP_SUB)) {
-        e->binop.left = times_sign_of_x(e->binop.left);
-        e->binop.right = times_sign_of_x(e->binop.right);
-        return e;
+// the slot of an odd power of |x| in a term, through products, quotients, negations and the odd functions asin, atan,
+// F, E and Π of their amplitude (sign(x)·g(|x|·h) = g(x·h) for odd g), with its signed replacement; NULL otherwise
+static Expr** odd_x_slot(Expr** e, Expr** replacement) {
+    Expr* n = *e;
+    if ((*replacement = signed_abs_x(n))) return e;
+    switch (n->type) {
+        case EXPR_NEG: return odd_x_slot(&n->operand, replacement);
+        case EXPR_ASIN: case EXPR_ATAN: return odd_x_slot(&n->fn_arg, replacement);
+        case EXPR_ELLIPTIC_F: case EXPR_ELLIPTIC_E: case EXPR_ELLIPTIC_PI: return odd_x_slot(&n->elliptic.phi, replacement);
+        case EXPR_BINOP:
+            if (n->binop.op != OP_MUL && n->binop.op != OP_DIV) return NULL;
+            Expr** s = odd_x_slot(&n->binop.left, replacement);
+            return s ? s : odd_x_slot(&n->binop.right, replacement);
+        default: return NULL;
     }
-    Rational c;
-    rat_init(&c);
-    Expr** slot = abs_x_slot(&e, &c);
-    Rational one = rat_from_si(1, 1);
-    Polynomial* x = create_polynomial(), *x2 = create_polynomial();
-    add_term(x, &one, 1); add_term(x2, &one, 2);
-    if (slot) {
-        free_expr(*slot);
-        *slot = create_mul(create_sqrt(create_const_rat(&c)), create_poly_expr(poly_copy(x)));
-    } else e = create_mul(create_div(create_poly_expr(poly_copy(x)), create_sqrt(create_poly_expr(poly_copy(x2)))), e);
-    free_polynomial(x); free_polynomial(x2);
-    rat_clear(&c); rat_clear(&one);
-    return e;
+}
+
+// a term (sign applied) times sign(x) when it has an odd power of |x|, else NULL (term taken either way when taken)
+static Expr* signed_term(const Expr* term, int sign) {
+    Expr* e = expr_copy(term), *replacement = NULL;
+    Expr** slot = odd_x_slot(&e, &replacement);
+    if (!slot) { free_expr(e); return NULL; }
+    free_expr(*slot);
+    *slot = replacement;
+    return sign < 0 ? create_neg(e) : e;
+}
+
+// e times sign(x): the terms with an odd power of |x| made signed, the rest times one x/√(x²) (e taken)
+static Expr* times_sign_of_x(Expr* e) {
+    SumTerms t = { .n = 0, .ok = true };
+    sum_terms_of(e, 1, &t);
+    if (!t.ok) return create_mul(create_div(w_power(1), create_sqrt(w_power(2))), e);
+    Expr* kept = NULL, *rest = NULL;
+    for (int i = 0; i < t.n; i++) {
+        Expr* s = signed_term(t.term[i], t.sign[i]);
+        if (s) { kept = expr_append_sum(kept, s); continue; }
+        Expr* c = expr_copy(t.term[i]);
+        rest = expr_append_sum(rest, t.sign[i] < 0 ? create_neg(c) : c);
+    }
+    free_expr(e);
+    if (rest) kept = expr_append_sum(kept, create_mul(create_div(w_power(1), create_sqrt(w_power(2))), rest));
+    return kept ? kept : create_const(0);
 }
 
 // num(X)/den(X) for the polynomial X in ctx, as one reduced polynomial or fraction

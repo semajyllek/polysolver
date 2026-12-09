@@ -31,6 +31,8 @@
 #include "surdfold.h"
 #include "radicalbase.h"
 #include "answerrules.h"
+#include "binomreduce.h"
+#include "ellcollect.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -1962,7 +1964,7 @@ static bool covers_principal_domain(const Expr* F, const Expr* f) {
     return principal == 0;
 }
 
-Expr* integrate_elliptic(const Expr* f, const char** why) {
+static Expr* integrate_elliptic_direct(const Expr* f, const char** why) {
     const char* quarter = NULL;                 // cube and fourth roots of one base: w = L^(1/N) first
     Expr* F = integrate_radical_base(f, &quarter);
     if (F || quarter) { if (quarter) *why = quarter; return F; }
@@ -1984,6 +1986,27 @@ Expr* integrate_elliptic(const Expr* f, const char** why) {
     if (L) free_polynomial(L);
     split_free(&sp);
     return F;
+}
+
+static int reducing = 0;                        // inside a binomial reduction: its members are not reduced again
+
+// ∫ g for a member of a binomial's class
+static Expr* member_integral(const Expr* g) {
+    const char* why = NULL;
+    return integrate_elliptic(g, &why);
+}
+
+// the direct answer, or Chebyshev's reduction to the class member whose answer is shortest when that is shorter
+Expr* integrate_elliptic(const Expr* f, const char** why) {
+    Expr* F = integrate_elliptic_direct(f, why);
+    if (reducing) return F;
+    reducing++;
+    Expr* R = binomial_reduced(f, member_integral);
+    reducing--;
+    if (!R) return F;
+    if (F && elliptic_answer_cost(F) <= elliptic_answer_cost(R)) { free_expr(R); return F; }
+    if (F) free_expr(F);
+    return R;
 }
 
 static Expr* integrate_elliptic_inner(const Expr* f, const char** why) {

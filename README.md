@@ -461,7 +461,7 @@ $ ./polysolver integrate "x^5*(2+3*x^4)^(1/4)"
 note: no elementary antiderivative: the part x^5 * (2 + 3 * x^4)^(1/4) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
 
 $ ./polysolver integrate "(5+7*x)^(1/3)/sqrt(2+3*x)"
-2/35 * sqrt(7) * (7x + 5)^(1/3) * sqrt(21x + 14) + 2/105 * 28588707^(1/12) * elliptic_f(2 * atan(1/3 * 3^(3/4) * sqrt(3^(1/3) * (7x + 5)^(1/3) - 1)), 1/2 - 1/4 * sqrt(3))
+2/5 * (7x + 5)^(1/3) * sqrt(3x + 2) + 2/105 * 28588707^(1/12) * elliptic_f(2 * atan(1/3 * 3^(3/4) * sqrt(3^(1/3) * (7x + 5)^(1/3) - 1)), 1/2 - 1/4 * sqrt(3))
 
 $ ./polysolver integrate "1/sqrt(cos(x))"
 2 * elliptic_f(asin(tan(1/2x)), -1)

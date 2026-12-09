@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Binomial elliptic answers reduced to one class member** (default output): ∫ c·x^m·(a + b·x^n)^p is also written
+  G + c0·∫ x^m0·B^p0 for the member of its class whose answer is shortest (`binomreduce.c`: Chebyshev's recurrences as
+  one linear system over Q, exact), as Rubi does: `x^2*(1+x^4)^(3/4)` is `(1/6x^7 + 5/12x^3) / ((x^4 + 1)^(1/4)) - 1/4
+  * (-(elliptic_f(asin(x / ((x^4 + 1)^(1/4))), -1)) + elliptic_e(…))`. In the u = x² route the sign of x goes into a
+  term's odd power of |x| or its odd amplitude (sign(x)·F(asin(|x|·h)) = F(asin(x·h))), the other terms under one
+  x/sqrt(x²). Of the elliptic answers in the three Rubi tables 677 are shorter and none longer; symbolic ones over
+  twice Rubi's size 89 → 78 of 2,144 (median 1.03 → 0.99), specialized 58 → 54. Bench tables not rerun (sizes
+  measured on every elliptic row); the elliptic crosschecks and the branch audit of all 6,026 answers 0 wrong.
+
 - **Letter answers with their algebraic parts joined** (default output): with letters, each letter group brought its
   own algebraic part, the same roots repeated per coefficient; these terms are now one fraction (`algcollect.c`: roots
   and functions as spare letters, one fraction in x and the letters, written back nested by atom), kept only when at

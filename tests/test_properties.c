@@ -1350,8 +1350,16 @@ static void assert_elliptic_printed(const char* text, Expr* (*route)(const Expr*
 // short forms of elliptic answers: the half-angle algebraic part in sin, cos and the integrand's own root, its odd part
 // through tan(x/2) (trigroots.c); Legendre's p/x² outside a biquadratic's roots; with letters each elliptic node once,
 // its letter coefficients summed (ellcollect.c), and the sign factor t/sqrt(t²) put back as x/sqrt(x²) (tputback.c);
-// surds of fourth powers halved (paramletters.c) and the groups' algebraic parts as one fraction (algcollect.c)
+// surds of fourth powers halved (paramletters.c) and the groups' algebraic parts as one fraction (algcollect.c);
+// binomials reduced to the class member with the shortest answer (binomreduce.c), sign(x) taken into an odd power of
+// |x| or an odd amplitude, the other terms under one x/sqrt(x²) (radicalbase.c)
 static void test_reg_elliptic_short_forms(void) {
+    assert_elliptic_printed("x^2*(1+x^4)^(3/4)", integrate_elliptic,
+        "(1/6x^7 + 5/12x^3) / ((x^4 + 1)^(1/4)) - 1/4 * (-(elliptic_f(asin(x / ((x^4 + 1)^(1/4))), -1)) + elliptic_e(asin(x / ((x^4 + 1)^(1/4))), -1))");
+    assert_elliptic_printed("1/(1-x^2)^(1/4)", integrate_elliptic,
+        "x * (2 * elliptic_f(asin((-x^2 + 1)^(1/4)), -1) - 2 * elliptic_e(asin((-x^2 + 1)^(1/4)), -1)) / sqrt(x^2)");
+    assert_elliptic_printed("x/(2+3*x^3)^(5/2)", integrate_elliptic,
+        "(5/54x^5 + 8/81x^2) / (x^3 + 2/3) / sqrt(3x^3 + 2) - 5/108 * (2/3 * 12^(1/3) * sqrt(3x^3 + 2) / (12^(1/3) * x + 2 + 2 * sqrt(3)) + (-1/3 * 12^(1/12) + 1/3 * 8748^(1/12)) * elliptic_f(2 * atan(1/3 * 3^(3/4) * sqrt(1/2 * 12^(1/3) * x + 1)), 1/2 + 1/4 * sqrt(3)) - 2/3 * 8748^(1/12) * elliptic_e(2 * atan(1/3 * 3^(3/4) * sqrt(1/2 * 12^(1/3) * x + 1)), 1/2 + 1/4 * sqrt(3)))");
     assert_elliptic_printed("cos(x)^(5/2)", integrate_trig_elliptic,
         "tan(1/2x) * (2/5 * cos(x)^2 + 2/5 * cos(x) + 6/5) * sqrt(cos(x)) - 6/5 * elliptic_f(asin(tan(1/2x)), -1) + 6/5 * elliptic_e(asin(tan(1/2x)), -1)");
     assert_elliptic_printed("sqrt(-cos(x))", integrate_trig_elliptic,

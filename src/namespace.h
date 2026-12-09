@@ -47,6 +47,7 @@
 #define answer_split psi_answer_split
 #define answer_times psi_answer_times
 #define approx_complex_roots psi_approx_complex_roots
+#define binomial_reduced psi_binomial_reduced
 #define c_solve_rde psi_c_solve_rde
 #define canonicalize ps_canonicalize
 #define cf_atan psi_cf_atan
