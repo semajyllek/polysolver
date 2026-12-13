@@ -106,7 +106,9 @@ void  answer_merge(ParamAnswer* a, ParamAnswer* from);                         /
 
 // --- shared by paramint.c and paramexp.c ---
 
-bool param_special_allowed(void);                // special functions in answers: only for the integrand as given
+bool param_special_allowed(void);
+// whether e surely divides by zero somewhere: a zero divisor, zero to a negative power, ln(0)
+bool param_surely_undefined(const Expr* e);                // special functions in answers: only for the integrand as given
 
 struct PFrac;
 // ∫ f dx for f in K(x) added to a (e: the integrand as written, for the factors it shows); NULL, or why not

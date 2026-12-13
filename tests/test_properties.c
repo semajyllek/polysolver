@@ -2326,7 +2326,7 @@ static char* simplified_integral_str(const char* f) {
     assert(e && parse_assumptions("", &assume, &why));
     char* s = NULL;
     if (integrate_params(e, &assume, &r)) {
-        simplify_param_integral(&r, e);
+        simplify_param_integral(&r, e, NULL);
         s = param_integral_to_string(&r);
         free_param_integral(&r);
     }
@@ -2359,7 +2359,11 @@ static void test_reg_answer_simplify(void) {
     free(root);
     char* base = simplified_integral_str("(a + b*x)^1*(c + d*x)^3");               // powers of a linear base
     assert(base && strstr(base, "(d*x + c)^5") && strstr(base, "(d*x + c)^4"));
+    assert(strstr(base, "provided d != 0") && strstr(base, "if d = 0: "));       // it divides by the slope: d = 0 apart
     free(base);
+    expect_str(simplified_integral_str("(a + b*x)^3/x^5"),                        // one product of two bases' powers
+               "-(b*x + a)^4 / (4*a * x^4)\nprovided a != 0\nif a = 0: -b^3 / x");
+    expect_str(simplified_integral_str("(c + d*x)^5"), "1/6 / d * (d*x + c)^6\nprovided d != 0\nif d = 0: c^5*x");
     expect_str(simplified_integral_str("(1/cos(z + f*x))^1*(1 - 2*(1/cos(z + f*x))^2)"),   // tan(H/2) back in sin, cos
                "-sin(f*x + z) / (f * cos(f*x + z)^2)\nprovided f != 0");
     char* laurent = simplified_integral_str("(c + d*x)^10/(a + b*x)^4");          // joined, in powers of a + b·x

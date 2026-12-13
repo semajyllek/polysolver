@@ -97,6 +97,7 @@ static void collect_bases(RuleContext* c, const Expr* e) {
 RuleContext rule_context(const Expr* integrand) {
     RuleContext c = { .n_bases = 0 };
     if (integrand) collect_bases(&c, integrand);
+    c.two_bases = integrand && answer_two_base_integrand(integrand, &c);
     return c;
 }
 
@@ -398,6 +399,13 @@ Expr* answer_in_powers(const PFrac* f, const PFrac* base) {
     return out ? out : create_const(0);
 }
 
+bool answer_slope_known(const PFrac* base, const RuleContext* c) {
+    MPoly r = mv_coeff(&base->num, 'x', 1);
+    bool known = mv_is_const(&r) || answer_known_nonzero(&r, c->nonzero, c->n_nonzero);
+    mv_free(&r);
+    return known;
+}
+
 // a polynomial part (degree >= 2 in x, a denominator free of x) in powers of the base that prints shortest
 static Expr* polynomial_node(const Expr* e, const RuleContext* c) {
     PFrac f;                                            // a fraction node with parameters, or a POLY / RATIONAL_FN without
@@ -407,7 +415,7 @@ static Expr* polynomial_node(const Expr* e, const RuleContext* c) {
     Expr* best = NULL;
     int cost = answer_cost(e);
     for (int i = 0; i < c->n_bases; i++) {
-        Expr* t = answer_in_powers(&f, &c->bases[i]);
+        Expr* t = answer_slope_known(&c->bases[i], c) ? answer_in_powers(&f, &c->bases[i]) : NULL;   // it divides by the slope
         if (!t) continue;
         int n = answer_cost(t);
         if (n < cost) { if (best) free_expr(best); best = t; cost = n; }
@@ -448,10 +456,11 @@ static int split_sum(const Expr* e, int sign, PFrac* total, Expr** rest) {
 static Expr* shortest_form(const PFrac* f, const RuleContext* c) {
     Expr* best = param_expr(pq_copy(f));
     int cost = answer_cost(best);
-    Expr* candidates[MAX_BASES + 1];
+    Expr* candidates[MAX_BASES + 2];
     int n = 0;
     candidates[n++] = answer_factored(f);
-    for (int i = 0; i < c->n_bases; i++) candidates[n++] = answer_in_powers(f, &c->bases[i]);
+    candidates[n++] = answer_two_bases(f, c);
+    for (int i = 0; i < c->n_bases; i++) candidates[n++] = answer_slope_known(&c->bases[i], c) ? answer_in_powers(f, &c->bases[i]) : NULL;
     for (int i = 0; i < n; i++) {
         if (!candidates[i]) continue;
         int k = answer_cost(candidates[i]);

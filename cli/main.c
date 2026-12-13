@@ -234,7 +234,7 @@ static int integrate_with_params(Expr* raw, const char* assumptions) {
     if (!parse_assumptions(assumptions ? assumptions : "", &assume, &why)) fprintf(stderr, "Error: %s.\n", why);
     else if (!integrate_params(raw, &assume, &r)) fprintf(stderr, "Error: could not integrate expression: %s.\n", r.reason);
     else {
-        if (simplify_answers) simplify_param_integral(&r, raw);
+        if (simplify_answers) simplify_param_integral(&r, raw, &assume);
         char* s = param_integral_to_string(&r);
         printf("%s\n", s);
         free(s);

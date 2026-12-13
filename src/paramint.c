@@ -850,16 +850,16 @@ static bool surely_zero(const Expr* e) {
 
 // whether e surely divides by zero somewhere: a zero divisor, zero to a negative power, ln(0) (an integrand at a
 // special value can be undefined for every x: sqrt(d + e·x)/sqrt(c·(d² − e²x²)) at d = e = 0)
-static bool surely_undefined(const Expr* e) {
+bool param_surely_undefined(const Expr* e) {
     switch (e->type) {
         case EXPR_BINOP:
             if (e->binop.op == OP_DIV && surely_zero(e->binop.right)) return true;
             if (e->binop.op == OP_POW && exponent_sign(e->binop.right) < 0 && surely_zero(e->binop.left)) return true;
-            return surely_undefined(e->binop.left) || surely_undefined(e->binop.right);
-        case EXPR_NEG: return surely_undefined(e->operand);
-        case EXPR_LN: return surely_zero(e->ln_arg) || surely_undefined(e->ln_arg);
+            return param_surely_undefined(e->binop.left) || param_surely_undefined(e->binop.right);
+        case EXPR_NEG: return param_surely_undefined(e->operand);
+        case EXPR_LN: return surely_zero(e->ln_arg) || param_surely_undefined(e->ln_arg);
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return surely_undefined(e->fn_arg);
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: return param_surely_undefined(e->fn_arg);
         default: return false;
     }
 }
@@ -868,7 +868,7 @@ static bool surely_undefined(const Expr* e) {
 static void add_special(ParamIntegral* out, const Problem* pr, const ParamSpecial* at) {
     const Level* level = pr->level;
     Expr* f = param_substitute(pr->e, at->letter, &at->value);
-    if (f && surely_undefined(f)) { free_expr(f); return; }
+    if (f && param_surely_undefined(f)) { free_expr(f); return; }
     ParamIntegral sub;
     Level next = { level->assume, level->depth + 1 };
     bool ok = f && integrate_at(f, &next, &sub);

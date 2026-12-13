@@ -6,7 +6,7 @@ component with its own tests, **L** spans several components or needs a new algo
 When an item ships, it moves to [CHANGELOG.md](CHANGELOG.md).
 
 Counts in brackets are from the Rubi benchmark ([bench/RUBI.md](bench/RUBI.md)): how many of its
-problems in our input language each item would unblock, out of 634 not answered today.
+problems in our input language each item would unblock, out of 588 not answered today.
 
 ## First: reach and trust
 
@@ -20,8 +20,8 @@ depend on, the languages most users work in, and integrals they can actually sta
    client. Nothing comparable exists for JavaScript.
 4. **Symbolic parameters and several variables (L).** Stages 1 and 2 are done: parameters in `simplify`,
     `differentiate` and rational integration over K = Q(a, b, ...), with answers in cases by sign, `--assume`,
-    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 17,434 of 49,287 distinct
-    integrands with their parameters kept, 0 wrong, 33 timeouts). Roots of one linear expression (stage 4a) and one
+    and conditions such as a ≠ 0 ([bench/RUBI-SYMBOLIC.md](bench/RUBI-SYMBOLIC.md): 33,584 of 49,287 distinct
+    integrands solved with their parameters kept, 0 wrong, 33 timeouts). Roots of one linear expression (stage 4a) and one
     square root of a quadratic (stage 4b: Euler's substitutions after a reduction to simple poles) are done. Left
     from 4b: 33 timeouts, mostly sparse gcds of high degree in 6 or more letters that Brown's dense modular gcd
     (`mpolymod.c`) declines (Zippel's sparse interpolation, M); 9,178 have functions with the square root of a quadratic; several square roots that normalize to one squarefree
@@ -39,11 +39,11 @@ depend on, the languages most users work in, and integrals they can actually sta
     numerators printed factored (`(a*g - b*f)^2`), and definite integrals. For users, this is
     the largest single gap: 63,851 of Rubi's 72,678 problems have parameters (and some more are
     outside our language for other reasons: floats, I, special functions). `tools/bench_rubi.py --params` runs them with one integer specialization
-    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 35,411 solved, 14,367
-    proved, 0 wrong. Of its 6,816 misses, 2,137 are inverse trig and hyperbolic functions (item 21a); of the rest, 1,110 are a square root with exp, ln, sin or cos that no map
-    takes (item 7), 2,588 fractional powers, nested roots or elliptic radicands (items 10, 11), 161
-    non-polynomial arguments (item 18), 183 powers of numbers with exp, sin or cos, other bases or in a
-    denominator (item 18), and 41 self-check failures.
+    each ([bench/RUBI-PARAMS.md](bench/RUBI-PARAMS.md)): 56,594 distinct integrands, 40,902 solved, 9,192
+    proved, 0 wrong. Of its 6,491 misses, 2,133 are inverse trig and hyperbolic functions (item 21a); of the rest, 632 are a square root with exp, ln, sin or cos that no map
+    takes (item 7), 3,050 fractional powers, nested roots or elliptic radicands (items 10, 11), 159
+    non-polynomial arguments (item 18), 199 powers of numbers with exp, sin or cos, other bases or in a
+    denominator (item 18), and about 300 other mixes of functions (ln with sin/cos, independent exponentials, 12 timeouts).
 
 ## Measurement
 
@@ -52,6 +52,10 @@ depend on, the languages most users work in, and integrals they can actually sta
    10–1000 and coefficient sizes up to thousands of bits, to know the real gap at each size.
 6. **Track both benchmarks per release (S):** Rubi's runs in about a minute, as numbers to compare, not pass/fail (run locally while CI
    minutes are scarce).
+6a. **Answer size (M):** answers are rewritten shorter by default (`answersimp.c`), measured by SymPy's leaf count
+   beside Rubi's: within twice Rubi's size for 87% of the symbolic answers (median 1.12; 4,359 larger), 98% specialized
+   and 91% without parameters (676 larger). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against (d²)^(3/4),
+   root signs read from a `fraction_form` context (acos rows), and cot where SymPy counts it apart.
 
 ## Square roots
 
@@ -113,6 +117,11 @@ depend on, the languages most users work in, and integrals they can actually sta
 22. **Special functions in answers (L):** erf, Ei, the logarithmic integral, polylogarithms, and
     elliptic integrals. Where the library now proves "non-elementary", it would also give the
     answer in these, with their derivatives, numeric evaluation and definite-integral values.
+22a. **Complex values (L):** `i` as the imaginary unit in the input (reserved and refused today), about
+    2,940 of Rubi's integrands write `I`. Parsing it is S; integrating needs exact coefficients in Q(i) through
+    the rational, Risch and parameter integrators (`cfield.c` already does Q(i)(x) arithmetic for exp/sin/cos,
+    the polynomial core and factoring over Q(i) are the new work); answers to complex integrands state their
+    branches (ln and roots of complex arguments, as Mathematica does). Real integrands keep real answers.
 
 ## Definite integrals
 

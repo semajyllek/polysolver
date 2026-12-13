@@ -46,8 +46,19 @@ int  integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d);
 // integrand (NULL for none) suggests bases, such as the linear factors Rubi expands in. F has had the default rewrites
 // (half_angle_answer, half_angle_param_integral): the rules they apply are tried again only after another one changes F
 Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand);
-// every case and special value of r simplified in place, then equal cases merged
-void  simplify_param_integral(ParamIntegral* r, const Expr* integrand);
+// the domain's conditions and sign keys, each nonzero there (shallow copies, read only; free the array), the count in *n
+MPoly* answer_known_conditions(const SimplifyDomain* d, int* n);
+// what a case is simplified for: the integrand (bases, special values) and the assumptions (NULL for none)
+typedef struct {
+    const Expr* integrand;
+    const ParamAssumptions* assume;
+} CaseInputs;
+// case i of r simplified; when conditions (a base's slope, Δ ≠ 0) make it shorter, they are added to r with their
+// special values and the shorter answer returned (answercond.c)
+Expr* answer_case_simplified(ParamIntegral* r, int i, const CaseInputs* in);
+// every case and special value of r simplified in place (each special value with its own integrand), then equal cases
+// merged; a condition Δ ≠ 0 is added, with its special value, where it makes a case one product of powers
+void  simplify_param_integral(ParamIntegral* r, const Expr* integrand, const ParamAssumptions* assume);
 // by default, without --simplify: tan(H/2) parts of every case written in sin H and cos H when shorter (checked),
 // then equal cases merged; a parameter-free answer the same way (a new expression)
 void  half_angle_param_integral(ParamIntegral* r);

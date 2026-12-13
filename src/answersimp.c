@@ -23,7 +23,7 @@ typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 // the half-angle rule when the first tangent is a half angle, as by default (a full one gains little for its time)
 static Expr* half_tangent_rule(const Expr* e, const RuleContext* c) { return has_half_tangent(e) ? rule_half_angles(e, c) : NULL; }
 
-static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, half_tangent_rule, rule_factored,
+static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, rule_two_bases, half_tangent_rule, rule_factored,
                               rule_log_roots, rule_join_nodes };
 enum { N_RULES = sizeof RULES / sizeof RULES[0] };
 
@@ -41,8 +41,18 @@ static Expr* rule_applied(Rule rule, const Expr* F, const SimplifyDomain* d, con
     return candidate;
 }
 
+MPoly* answer_known_conditions(const SimplifyDomain* d, int* n) {
+    *n = d->n_nonzero + d->n_signs;
+    MPoly* known = malloc((size_t)(*n + 1) * sizeof(MPoly));
+    for (int i = 0; i < d->n_nonzero; i++) known[i] = d->nonzero[i];
+    for (int i = 0; i < d->n_signs; i++) known[d->n_nonzero + i] = d->signs[i].poly;
+    return known;
+}
+
 Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand) {
     RuleContext c = rule_context(integrand);
+    MPoly* known = answer_known_conditions(d, &c.n_nonzero);      // forms may divide by the conditions and sign keys
+    c.nonzero = known;
     Expr* best = expr_copy(F);
     clock_t start = clock();
     int version = 0, failed_at[N_RULES];                // the answer's version each rule last gave nothing on
@@ -61,25 +71,30 @@ Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr
         if (!changed) break;
     }
     free_rule_context(&c);
+    free(known);
     answer_cost_forget();
     return best;
 }
 
 // --- a parameter integral ---
 
-static void simplify_cases(ParamIntegral* r, const Expr* integrand) {
+static void simplify_cases(ParamIntegral* r, const Expr* integrand, const ParamAssumptions* assume) {
+    CaseInputs in = { integrand, assume };
     for (int i = 0; i < r->n_cases; i++) {
-        ParamCase* k = &r->cases[i];
-        SimplifyDomain d = { k->signs, k->n_signs, r->nonzero, r->n_nonzero };
-        Expr* s = simplify_antiderivative(k->answer, &d, integrand);
-        free_expr(k->answer);
-        k->answer = s;
+        Expr* s = answer_case_simplified(r, i, &in);
+        free_expr(r->cases[i].answer);
+        r->cases[i].answer = s;
     }
 }
 
-void simplify_param_integral(ParamIntegral* r, const Expr* integrand) {
-    simplify_cases(r, integrand);
-    for (int i = 0; i < r->n_specials; i++) simplify_param_integral(&r->specials[i].integral, NULL);
+void simplify_param_integral(ParamIntegral* r, const Expr* integrand, const ParamAssumptions* assume) {
+    simplify_cases(r, integrand, assume);
+    for (int i = 0; i < r->n_specials; i++) {           // each special value with its own integrand's bases
+        ParamSpecial* s = &r->specials[i];
+        Expr* f = integrand ? param_substitute(integrand, s->letter, &s->value) : NULL;
+        simplify_param_integral(&s->integral, f, assume);
+        if (f) free_expr(f);
+    }
     merge_equal_cases(r);
 }
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Two bases' powers, and the conditions they need** (default output, `answerpower.c`, `answercond.c`): Rubi writes
+  ∫ L1^m·L2^n with m + n = −2 as one product, and so do we now: `(a+b*x)^3/x^5` gives `-(b*x + a)^4 / (4*a * x^4)`
+  (F' = κ·L1^α·L2^β read off by exact division, F minus the product checked free of x exactly; only when the integrand
+  has that shape). Such forms, and powers of a linear base, divide by Δ or by the base's slope, which the answers did
+  silently before: `(c+d*x)^5` printed `1/6 / d * (d*x + c)^6` with no condition, undefined at d = 0. They are now used
+  only where the divisor is known nonzero; a case is simplified with every unknown slope (and Δ) taken as nonzero, and
+  the ones its answer is undefined without are added as conditions with their special values (`provided d != 0`,
+  `if d = 0: c^5*x`), as the integrator states its own. Each special value is now simplified with its own integrand.
+  Parameters symbolic: 22 answers shorter (1,448 leaves), 17 more within twice Rubi's size (29,170 of 33,529, 87%),
+  none longer, 2,011 answers changed in all (mostly conditions now stated); specialized: 46 shorter (779 leaves), 9
+  more within twice (39,177, 98%); without parameters: 1 shorter. Every verdict unchanged, 0 wrong; every line of the
+  2,011 changed letters answers differentiated at three letter sets: none wrong. Benchmark CPU +0.3% symbolic, +7%
+  specialized, +9% without parameters; suite CPU unchanged.
+
 - **Shorter answers by default** (CLI): every `--simplify` rule now runs by default; `--no-simplify` prints answers as
   found (with only the half-angle, root-sign, quarter-angle and like-term rewrites, as before), and `--simplify` is
   still accepted. Made cheaper first: a rule is retried only after another one changed the answer, the default

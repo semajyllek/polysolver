@@ -32,6 +32,7 @@
 #define algebraic_exact_sum psi_algebraic_exact_sum
 #define algebraic_with_logs psi_algebraic_with_logs
 #define answer_add psi_answer_add
+#define answer_case_simplified psi_answer_case_simplified
 #define answer_cases psi_answer_cases
 #define answer_cost psi_answer_cost
 #define answer_cost_difference psi_answer_cost_difference
@@ -45,13 +46,19 @@
 #define answer_in_written_roots psi_answer_in_written_roots
 #define answer_is_plain psi_answer_is_plain
 #define answer_joint psi_answer_joint
+#define answer_known_conditions psi_answer_known_conditions
+#define answer_known_nonzero psi_answer_known_nonzero
 #define answer_leaves psi_answer_leaves
 #define answer_map psi_answer_map
 #define answer_merge psi_answer_merge
 #define answer_nonzero psi_answer_nonzero
 #define answer_read_back psi_answer_read_back
+#define answer_slope_known psi_answer_slope_known
 #define answer_split psi_answer_split
 #define answer_times psi_answer_times
+#define answer_two_base_integrand psi_answer_two_base_integrand
+#define answer_two_bases psi_answer_two_bases
+#define answer_two_bases_condition psi_answer_two_bases_condition
 #define approx_complex_roots psi_approx_complex_roots
 #define binomial_reduced psi_binomial_reduced
 #define c_solve_rde psi_c_solve_rde
@@ -458,6 +465,7 @@
 #define param_specialize psi_param_specialize
 #define param_subst_x psi_param_subst_x
 #define param_substitute psi_param_substitute
+#define param_surely_undefined psi_param_surely_undefined
 #define param_to_pfrac psi_param_to_pfrac
 #define param_trinomial_part psi_param_trinomial_part
 #define param_with_hint psi_param_with_hint
@@ -624,6 +632,7 @@
 #define rule_linear_bases psi_rule_linear_bases
 #define rule_log_roots psi_rule_log_roots
 #define rule_products psi_rule_products
+#define rule_two_bases psi_rule_two_bases
 #define same_antiderivative psi_same_antiderivative
 #define same_antiderivative_strict psi_same_antiderivative_strict
 #define sb_append psi_sb_append

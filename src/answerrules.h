@@ -8,10 +8,14 @@
 
 enum { MAX_BASES = 8 };
 
-// what the integrand suggests: its linear factors in x (primitive), Rubi's bases for polynomial parts
+// what the integrand suggests: its linear factors in x (primitive), Rubi's bases for polynomial parts; and the
+// conditions p ≠ 0 the answer holds under (a form may divide by them)
 typedef struct {
     PFrac bases[MAX_BASES];
     int n_bases;
+    const MPoly* nonzero;
+    int n_nonzero;
+    bool two_bases;             // the integrand is κ·L1^α·L2^β with α + β = −2 (answerpower.c's forms can apply)
 } RuleContext;
 
 RuleContext rule_context(const Expr* integrand);
@@ -27,11 +31,18 @@ Expr* rule_factored(const Expr* e, const RuleContext* c);       // fractions as 
 Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's rational terms joined, then written shortest
 Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
 Expr* rule_join_nodes(const Expr* e, const RuleContext* c);     // like ln/atan terms joined, coefficients summed (answeratoms.c)
+Expr* rule_two_bases(const Expr* e, const RuleContext* c);      // a fraction as c·L1^m·L2^n of two bases (answerpower.c)
 
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)
 Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
 Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent);   // r(tangent = tan(H/2)) in sin H, cos H (NULL: too large)
+Expr* answer_two_bases(const PFrac* f, const RuleContext* c);  // f = c·L1^m·L2^n + constant, Δ known nonzero (NULL: no)
+// the Δ ≠ 0 a shorter two-base form of the rational answer F would need (not known from c's conditions): false for none
+bool  answer_two_bases_condition(const Expr* F, const RuleContext* c, MPoly* det);
+bool  answer_slope_known(const PFrac* base, const RuleContext* c);   // the base's x coefficient a number or known nonzero
+bool  answer_two_base_integrand(const Expr* integrand, const RuleContext* c);   // the integrand of that shape over c's bases
+bool  answer_known_nonzero(const MPoly* p, const MPoly* nonzero, int n);   // p ≠ 0 wherever every condition is
 bool  answer_has_x(const Expr* e);                              // whether e depends on x
 bool  answer_is_plain(const Expr* e);                           // no function, root or fractional power
 Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleContext* c), const RuleContext* c, bool* changed);
