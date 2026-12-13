@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Shorter answers by default** (CLI): every `--simplify` rule now runs by default; `--no-simplify` prints answers as
+  found (with only the half-angle, root-sign, quarter-angle and like-term rewrites, as before), and `--simplify` is
+  still accepted. Made cheaper first: a rule is retried only after another one changed the answer, the default
+  rewrites are not retried on their own answer, the half-angle rule needs a half-angle tangent, a product is folded
+  only when two of its factors could join, monomial coefficients are not factored, and the leaf count is remembered by
+  printed text (`answer_cost_forget` at the end of each simplification) with its tie-breaks counted in the same pass.
+  Without parameters, the default rewrites now also run before the rules. `1/(2x)` no longer prints `(1/2) / (x)` (a
+  numerator 1 is no number to join in the tie-break). Parameters symbolic: 17,381 answers shorter (584,088 leaves),
+  1,429 more within twice Rubi's size (29,153 of 33,529, 87%; median 1.23 → 1.12), 4 longer by 11 leaves;
+  specialized: 8,720 shorter, 190 more within twice (39,168, 98%), 30 longer by 38; without parameters: 1,773 shorter,
+  41 more within twice (6,920, 91%). Every verdict unchanged, 0 wrong; every line of the 22,379 changed letters
+  answers differentiated at three letter sets: the 97 lines the judge flags fail it equally as the old answers (large
+  exp slopes, one special value), none newly wrong. Benchmark CPU +22% symbolic (solved answers
+  1.47×, against 2.1× for the old `--simplify`), +17% specialized, +13% without parameters; `--no-simplify` is about
+  10% faster than before (the cost cache). Suite CPU 4.4 → 4.2 s. `tools/bench_rubi.py --simplify` became
+  `--no-simplify`; the stale `bench/*-SIMPLIFIED.md` tables are gone.
+
 - **Forms chosen where they go** (default output, `answertrig.c`, `answercost.c`): the half-angle rule's odd forms
   (by sin, tan(H/2), 1/tan(H/2)) are compared inside the whole answer when within 2 leaves of each other alone
   (`CostFrame`, `answer_cost_difference`; answers up to 250 leaves), where SymPy merges numbers and bases across them,

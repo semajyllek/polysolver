@@ -1,5 +1,6 @@
-// --simplify: an answer rewritten by rules, each giving an equivalent antiderivative, kept when it is shorter by the
-// benchmark's count (answercost.c) and agrees numerically (answercheck.c). The rules follow the forms of Rubi's
+// Shorter answers (the CLI's default; --no-simplify turns it off): an answer rewritten by rules, each giving an
+// equivalent antiderivative, kept when it is shorter by the benchmark's count (answercost.c) and agrees numerically
+// (answercheck.c). The rules follow the forms of Rubi's
 // answers:
 //   constants: additive terms free of x dropped, ln|c·u| written ln|u|
 //   products: rational factors joined, their powers of a root's base folded into the root, (a + b·x²)^5·sqrt(a + b·x²)
@@ -19,8 +20,15 @@ enum { MAX_ROUNDS = 6, BUDGET = 1 };                  // rounds, and CPU seconds
 
 typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 
-static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, rule_half_angles, rule_factored,
+// the half-angle rule when the first tangent is a half angle, as by default (a full one gains little for its time)
+static Expr* half_tangent_rule(const Expr* e, const RuleContext* c) { return has_half_tangent(e) ? rule_half_angles(e, c) : NULL; }
+
+static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, half_tangent_rule, rule_factored,
                               rule_log_roots, rule_join_nodes };
+enum { N_RULES = sizeof RULES / sizeof RULES[0] };
+
+// whether the default output already applied the rule to the answer as given (half angles, like ln/atan terms joined)
+static bool applied_by_default(Rule r) { return r == half_tangent_rule || r == rule_join_nodes; }
 
 // one rule's rewrite of F when it is shorter and, as printed, the same antiderivative on the domain; else NULL
 static Expr* rule_applied(Rule rule, const Expr* F, const SimplifyDomain* d, const RuleContext* c) {
@@ -37,18 +45,23 @@ Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr
     RuleContext c = rule_context(integrand);
     Expr* best = expr_copy(F);
     clock_t start = clock();
+    int version = 0, failed_at[N_RULES];                // the answer's version each rule last gave nothing on
+    for (size_t i = 0; i < N_RULES; i++) failed_at[i] = applied_by_default(RULES[i]) ? 0 : -1;
     for (int round = 0; round < MAX_ROUNDS; round++) {
         bool changed = false;
-        for (size_t i = 0; i < sizeof RULES / sizeof RULES[0] && clock() - start < BUDGET * CLOCKS_PER_SEC; i++) {
+        for (size_t i = 0; i < N_RULES && clock() - start < BUDGET * CLOCKS_PER_SEC; i++) {
+            if (failed_at[i] == version) continue;      // nothing changed since it last gave nothing
             Expr* candidate = rule_applied(RULES[i], best, d, &c);
-            if (!candidate) continue;
+            if (!candidate) { failed_at[i] = version; continue; }
             free_expr(best);
             best = candidate;
+            version++;
             changed = true;
         }
         if (!changed) break;
     }
     free_rule_context(&c);
+    answer_cost_forget();
     return best;
 }
 
@@ -84,10 +97,11 @@ static Expr* half_angles_written(const Expr* F, const SimplifyDomain* d) {
     free_rule_context(&none);
     if (nodes) { if (signed_roots) free_expr(signed_roots); signed_roots = nodes; }
     const Expr* G = signed_roots ? signed_roots : F;
-    if (!has_half_tangent(G)) return signed_roots;
+    if (!has_half_tangent(G)) { answer_cost_forget(); return signed_roots; }
     RuleContext c = rule_context(NULL);
     Expr* out = rule_applied(rule_half_angles, G, d, &c);
     free_rule_context(&c);
+    answer_cost_forget();
     if (!out) return signed_roots;
     if (signed_roots) free_expr(signed_roots);
     return out;

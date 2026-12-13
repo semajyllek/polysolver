@@ -17,6 +17,7 @@ typedef struct {
 // the size of an answer as the benchmark counts it (SymPy's nodes of the printed answer read back), scaled with tie-breaks
 // for answers of equal count (answer_leaves gives the count)
 int answer_cost(const Expr* e);
+void answer_cost_forget(void);   // the costs remembered by printed text dropped (at the end of a simplification)
 int answer_cost_text(const char* text);
 int answer_leaves(int cost);                    // SymPy's node count of a cost (the cost adds tie-breaks below it)
 // where a candidate form goes: in place of the node hole (by address) inside root, with rest added beside it; a form
@@ -42,7 +43,8 @@ bool same_antiderivative_strict(const Expr* old, const Expr* new, const Simplify
 int  integral_agrees(const Expr* F, const Expr* f, const SimplifyDomain* d);
 
 // the shortest equivalent antiderivative the rules find (a new expression; a copy of F when none is shorter); the
-// integrand (NULL for none) suggests bases, such as the linear factors Rubi expands in
+// integrand (NULL for none) suggests bases, such as the linear factors Rubi expands in. F has had the default rewrites
+// (half_angle_answer, half_angle_param_integral): the rules they apply are tried again only after another one changes F
 Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr* integrand);
 // every case and special value of r simplified in place, then equal cases merged
 void  simplify_param_integral(ParamIntegral* r, const Expr* integrand);

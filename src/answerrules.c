@@ -300,10 +300,26 @@ static bool is_product(const Expr* e) {
     return (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) || e->type == EXPR_NEG;
 }
 
+// whether e reads as a root (sqrt(B), B^(p/q), sqrt(B)^n), by shape only
+static bool root_shaped(const Expr* e) {
+    if (e->type == EXPR_SQRT) return true;
+    if (e->type != EXPR_BINOP || e->binop.op != OP_POW || e->binop.right->type != EXPR_CONST) return false;
+    return e->binop.left->type == EXPR_SQRT || mpz_cmp_ui(mpq_denref(e->binop.right->constant.val), 1) != 0;
+}
+
+// the factors of a product that could join others (fractions, roots, a sign), by shape: below two nothing joins; a
+// fraction written as a sum or quotient counts twice (alone it may still read shorter as one fraction)
+static int joinable_factors(const Expr* e) {
+    if (e->type == EXPR_BINOP && (e->binop.op == OP_MUL || e->binop.op == OP_DIV)) return joinable_factors(e->binop.left) + joinable_factors(e->binop.right);
+    if (e->type == EXPR_NEG) return 1 + joinable_factors(e->operand);
+    if (answer_is_plain(e)) return e->type == EXPR_BINOP && e->binop.op != OP_POW ? 2 : 1;
+    return root_shaped(e);
+}
+
 // a product with its factors joined and folded, when that is shorter; NULL otherwise
 static Expr* product_node(const Expr* e, const RuleContext* c) {
     (void)c;
-    if (!is_product(e)) return NULL;
+    if (!is_product(e) || joinable_factors(e) < 2) return NULL;
     Factors f = { .rational = pq_const_si(1) };
     collect_factors(&f, e, 1);
     Expr* out = NULL;

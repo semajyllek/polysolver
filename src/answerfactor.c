@@ -101,6 +101,7 @@ static void free_squarefree(Squarefree* s) {
 
 // num/den as (unit·Π f^k)/(Π g^j); NULL when either side is past the budget or nothing factors
 Expr* answer_factored(const PFrac* f) {
+    if (f->num.n <= 1 && f->den.n <= 1) return NULL;   // monomials: already products of powers
     if (too_large(&f->num) || too_large(&f->den)) return NULL;
     Squarefree up = { .n = 0 }, down = { .n = 0 };
     squarefree(&up, &f->num);

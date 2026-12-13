@@ -35,6 +35,7 @@
 #define answer_cases psi_answer_cases
 #define answer_cost psi_answer_cost
 #define answer_cost_difference psi_answer_cost_difference
+#define answer_cost_forget psi_answer_cost_forget
 #define answer_cost_framed psi_answer_cost_framed
 #define answer_cost_text psi_answer_cost_text
 #define answer_factored psi_answer_factored

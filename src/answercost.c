@@ -11,7 +11,7 @@
 
 enum { UNREADABLE = 1 << 26, TIE_SCALE = 64 };         // an answer the parser cannot read: never preferred (10× fits an int); the cost is
                                                         // TIE_SCALE·(SymPy's nodes) + tie-break nodes (< TIE_SCALE)
-static _Thread_local bool tie_breaks;                   // count the tie-break nodes too (the second pass)
+static _Thread_local int tie_nodes;                     // the tie-break nodes met by the counted products, summed beside the count
 
 // whether e is a rational number: constants under + − · / and integer powers
 static bool is_number(const Expr* e) {
@@ -183,7 +183,9 @@ static int pulled_number_nodes(const Expr* b, const Rational* q) {
     Rational c;
     rat_init(&c);
     rat_abs(&c, &p.coefficient);
-    product_nodes(&p);                                  // frees the table
+    int ties = tie_nodes;
+    product_nodes(&p);                                  // frees the table (its tie-breaks not counted)
+    tie_nodes = ties;
     int nodes = -1;
     if (!rat_is_one(&c)) {
         unsigned long n = mpz_get_ui(mpq_denref(q->val));
@@ -235,7 +237,9 @@ static const Expr* single_base(const Expr* b, Rational* r) {
     add_factor(&t, b, 1);
     const Expr* u = t.n == 1 && t.extra_factors == 0 && rat_is_one(&t.power[0]) ? t.base[0] : NULL;   // (u^(−1))^(1/2) stays
     if (u) rat_set(r, &t.power[0]);
-    product_nodes(&t);                                  // frees the table
+    int ties = tie_nodes;
+    product_nodes(&t);                                  // frees the table (its tie-breaks not counted)
+    tie_nodes = ties;
     return u;
 }
 
@@ -274,7 +278,7 @@ static void add_factor(Product* p, const Expr* e, long k) {
     Rational v;
     rat_init(&v);
     bool number = is_number(e) && number_value(e, &v) && !rat_is_zero(&v);
-    if (number) { p->numbers++; scale_coefficient(p, &v, k); }
+    if (number) { p->numbers += !rat_is_one(&v); scale_coefficient(p, &v, k); }   // 1/(2·u): the 1 is no number to join
     rat_clear(&v);
     if (is_number(e)) { if (!number) p->extra++; return; }
     if (is_distributed(e)) { add_base(p, e, k); return; }   // one factor: the distributed sum
@@ -319,8 +323,8 @@ static int product_nodes(Product* p) {
     rat_clear(&p->coefficient);
     int parts = factors + (coefficient ? 1 : 0);
     for (int i = 0; i < p->n_pulled; i++) rat_clear(&p->pulled[i]);
-    int ties = tie_breaks ? (p->divided_number && p->numbers > 1 ? 1 : 0) + (p->merged ? 1 : 0) : 0;
-    return nodes + (coefficient ? 1 : 0) + (parts > 1 ? 1 : 0) + ties;
+    tie_nodes += (p->divided_number && p->numbers > 1 ? 1 : 0) + (p->merged ? 1 : 0);
+    return nodes + (coefficient ? 1 : 0) + (parts > 1 ? 1 : 0);
 }
 
 // the terms of a sum (+ and −) counted: a subtracted term is −1 times it
@@ -397,7 +401,36 @@ Expr* answer_read_back(const Expr* e) {
     return tree;
 }
 
+// --- a cache of costs by printed text: the rules cost the same answers and subtrees many times ---
+
+enum { CACHE_SLOTS = 4096 };                             // direct-mapped; a collision replaces the slot
+typedef struct { char* text; int cost; } CostSlot;
+static _Thread_local CostSlot cost_cache[CACHE_SLOTS];
+
+static unsigned long text_hash(const char* s) {         // FNV-1a
+    unsigned long h = 1469598103934665603UL;
+    for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211UL;
+    return h;
+}
+
+static int counted_text(const char* text);
+
+void answer_cost_forget(void) {
+    for (int i = 0; i < CACHE_SLOTS; i++) { free(cost_cache[i].text); cost_cache[i].text = NULL; }
+}
+
 int answer_cost_text(const char* text) {
+    CostSlot* slot = &cost_cache[text_hash(text) % CACHE_SLOTS];
+    if (slot->text && strcmp(slot->text, text) == 0) return slot->cost;
+    int cost = counted_text(text);
+    free(slot->text);
+    slot->text = strdup(text);
+    slot->cost = cost;
+    return cost;
+}
+
+// the cost of a printed answer: read back and counted (SymPy's nodes, then the tie-breaks)
+static int counted_text(const char* text) {
     int abs;
     char* readable = countable_text(text, &abs, true);
     const char* p = readable;
@@ -405,11 +438,9 @@ int answer_cost_text(const char* text) {
     bool whole = tree && *p == '\0';
     free(readable);
     if (!whole) { if (tree) free_expr(tree); return UNREADABLE; }
-    tie_breaks = false;
+    tie_nodes = 0;
     int n = count(tree) + abs;                          // SymPy's count
-    tie_breaks = true;
-    int ties = count(tree) + abs - n;                   // the tie-break nodes, which only order answers of equal count
-    tie_breaks = false;
+    int ties = tie_nodes;                               // the tie-break nodes, which only order answers of equal count
     free_expr(tree);
     return TIE_SCALE * n + (ties < TIE_SCALE ? ties : TIE_SCALE - 1);
 }

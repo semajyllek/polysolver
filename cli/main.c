@@ -21,7 +21,7 @@
 #include "polysys.h"
 #include "limit.h"
 
-static bool simplify_answers;   // --simplify: answers rewritten shorter (answersimp.c)
+static bool simplify_answers = true;   // answers rewritten shorter (answersimp.c); --no-simplify turns it off
 
 static void print_usage(const char* program_name) {
     fprintf(stderr, "Usage: %s <action> \"<expression>\"\n", program_name);
@@ -30,8 +30,8 @@ static void print_usage(const char* program_name) {
     fprintf(stderr, "  factor        - Factor the expression\n");
     fprintf(stderr, "  differentiate - Differentiate the expression\n");
     fprintf(stderr, "  integrate     - Integrate the expression (add bounds a b for a definite integral; inf/-inf allowed;\n");
-    fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases; --simplify writes\n");
-    fprintf(stderr, "                  the answers shorter, as Rubi would)\n");
+    fprintf(stderr, "                  with parameters, --assume \"a > 0, b < 0\" picks the sign cases; answers are written\n");
+    fprintf(stderr, "                  shorter, as Rubi would; --no-simplify prints them as found)\n");
     fprintf(stderr, "  solve         - Solve polynomial equation (= 0); a list \"f1, f2, ...\" solves the system\n");
     fprintf(stderr, "  solve_system  - Solve linear system: solve_system \"[[A]]\" \"[b]\"\n");
     fprintf(stderr, "  limit         - limit \"f\" <point> [left|right]: the point a number, q*pi, inf or -inf\n");
@@ -141,16 +141,13 @@ static int print_and_free(Expr* e) {
     return 0;
 }
 
-// an antiderivative written shorter with --simplify (no parameters: the domain has no conditions), else with its
-// tan(H/2) parts in sin H and cos H when shorter
+// an antiderivative with the default rewrites (tan(H/2) parts in sin H and cos H, ...), then written shorter unless
+// --no-simplify (no parameters: the domain has no conditions)
 static Expr* simplified(Expr* answer, const Expr* integrand) {
     if (!answer) return answer;
-    if (!simplify_answers) {
-        Expr* s = expr_has_trig(answer) ? half_angle_answer(answer) : NULL;
-        if (!s) return answer;
-        free_expr(answer);
-        return s;
-    }
+    Expr* half = expr_has_trig(answer) ? half_angle_answer(answer) : NULL;   // the default rewrites first
+    if (half) { free_expr(answer); answer = half; }
+    if (!simplify_answers) return answer;
     SimplifyDomain d = { NULL, 0, NULL, 0 };
     Expr* s = simplify_antiderivative(answer, &d, integrand);
     free_expr(answer);
@@ -272,11 +269,12 @@ static int handle_params(const char* action, Expr* raw) {
     return rc;
 }
 
-// argv without --simplify (anywhere after the action), the flag set when it was there
+// argv without --simplify and --no-simplify (anywhere after the action), the setting taken from the last one
 static int without_simplify_flag(int argc, char* argv[]) {
     int kept = 0;
     for (int i = 0; i < argc; i++) {
-        if (i >= 2 && strcmp(argv[i], "--simplify") == 0) { simplify_answers = true; continue; }
+        bool on = strcmp(argv[i], "--simplify") == 0, off = strcmp(argv[i], "--no-simplify") == 0;
+        if (i >= 2 && (on || off)) { simplify_answers = on; continue; }
         argv[kept++] = argv[i];
     }
     return kept;

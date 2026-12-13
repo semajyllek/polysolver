@@ -2370,7 +2370,9 @@ static void test_reg_answer_simplify(void) {
     free(logs);
     Expr* half = parse_input("(-2 * tan(1/2x)^3 - 2 * tan(1/2x)) / (tan(1/2x)^4 - 2 * tan(1/2x)^2 + 1)");   // no parameters
     SimplifyDomain none = { NULL, 0, NULL, 0 };
-    Expr* plain = simplify_antiderivative(half, &none, NULL);
+    Expr* written = half_angle_answer(half);                                       // the default rewrites first, as the CLI
+    Expr* plain = simplify_antiderivative(written, &none, NULL);
+    free_expr(written);
     char* text = expr_to_string(plain);
     assert(strcmp(text, "-sin(x) / (cos(x)^2)") == 0);
     free(text); free_expr(plain); free_expr(half);

@@ -82,7 +82,7 @@ The sources are in `src/` (the library), `include/polysolver.h` (the public API)
 ./polysolver <action> "<expression>"
 ./polysolver integrate "<expression>" <a> <b>        # definite: bounds are rationals, q·pi, inf or -inf
 ./polysolver integrate "<expression>" --assume "a > 0, b < 0"   # with parameters: the signs that pick the case
-./polysolver integrate "<expression>" --simplify               # with parameters: answers rewritten shorter (Rubi's forms)
+./polysolver integrate "<expression>" --no-simplify            # answers as found, not rewritten shorter (faster)
 ./polysolver solve_system "<matrix>" "<vector>"      # also det, inverse, rank, rref "<matrix>"
 ./polysolver groebner "<f1>, <f2>, ..." --order grevlex  # reduced Groebner basis (lex by default; grlex too)
 ./polysolver solve "<f1>, <f2>, ..."                 # a polynomial system: its solutions over C
@@ -210,7 +210,7 @@ Every rational function integrates. The answer uses logs and arctangents with re
 
 ```console
 $ ./polysolver integrate "6x^2 + 4x"
-2x^3 + 2x^2
+2 * (x + 1) * x^2
 
 $ ./polysolver integrate "(3x^2+1)/(x^3+x)"
 ln(abs(x)) + ln(abs(x^2 + 1))
@@ -264,14 +264,14 @@ provided b != 0
 if b = 0 and a != 0: x / a^3
 ```
 
-`--simplify` rewrites the answers shorter, in the forms Rubi uses: products folded into roots, polynomials in powers of a linear factor of the integrand, tan(x/2) written back in sin and cos, coefficients factored. Each rewrite is an exact identity, and each is also checked numerically before it is kept. It costs some time, so it is off by default, except the tan(x/2) rewrite, which is cheap and always on:
+Answers are rewritten shorter, in the forms Rubi uses: products folded into roots, polynomials in powers of a linear factor of the integrand, tan(x/2) written back in sin and cos, coefficients factored. Each rewrite is an exact identity, and each is also checked numerically before it is kept. `--no-simplify` prints the answer as the integrator found it, which is faster (about half the time with parameters); `--simplify` is accepted and is the default:
 
 ```console
-$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12"
+$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12" --no-simplify
 (-b^5*x^10 - 5*a*b^4*x^8 - 10*a^2*b^3*x^6 - 10*a^3*b^2*x^4 - 5*a^4*b*x^2 - a^5) / (11*a*x^11) * sqrt(b*x^2 + a)
 provided a*b != 0
 
-$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12" --simplify
+$ ./polysolver integrate "(a+b*x^2)^(9/2)/x^12"
 -1/11 / (a*x^11) * (b*x^2 + a)^(11/2)
 provided a*b != 0
 
@@ -290,7 +290,7 @@ provided a != 0
 if a = 0: 1/3x^3
 
 $ ./polysolver integrate "x^2*ln(a*x+b)"
-1/3x^3 * ln(abs(a*x + b)) + (-1/9*a^2*x^3 + 1/6*a*b*x^2 - 1/3*b^2*x) / a^2 + b^3 * ln(abs(a*x + b)) / (3*a^3)
+1/3x^3 * ln(abs(a*x + b)) - 1/9 * x^3 + 1/6*b / a * x^2 - 1/3*b^2 / a^2 * x + b^3 * ln(abs(a*x + b)) / (3*a^3)
 provided a != 0
 if a = 0: 1/3x^3 * ln(abs(b))
 
@@ -313,7 +313,7 @@ Roots of one linear expression, `sqrt(a+b*x)` or `(a+b*x)^(k/n)`, also work, and
 
 ```console
 $ ./polysolver integrate "x*sqrt(a+b*x)"
-(2/5*b^2*x^2 + 2/15*a*b*x - 4/15*a^2) / b^2 * sqrt(b*x + a)
+(2/5*b*x - 4/15*a) / b^2 * (b*x + a)^(3/2)
 provided b != 0
 
 $ ./polysolver integrate "sin(a+b*sqrt(x))"
@@ -475,7 +475,7 @@ if a*b > 0 and a > 0: (a / b)^(1/4) / sqrt(a) * 1/2 * elliptic_f(2 * atan((b / a
 if a*b < 0 and a > 0: (-a / b)^(1/4) / sqrt(a) * elliptic_f(asin((-b / a)^(1/4) * x), -1)
 if a*b < 0 and a < 0: -(-a / b)^(1/4) / sqrt(-a) * elliptic_f(asin(1 / ((-b / a)^(1/4) * x)), -1)
 provided a != 0, b != 0
-if a = 0 and b != 0: -b*x^2 / sqrt(b*x^4) * 1 / (b*x)
+if a = 0 and b != 0: -x / sqrt(b*x^4)
 
 $ ./polysolver integrate "1/sqrt(cos(c+d*x))"
 1 / d * 2 * elliptic_f(asin(tan(1/2 * (d*x + c))), -1)
@@ -659,7 +659,7 @@ These are reported as not supported:
 
 ```console
 $ ./polysolver integrate "sqrt(x+1)"
-(2/3x + 2/3) * sqrt(x + 1)
+2/3 * (x + 1)^(3/2)
 
 $ ./polysolver integrate "x/sqrt(x+1)"
 (2/3x - 4/3) * sqrt(x + 1)
@@ -671,7 +671,7 @@ $ ./polysolver integrate "sqrt(x^2+1)"
 1/2x * sqrt(x^2 + 1) + 1/2 * ln(abs(x + sqrt(x^2 + 1)))
 
 $ ./polysolver integrate "x^3*sqrt(x^2+1)"
-(1/5x^4 + 1/15x^2 - 2/15) * sqrt(x^2 + 1)
+(1/5x^2 - 2/15) * (x^2 + 1)^(3/2)
 
 $ ./polysolver integrate "sqrt(1-x^2)"
 1/2x * sqrt(-x^2 + 1) - atan((-1 + sqrt(-x^2 + 1)) / x)
@@ -701,7 +701,7 @@ $ ./polysolver integrate "x^2*sqrt(5-2x^2)"
 (1/4x^3 - 5/16x) * sqrt(-2x^2 + 5) + 25/32 * sqrt(2) * atan(sqrt(2) * x / sqrt(-2x^2 + 5))
 
 $ ./polysolver integrate "1/(3-x^2)^(3/2)"
--1/3x * sqrt(-x^2 + 3) / (x^2 - 3)
+1/3x / sqrt(-x^2 + 3)
 
 $ ./polysolver differentiate "x*sqrt(1-x^2)"
 (2x^2 - 1) * sqrt(-x^2 + 1) / (x^2 - 1)
@@ -713,7 +713,7 @@ $ ./polysolver integrate "x^2/sqrt(x^3+1)"
 2/3 * sqrt(x^3 + 1)
 
 $ ./polysolver integrate "x^11*sqrt(x^4-2)"
-(1/14x^12 - 1/35x^8 - 8/105x^4 - 32/105) * sqrt(x^4 - 2)
+(1/14x^8 + 4/35x^4 + 16/105) * (x^4 - 2)^(3/2)
 
 $ ./polysolver integrate "1/sqrt(x^5+1)"
 no elementary antiderivative: the part sqrt(x^5 + 1) / (x^5 + 1) (Chebyshev: x^m·(a + b·x^n)^p is elementary only when p, (m + 1)/n or (m + 1)/n + p is an integer)
@@ -804,7 +804,7 @@ $ ./polysolver integrate "x^(1/3)/(1+x)"
 3 * x^(1/3) - ln(abs(1 + x^(1/3))) + 1/2 * ln(abs(1 - x^(1/3) + x^(2/3))) - sqrt(3) * atan((-1 + 2 * x^(1/3)) / sqrt(3))
 
 $ ./polysolver integrate "x^5*(1+x^3)^(1/3)"
-(1/7x^6 + 1/28x^3 - 3/28) * (x^3 + 1)^(1/3)
+(1/7x^3 - 3/28) * (x^3 + 1)^(4/3)
 
 $ ./polysolver integrate "1/((2-x^2)*(x^2-1)^(1/4))"
 -1/8 * sqrt(2) * ln(abs((x / ((x^2 - 1)^(1/4)) - sqrt(2)) / (x / ((x^2 - 1)^(1/4)) + sqrt(2)))) + 1/4 * sqrt(2) * atan(x / ((x^2 - 1)^(1/4)) / sqrt(2))
