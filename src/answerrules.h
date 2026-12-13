@@ -8,6 +8,8 @@
 
 enum { MAX_BASES = 8 };
 
+typedef struct AnswerProduct AnswerProduct;    // the answer as one product of the integrand's factors (answerpower.c)
+
 // what the integrand suggests: its linear factors in x (primitive), Rubi's bases for polynomial parts; and the
 // conditions p ≠ 0 the answer holds under (a form may divide by them)
 typedef struct {
@@ -15,7 +17,7 @@ typedef struct {
     int n_bases;
     const MPoly* nonzero;
     int n_nonzero;
-    bool two_bases;             // the integrand is κ·L1^α·L2^β with α + β = −2 (answerpower.c's forms can apply)
+    const AnswerProduct* product;   // NULL unless the integrand is κ·G' for G a product of its factors' powers
 } RuleContext;
 
 RuleContext rule_context(const Expr* integrand);
@@ -31,17 +33,18 @@ Expr* rule_factored(const Expr* e, const RuleContext* c);       // fractions as 
 Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's rational terms joined, then written shortest
 Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
 Expr* rule_join_nodes(const Expr* e, const RuleContext* c);     // like ln/atan terms joined, coefficients summed (answeratoms.c)
-Expr* rule_two_bases(const Expr* e, const RuleContext* c);      // a fraction as c·L1^m·L2^n of two bases (answerpower.c)
+Expr* rule_one_product(const Expr* e, const RuleContext* c);    // a fraction as κ·Π B_i^k_i of the integrand's factors
 
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)
 Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
 Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent);   // r(tangent = tan(H/2)) in sin H, cos H (NULL: too large)
-Expr* answer_two_bases(const PFrac* f, const RuleContext* c);  // f = c·L1^m·L2^n + constant, Δ known nonzero (NULL: no)
-// the Δ ≠ 0 a shorter two-base form of the rational answer F would need (not known from c's conditions): false for none
-bool  answer_two_bases_condition(const Expr* F, const RuleContext* c, MPoly* det);
+const AnswerProduct* answer_product(const Expr* integrand);    // the integrand's product form (NULL for none; kept, not freed)
+Expr* answer_as_product(const PFrac* f, const RuleContext* c);   // f as the product (+ constant), its divisor known nonzero
+// the divisor (κ's denominator) the shorter product form of the rational answer F would need: false for none
+bool  answer_product_condition(const Expr* F, const RuleContext* c, MPoly* divisor);
+int   answer_other_forms_cost(const PFrac* f, const RuleContext* c);   // the cost of f's shortest form but the product
 bool  answer_slope_known(const PFrac* base, const RuleContext* c);   // the base's x coefficient a number or known nonzero
-bool  answer_two_base_integrand(const Expr* integrand, const RuleContext* c);   // the integrand of that shape over c's bases
 bool  answer_known_nonzero(const MPoly* p, const MPoly* nonzero, int n);   // p ≠ 0 wherever every condition is
 bool  answer_has_x(const Expr* e);                              // whether e depends on x
 bool  answer_is_plain(const Expr* e);                           // no function, root or fractional power

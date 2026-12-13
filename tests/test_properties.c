@@ -2363,7 +2363,8 @@ static void test_reg_answer_simplify(void) {
     free(base);
     expect_str(simplified_integral_str("(a + b*x)^3/x^5"),                        // one product of two bases' powers
                "-(b*x + a)^4 / (4*a * x^4)\nprovided a != 0\nif a = 0: -b^3 / x");
-    expect_str(simplified_integral_str("(c + d*x)^5"), "1/6 / d * (d*x + c)^6\nprovided d != 0\nif d = 0: c^5*x");
+    expect_str(simplified_integral_str("(c + d*x)^5"), "(d*x + c)^6 / (6*d)\nprovided d != 0\nif d = 0: c^5*x");
+    expect_str(simplified_integral_str("(b + 2*c*x)*(a + b*x + c*x^2)^13"), "(c*x^2 + b*x + a)^14 / 14");   // the derivative divides
     expect_str(simplified_integral_str("(1/cos(z + f*x))^1*(1 - 2*(1/cos(z + f*x))^2)"),   // tan(H/2) back in sin, cos
                "-sin(f*x + z) / (f * cos(f*x + z)^2)\nprovided f != 0");
     char* laurent = simplified_integral_str("(c + d*x)^10/(a + b*x)^4");          // joined, in powers of a + b·x

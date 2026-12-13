@@ -51,9 +51,9 @@ static Conditions candidates(const Expr* F, const SimplifyDomain* d, const Expr*
     RuleContext c = rule_context(integrand);
     MPoly* known = answer_known_conditions(d, &c.n_nonzero);
     c.nonzero = known;
-    MPoly det;
-    if (answer_two_bases_condition(F, &c, &det)) add_condition(&cs, condition_form(&det), &c);
-    mv_free(&det);
+    MPoly divisor;
+    if (answer_product_condition(F, &c, &divisor)) add_slope(&cs, &divisor, &c);
+    mv_free(&divisor);
     for (int i = 0; i < c.n_bases; i++) {
         MPoly slope = mv_coeff(&c.bases[i].num, 'x', 1);
         add_slope(&cs, &slope, &c);

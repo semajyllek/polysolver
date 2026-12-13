@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **What the derivative divides, as one product** (default output, `answerpower.c`): the two-base rule generalized to
+  any of the integrand's written factors, of any degree: f = κ·G' with G a product of powers of them gives F = κ·G, as
+  Rubi writes it. `(b+2*c*x)*(a+b*x+c*x^2)^13` goes from 1,223 leaves to `(c*x^2 + b*x + a)^14 / 14` (Rubi 14), and
+  `(d+e*x)^3*(a+b*x+c*x^2)^5*P(x)` from 2,043 to `(z*x + d)^5 * (c*x^2 + b*x + a)^6` (Rubi 20). The factors are made
+  coprime first (a cubic written with d + e·x inside it), rational sums give their numerator and denominator
+  (a + b/x), (κ·G)' = f is checked exactly once per integrand (remembered by printed text), and the rule runs first but
+  replaces a node only when it beats the later forms too (factored, powers of a base). A linear factor to the first
+  power stays expanded (∫ (x − 2) = x²/2 − 2·x). The driver now also accepts a rewrite of a plain answer whose
+  difference is exactly free of x when the numeric check fails: a degree-28 polynomial's derivative cancels in doubles.
+  Parameters symbolic: 135 answers shorter (54,784 leaves), 71 more within twice Rubi's size (29,241 of 33,529, 87%;
+  median 1.11); specialized: 130 shorter (2,962 leaves), 34 more within twice (39,211, 98%); without parameters: 9
+  shorter (194 leaves), 5 more within twice (6,926, 91%). None longer, every verdict unchanged, 0 wrong; every line of
+  the 578 changed letters answers differentiated at three letter sets: none wrong. Benchmark CPU −4% symbolic, −12%
+  specialized, −8% without parameters; suite CPU +3% (4.2 → 4.4 s: the exact comparison and the factor search).
+
 - **Two bases' powers, and the conditions they need** (default output, `answerpower.c`, `answercond.c`): Rubi writes
   ∫ L1^m·L2^n with m + n = −2 as one product, and so do we now: `(a+b*x)^3/x^5` gives `-(b*x + a)^4 / (4*a * x^4)`
   (F' = κ·L1^α·L2^β read off by exact division, F minus the product checked free of x exactly; only when the integrand

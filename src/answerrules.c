@@ -97,13 +97,14 @@ static void collect_bases(RuleContext* c, const Expr* e) {
 RuleContext rule_context(const Expr* integrand) {
     RuleContext c = { .n_bases = 0 };
     if (integrand) collect_bases(&c, integrand);
-    c.two_bases = integrand && answer_two_base_integrand(integrand, &c);
+    c.product = integrand ? answer_product(integrand) : NULL;
     return c;
 }
 
 void free_rule_context(RuleContext* c) {
     for (int i = 0; i < c->n_bases; i++) pq_free(&c->bases[i]);
     c->n_bases = 0;
+    c->product = NULL;                                  // remembered by answerpower.c, not owned
 }
 
 // --- constants: additive terms free of x dropped, ln|c·u| → ln|u| ---
@@ -459,7 +460,7 @@ static Expr* shortest_form(const PFrac* f, const RuleContext* c) {
     Expr* candidates[MAX_BASES + 2];
     int n = 0;
     candidates[n++] = answer_factored(f);
-    candidates[n++] = answer_two_bases(f, c);
+    candidates[n++] = answer_as_product(f, c);
     for (int i = 0; i < c->n_bases; i++) candidates[n++] = answer_slope_known(&c->bases[i], c) ? answer_in_powers(f, &c->bases[i]) : NULL;
     for (int i = 0; i < n; i++) {
         if (!candidates[i]) continue;
@@ -468,6 +469,21 @@ static Expr* shortest_form(const PFrac* f, const RuleContext* c) {
         else free_expr(candidates[i]);
     }
     return best;
+}
+
+int answer_other_forms_cost(const PFrac* f, const RuleContext* c) {
+    Expr* forms[MAX_BASES + 2];
+    int n = 0, cost = -1;
+    forms[n++] = param_expr(pq_copy(f));
+    forms[n++] = answer_factored(f);
+    for (int i = 0; i < c->n_bases; i++) forms[n++] = answer_slope_known(&c->bases[i], c) ? answer_in_powers(f, &c->bases[i]) : NULL;
+    for (int i = 0; i < n; i++) {
+        if (!forms[i]) continue;
+        int k = answer_cost(forms[i]);
+        if (cost < 0 || k < cost) cost = k;
+        free_expr(forms[i]);
+    }
+    return cost;
 }
 
 // a sum with two or more rational terms written as one, in its shortest form; NULL when not shorter

@@ -10,6 +10,7 @@
 #include "answersimp.h"
 #include "answerrules.h"
 #include "paramexpr.h"
+#include "paramint.h"
 #include "pfrac.h"
 #include <stdlib.h>
 #include <time.h>
@@ -23,19 +24,32 @@ typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 // the half-angle rule when the first tangent is a half angle, as by default (a full one gains little for its time)
 static Expr* half_tangent_rule(const Expr* e, const RuleContext* c) { return has_half_tangent(e) ? rule_half_angles(e, c) : NULL; }
 
-static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, rule_two_bases, half_tangent_rule, rule_factored,
+static const Rule RULES[] = { rule_one_product, rule_constants, rule_products, rule_join_rational, rule_linear_bases, half_tangent_rule, rule_factored,
                               rule_log_roots, rule_join_nodes };
 enum { N_RULES = sizeof RULES / sizeof RULES[0] };
 
 // whether the default output already applied the rule to the answer as given (half angles, like ln/atan terms joined)
 static bool applied_by_default(Rule r) { return r == half_tangent_rule || r == rule_join_nodes; }
 
+// whether two answers rational in x and the letters differ by a constant, exactly (false when either is not rational):
+// a proof, tried where the numeric check fails: it loses a high-degree polynomial's derivative to cancellation
+static bool same_rational(const Expr* a, const Expr* b) {
+    PFrac p, q;
+    const char* why = NULL;
+    if (!answer_is_plain(a) || !answer_is_plain(b) || !param_to_pfrac(a, &p, &why)) return false;   // no function or root
+    if (!param_to_pfrac(b, &q, &why)) { pq_free(&p); return false; }
+    PFrac difference = pq_add(&p, &q, -1);
+    bool constant = !pq_has_x(&difference);
+    pq_free(&p); pq_free(&q); pq_free(&difference);
+    return constant;
+}
+
 // one rule's rewrite of F when it is shorter and, as printed, the same antiderivative on the domain; else NULL
 static Expr* rule_applied(Rule rule, const Expr* F, const SimplifyDomain* d, const RuleContext* c) {
     Expr* candidate = rule(F, c);
     if (!candidate) return NULL;
     Expr* printed = answer_cost(candidate) < answer_cost(F) ? answer_read_back(candidate) : NULL;   // no printer ambiguity
-    bool same = printed && same_antiderivative(F, printed, d);
+    bool same = printed && (same_antiderivative(F, printed, d) || same_rational(F, printed));   // exact when doubles cancel
     if (printed) free_expr(printed);
     if (!same) { free_expr(candidate); return NULL; }
     return candidate;
