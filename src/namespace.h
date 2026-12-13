@@ -34,6 +34,8 @@
 #define answer_add psi_answer_add
 #define answer_cases psi_answer_cases
 #define answer_cost psi_answer_cost
+#define answer_cost_difference psi_answer_cost_difference
+#define answer_cost_framed psi_answer_cost_framed
 #define answer_cost_text psi_answer_cost_text
 #define answer_factored psi_answer_factored
 #define answer_free psi_answer_free
@@ -138,6 +140,7 @@
 #define elimination_init psi_elimination_init
 #define elliptic_answer_cost psi_elliptic_answer_cost
 #define elliptic_collected psi_elliptic_collected
+#define elliptic_cost_put_back psi_elliptic_cost_put_back
 #define elliptic_numeric psi_elliptic_numeric
 #define exp_form psi_exp_form
 #define exp_form_free psi_exp_form_free

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Forms chosen where they go** (default output, `answertrig.c`, `answercost.c`): the half-angle rule's odd forms
+  (by sin, tan(H/2), 1/tan(H/2)) are compared inside the whole answer when within 2 leaves of each other alone
+  (`CostFrame`, `answer_cost_difference`; answers up to 250 leaves), where SymPy merges numbers and bases across them,
+  and a rewrite is kept when shorter alone or in place. Letter-free elliptic forms are measured with x = ρ·t put back
+  (`elliptic_cost_put_back`), so a repeated t pays for ρ each time. Parameters symbolic: 352 answers shorter (1,629
+  leaves), 12 longer by 19 leaves, 4 now within twice Rubi's size (27,724 of 33,529, 83%; median 1.23); specialized 42
+  shorter, none longer; without parameters 11 shorter, 2 longer by 4 leaves. Every verdict unchanged, 0 wrong; every
+  line of the 461 changed letters answers differentiated at three letter sets: none wrong. Suite CPU about 3% higher.
+
 - **Like log and arctangent terms joined** (default output, `answeratoms.c`): the t = tan(H) route repeats the same
   ln|…| and atan(…) once per coefficient group. When a node repeats, the answer is expanded into terms and each
   coefficient·node term joins the others with the same node, the coefficients summed exactly over their atoms

@@ -2277,6 +2277,17 @@ static void test_reg_param_joined_nodes(void) {
     printf("  test_reg_param_joined_nodes PASSED (1 answer)\n");
 }
 
+// forms that tie alone chosen where they go: tan(H/2)·sin² beside numbers that merge; a letter-free elliptic answer
+// chosen with x = ρ·t put back (one t, not three)
+static void test_reg_param_forms_in_place(void) {
+    char* half = param_integral_str("(z + y*cos(c + d*x)^2)/(cos(c + d*x)^(5/2)*sqrt(a + a*cos(c + d*x)))", NULL);
+    assert(half && strstr(half, "tan(1/2*d*x + 1/2*c) * 1/3*z * sin(d*x + c)^2"));
+    char* scaled = param_integral_str("x^2/(a + b*x^2)^(5/4)", NULL);
+    assert(scaled && strstr(scaled, "(2 * sqrt((sqrt(-b / a) * x)^2 - 1) - 2) * sqrt(-b / a) * x / "));
+    free(half); free(scaled);
+    printf("  test_reg_param_forms_in_place PASSED (2 answers)\n");
+}
+
 // exp(k·acosh L) as (L + sqrt(L − 1)·sqrt(L + 1))^k (principal branches: −sqrt(L² − 1) for L <= −1), exp(k·asinh L)
 // for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
 static void test_reg_param_exp_inverse(void) {
@@ -5810,6 +5821,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_root_signs);
     RUN(test_reg_param_quarter_angles);
     RUN(test_reg_param_joined_nodes);
+    RUN(test_reg_param_forms_in_place);
     RUN(test_reg_param_exp_inverse);
     RUN(test_reg_param_undefined_specials);
     RUN(test_reg_answer_cost_and_check);

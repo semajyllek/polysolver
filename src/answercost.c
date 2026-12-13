@@ -422,3 +422,43 @@ int answer_cost(const Expr* e) {
     free(text);
     return n;
 }
+
+// root copied with the node hole (by address) replaced by a copy of with (+ rest)
+static Expr* with_hole_filled(const Expr* e, const CostFrame* f, const Expr* with) {
+    if (e == f->hole) return f->rest ? create_add(expr_copy(with), expr_copy(f->rest)) : expr_copy(with);
+    switch (e->type) {
+        case EXPR_BINOP: return create_binop_expr(e->binop.op, with_hole_filled(e->binop.left, f, with),
+                                                  with_hole_filled(e->binop.right, f, with));
+        case EXPR_NEG: return create_neg(with_hole_filled(e->operand, f, with));
+        case EXPR_LN: return create_ln(with_hole_filled(e->ln_arg, f, with));
+        case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES:
+            return create_function(e->type, with_hole_filled(e->fn_arg, f, with));
+        default: return expr_copy(e);
+    }
+}
+
+enum { CONTEXT_MARGIN = 2, CONTEXT_MAX_LEAVES = 250 };   // merges in place change a count by a node or two; past the size, alone
+
+int answer_cost_difference(const CostFrame* f, const Expr* a, const Expr* b) {
+    int alone = answer_cost(a) - answer_cost(b);
+    bool close = abs(answer_leaves(alone)) <= CONTEXT_MARGIN;
+    if (!f || !close) return alone;
+    if (f->root && f->root_leaves && *f->root_leaves < 0) *f->root_leaves = answer_leaves(answer_cost(f->root));
+    if (f->root && f->root_leaves && *f->root_leaves > CONTEXT_MAX_LEAVES) return alone;
+    return answer_cost_framed(f, a) - answer_cost_framed(f, b);
+}
+
+int answer_cost_framed(const CostFrame* f, const Expr* candidate) {
+    if (!f || !f->root) {
+        if (!f || !f->rest) return answer_cost(candidate);
+        Expr* sum = create_add(expr_copy(candidate), expr_copy(f->rest));
+        int n = answer_cost(sum);
+        free_expr(sum);
+        return n;
+    }
+    Expr* whole = with_hole_filled(f->root, f, candidate);
+    int n = answer_cost(whole);
+    free_expr(whole);
+    return n;
+}

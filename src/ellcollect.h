@@ -21,6 +21,9 @@ void sum_terms_of(const Expr* e, int sign, SumTerms* t);
 
 // answer_cost with each elliptic node counted as exp(φ + m) (within one node of SymPy's count; the reader has no commas)
 int elliptic_answer_cost(const Expr* e);
+// x as the caller will put it back (t = ρ·x + σ of the letters route), so the forms chosen in the letter-free variable
+// are measured as they will read (a repeated x costs ρ each time); NULL for none; returns the setting it replaces
+const Expr* elliptic_cost_put_back(const Expr* x_as);
 
 // Σ coefs[k]·answers[k] (a coefficient NULL for 1) with the elliptic terms collected; NULL when there are none to join
 Expr* elliptic_collected(Expr* const* coefs, Expr* const* answers, int n);

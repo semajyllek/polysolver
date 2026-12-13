@@ -18,6 +18,9 @@ typedef struct {
     char letter;
     Expr* h;                    // 2u
     const Expr* tangent;        // tan(u)
+    const Expr* root;           // the whole answer being rewritten (NULL: forms measured alone)
+    int* root_leaves;           // its size, measured when first needed
+    const CostFrame* frame;     // where the form being built goes
 } Half;
 
 // whether e is sin(u)/cos(u) for one u; *u set to it
@@ -173,9 +176,9 @@ static Expr* by_half_tangent(const MPoly* q, const MPoly* e, int sign, const Hal
     return out;
 }
 
-// the shorter of two forms (both taken)
-static Expr* shorter_of(Expr* a, Expr* b) {
-    bool first = answer_cost(a) <= answer_cost(b);
+// the shorter of two forms (both taken), measured where they go
+static Expr* shorter_of(Expr* a, Expr* b, const CostFrame* f) {
+    bool first = answer_cost_difference(f, a, b) <= 0;
     free_expr(first ? b : a);
     return first ? a : b;
 }
@@ -184,8 +187,8 @@ static Expr* shorter_of(Expr* a, Expr* b) {
 static Expr* odd_term(const MPoly* q, const MPoly* e, const Half* h, const Expr* cos_h) {
     Expr* by_sin = term_in_cos(q, e, 1, h, cos_h);
     if (!by_sin) return NULL;
-    Expr* best = shorter_of(by_sin, by_half_tangent(q, e, 1, h, cos_h));
-    return shorter_of(best, by_half_tangent(q, e, -1, h, cos_h));
+    Expr* best = shorter_of(by_sin, by_half_tangent(q, e, 1, h, cos_h), h->frame);
+    return shorter_of(best, by_half_tangent(q, e, -1, h, cos_h), h->frame);
 }
 
 // R(t) = N/D in sin H and cos H: P/E + sin H·Q/E
@@ -199,7 +202,13 @@ static Expr* sin_cos_form(const PFrac* r, const Half* h) {
     for (int i = 0; i < 2; i++) { mv_free(&n[i]); mv_free(&d[i]); }
     cancelled(pqe);
     Expr* cos_h = create_cos(expr_copy(h->h)), *a = term_in_cos(&pqe[0], &pqe[2], 0, h, cos_h);
-    Expr* b = odd_term(&pqe[1], &pqe[2], h, cos_h);
+    CostFrame odd = h->frame ? *h->frame : (CostFrame){ NULL, NULL, NULL, NULL };   // the odd part goes beside the even one
+    Expr* beside = h->frame && a && odd.rest ? create_add(expr_copy(a), expr_copy(odd.rest)) : NULL;
+    if (h->frame && a) odd.rest = beside ? beside : a;
+    Half in_place = *h;
+    in_place.frame = h->frame ? &odd : NULL;            // without a frame (half_angle_rational) measured alone
+    Expr* b = odd_term(&pqe[1], &pqe[2], &in_place, cos_h);
+    if (beside) free_expr(beside);
     free_expr(cos_h);
     for (int i = 0; i < 3; i++) mv_free(&pqe[i]);
     if (!a) return b ? b : create_const(0);
@@ -242,6 +251,12 @@ static bool too_large(const PFrac* r, char letter) {
 }
 
 static Expr* rewritten(const Expr* e, const Expr* original, const Half* h, bool* changed);
+
+// whether a rewrite is shorter alone or where it goes (the answer around it still holds parts about to be rewritten,
+// so neither measure alone is right)
+static bool shorter_somewhere(const CostFrame* f, const Expr* form, const Expr* original) {
+    return answer_cost(form) < answer_cost(original) || answer_cost_difference(f, form, original) < 0;
+}
 
 static bool is_sum(const Expr* e) { return e->type == EXPR_BINOP && (e->binop.op == OP_ADD || e->binop.op == OP_SUB); }
 
@@ -297,10 +312,13 @@ static Expr* sum_rewritten(const Expr* e, const Expr* original, const Half* h, b
     }
     Expr* out = NULL;
     if (rational >= 2 && !too_large(&total, h->letter)) {
-        Expr* form = sin_cos_form(&total, h);
+        CostFrame there = { h->root, original, rest, h->root_leaves }, alone = { h->root, original, NULL, h->root_leaves };
+        Half in_place = *h;
+        in_place.frame = &there;
+        Expr* form = sin_cos_form(&total, &in_place);
         out = rest ? create_add(form, rest) : form;
         rest = NULL;
-        if (answer_cost(out) < answer_cost(plain)) *changed = true;
+        if (shorter_somewhere(&alone, out, plain)) *changed = true;
         else { free_expr(out); out = NULL; }
     }
     pq_free(&total);
@@ -315,9 +333,12 @@ static Expr* rewritten(const Expr* e, const Expr* original, const Half* h, bool*
     const char* why = NULL;
     if (has_letter(e, h->letter) && !answer_has_x(e) && !param_has_root(e) && param_to_pfrac(e, &r, &why)) {
         if (too_large(&r, h->letter)) { pq_free(&r); return expr_copy(original); }
-        Expr* form = sin_cos_form(&r, h);
+        CostFrame there = { h->root, original, NULL, h->root_leaves };
+        Half in_place = *h;
+        in_place.frame = &there;
+        Expr* form = sin_cos_form(&r, &in_place);
         pq_free(&r);
-        if (answer_cost(form) < answer_cost(original)) { *changed = true; return form; }
+        if (shorter_somewhere(&there, form, original)) { *changed = true; return form; }
         free_expr(form);
         return expr_copy(original);
     }
@@ -370,7 +391,8 @@ Expr* rule_half_angles(const Expr* e, const RuleContext* c) {
     char letter = u ? param_spare_letter(e) : 0;
     if (!u || !letter) return NULL;
     Expr* tangent = create_div(create_sin(expr_copy(u)), create_cos(expr_copy(u)));
-    Half h = { u, letter, doubled(u), tangent };
+    int root_leaves = -1;
+    Half h = { u, letter, doubled(u), tangent, e, &root_leaves, NULL };
     Expr* marked = lettered(e, &h);
     bool changed = false;
     Expr* out = rewritten(marked, e, &h, &changed);
@@ -383,7 +405,7 @@ Expr* rule_half_angles(const Expr* e, const RuleContext* c) {
 Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent) {
     const Expr* u;
     if (too_large(r, letter) || !tan_node(tangent, &u)) return NULL;
-    Half h = { u, letter, doubled(u), tangent };
+    Half h = { u, letter, doubled(u), tangent, NULL, NULL, NULL };
     Expr* out = sin_cos_form(r, &h);
     free_expr(h.h);
     return out;

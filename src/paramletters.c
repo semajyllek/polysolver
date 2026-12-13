@@ -846,7 +846,9 @@ static bool groups_integrated(const Group* G, int n, const Scaling* sc, ParamAns
     Expr* t = t_of_x(sc), **coefs = malloc((size_t)n * sizeof(Expr*)), **answers = malloc((size_t)n * sizeof(Expr*));
     int done = 0;
     for (; done < n; done++) {
+        const Expr* before = elliptic_cost_put_back(pq_is_zero(&sc->slope) ? t : NULL);   // x = ρ·t: forms measured in x
         Expr* F = integrate_letter_free(G[done].g, why);
+        elliptic_cost_put_back(before);
         if (!F) break;
         answers[done] = pq_is_zero(&sc->slope) ? scaled_put_back(F, t) : expr_subst_x(F, t);   // t = x/ρ, ρ > 0: signs in x
         coefs[done] = coefficient_expr(G[done].lead);

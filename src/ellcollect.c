@@ -34,8 +34,17 @@ static Expr* readable(const Expr* e) {
     }
 }
 
+static _Thread_local const Expr* put_back_x;           // x as it will be put back (the letters route's t), or NULL
+
+const Expr* elliptic_cost_put_back(const Expr* x_as) {
+    const Expr* before = put_back_x;
+    put_back_x = x_as;
+    return before;
+}
+
 int elliptic_answer_cost(const Expr* e) {
     Expr* r = readable(e);
+    if (put_back_x) { Expr* in_x = expr_subst_x(r, put_back_x); free_expr(r); r = in_x; }   // measured as it will read
     int cost = answer_cost(r);
     free_expr(r);
     return cost;

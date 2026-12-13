@@ -19,6 +19,17 @@ typedef struct {
 int answer_cost(const Expr* e);
 int answer_cost_text(const char* text);
 int answer_leaves(int cost);                    // SymPy's node count of a cost (the cost adds tie-breaks below it)
+// where a candidate form goes: in place of the node hole (by address) inside root, with rest added beside it; a form
+// that ties on its own can merge with its neighbours there (a factor with a root of it, numbers with numbers)
+typedef struct {
+    const Expr* root;                           // NULL: the candidate (+ rest) alone
+    const Expr* hole;
+    const Expr* rest;                           // NULL for none
+    int* root_leaves;                           // root's size (answer_leaves): −1 until a comparison needs it, then kept
+} CostFrame;
+int answer_cost_framed(const CostFrame* f, const Expr* candidate);   // f NULL: answer_cost
+// cost(a) − cost(b), measured in the frame when they are within a couple of nodes alone (and the answer is not large)
+int answer_cost_difference(const CostFrame* f, const Expr* a, const Expr* b);
 // the answer as printed, read back by the parser (NULL when it does not read): what the user sees, for the check
 Expr* answer_read_back(const Expr* e);
 
