@@ -9,5 +9,8 @@
 
 // e with its non-elliptic terms collected when that is shorter (leaf count), else NULL
 Expr* algebraic_collected(const Expr* e);
+// A (a sum) as one exact fraction over its atoms (roots and functions as letters, no identity between them used): 0 when
+// it cancels, NULL when it does not read
+Expr* algebraic_exact_sum(const Expr* A);
 
 #endif

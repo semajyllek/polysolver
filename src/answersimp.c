@@ -20,7 +20,7 @@ enum { MAX_ROUNDS = 6, BUDGET = 1 };                  // rounds, and CPU seconds
 typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 
 static const Rule RULES[] = { rule_constants, rule_products, rule_join_rational, rule_linear_bases, rule_half_angles, rule_factored,
-                              rule_log_roots };
+                              rule_log_roots, rule_join_nodes };
 
 // one rule's rewrite of F when it is shorter and, as printed, the same antiderivative on the domain; else NULL
 static Expr* rule_applied(Rule rule, const Expr* F, const SimplifyDomain* d, const RuleContext* c) {
@@ -72,13 +72,17 @@ void simplify_param_integral(ParamIntegral* r, const Expr* integrand) {
 
 // --- the half-angle rule by default ---
 
-// F with two roots' sign written into one (answerroots.c), its quarter angles in H (answerquarter.c), then its tan(H/2)
-// parts in sin H and cos H, each when
+// F with two roots' sign written into one (answerroots.c), its quarter angles in H (answerquarter.c), like ln/atan
+// terms joined (answeratoms.c), then its tan(H/2) parts in sin H and cos H, each when
 // shorter and checked; NULL when unchanged
 static Expr* half_angles_written(const Expr* F, const SimplifyDomain* d) {
     Expr* signed_roots = root_signs_written(F, d);
     Expr* quarter = quarter_angles_written(signed_roots ? signed_roots : F, d);
     if (quarter) { if (signed_roots) free_expr(signed_roots); signed_roots = quarter; }   // the same slot: the best so far
+    RuleContext none = rule_context(NULL);
+    Expr* nodes = rule_applied(rule_join_nodes, signed_roots ? signed_roots : F, d, &none);   // like ln/atan terms joined
+    free_rule_context(&none);
+    if (nodes) { if (signed_roots) free_expr(signed_roots); signed_roots = nodes; }
     const Expr* G = signed_roots ? signed_roots : F;
     if (!has_half_tangent(G)) return signed_roots;
     RuleContext c = rule_context(NULL);

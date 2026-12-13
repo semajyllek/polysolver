@@ -26,6 +26,7 @@ Expr* rule_factored(const Expr* e, const RuleContext* c);       // fractions as 
 
 Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's rational terms joined, then written shortest
 Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
+Expr* rule_join_nodes(const Expr* e, const RuleContext* c);     // like ln/atan terms joined, coefficients summed (answeratoms.c)
 
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)

@@ -29,6 +29,7 @@
 #define add_term ps_poly_add_term
 #define algebraic_antiderivative psi_algebraic_antiderivative
 #define algebraic_collected psi_algebraic_collected
+#define algebraic_exact_sum psi_algebraic_exact_sum
 #define algebraic_with_logs psi_algebraic_with_logs
 #define answer_add psi_answer_add
 #define answer_cases psi_answer_cases
@@ -614,6 +615,7 @@
 #define rule_context psi_rule_context
 #define rule_factored psi_rule_factored
 #define rule_half_angles psi_rule_half_angles
+#define rule_join_nodes psi_rule_join_nodes
 #define rule_join_rational psi_rule_join_rational
 #define rule_linear_bases psi_rule_linear_bases
 #define rule_log_roots psi_rule_log_roots

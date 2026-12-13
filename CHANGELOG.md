@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Like log and arctangent terms joined** (default output, `answeratoms.c`): the t = tan(H) route repeats the same
+  ln|…| and atan(…) once per coefficient group. When a node repeats, the answer is expanded into terms and each
+  coefficient·node term joins the others with the same node, the coefficients summed exactly over their atoms
+  (`algebraic_exact_sum` in algcollect.c; sums within 200 leaves and 5 letters, larger ones kept as written). Parameters
+  symbolic: 386 answers shorter, 53 now within twice Rubi's size (27,720 of 33,529, 83%; median 1.23), 2 longer by one
+  leaf, every verdict unchanged, 0 wrong; every line of the 590 changed answers differentiated at three letter sets:
+  none wrong. The other two tables unchanged row for row; suite CPU unchanged.
 - **Quarter angles in sin and cos** (default output, `answerquarter.c`): answers of roots sqrt(κ·(1 ± sin H)) came as
   (sqrt(B)/(sin(H/2) ± cos(H/2)))^k·R(tan(H/4)). Each term without functions is now read in t = tan(H/4); the half of
   R unchanged by t → −1/t becomes a rational function of tan(H/2) (through u = t − 1/t, exact Laurent peeling) and is

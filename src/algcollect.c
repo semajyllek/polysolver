@@ -128,7 +128,7 @@ static Expr* algebraic_terms(const SumTerms* t) {
     return sum;
 }
 
-// A (the algebraic terms) written once over the atoms, or NULL
+// A (the algebraic terms) written once over the atoms (0 when it cancels), or NULL
 static Expr* collected_form(const Expr* A) {
     Atoms a = { .n = 0, .ok = true };
     memset(a.used, 0, sizeof a.used);
@@ -139,7 +139,8 @@ static Expr* collected_form(const Expr* A) {
     bool ok = a.ok && param_to_pfrac(marked, &r, &why);
     free_expr(marked);
     Expr* out = NULL;
-    if (ok && r.num.n + r.den.n <= MAX_COLLECTED_TERMS) {
+    if (ok && mv_is_zero(&r.num)) out = create_const(0);                 // it cancels
+    else if (ok && r.num.n + r.den.n <= MAX_COLLECTED_TERMS) {
         order_atoms(&a, &r);
         Expr* num = poly_in_atoms(&r.num, &a), *den = poly_in_atoms(&r.den, &a);
         out = num && den ? create_div(num, den) : NULL;
@@ -150,6 +151,8 @@ static Expr* collected_form(const Expr* A) {
     for (int i = 0; i < a.n; i++) free(a.text[i]);
     return out;
 }
+
+Expr* algebraic_exact_sum(const Expr* A) { return collected_form(A); }
 
 Expr* algebraic_collected(const Expr* e) {
     SumTerms t = { .n = 0, .ok = true };

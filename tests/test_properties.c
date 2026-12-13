@@ -2261,6 +2261,22 @@ static void test_reg_param_quarter_angles(void) {
     printf("  test_reg_param_quarter_angles PASSED (2 answers)\n");
 }
 
+// like ln/atan terms joined (answeratoms.c): the t = tan(H) route repeats the quartic's four terms under each coefficient
+// group; each node now comes once, its coefficients summed exactly over their atoms
+static int occurrences_of(const char* s, const char* part) {
+    int n = 0;
+    for (const char* p = strstr(s, part); p; p = strstr(p + 1, part)) n++;
+    return n;
+}
+
+static void test_reg_param_joined_nodes(void) {
+    char* cube = param_integral_str("(a + b*tan(c + d*x))^3/sqrt(tan(c + d*x))", NULL);
+    assert(cube && occurrences_of(cube, "ln(abs(tan(d*x + c) - sqrt(2) * sqrt(tan(d*x + c)) + 1))") == 1);
+    assert(occurrences_of(cube, "atan(sqrt(2) * sqrt(tan(d*x + c)) - 1)") == 1);
+    free(cube);
+    printf("  test_reg_param_joined_nodes PASSED (1 answer)\n");
+}
+
 // exp(k·acosh L) as (L + sqrt(L − 1)·sqrt(L + 1))^k (principal branches: −sqrt(L² − 1) for L <= −1), exp(k·asinh L)
 // for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
 static void test_reg_param_exp_inverse(void) {
@@ -5793,6 +5809,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_mobius_roots);
     RUN(test_reg_param_root_signs);
     RUN(test_reg_param_quarter_angles);
+    RUN(test_reg_param_joined_nodes);
     RUN(test_reg_param_exp_inverse);
     RUN(test_reg_param_undefined_specials);
     RUN(test_reg_answer_cost_and_check);
