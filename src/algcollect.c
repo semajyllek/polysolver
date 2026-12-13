@@ -163,7 +163,7 @@ Expr* algebraic_collected(const Expr* e) {
         Expr* term = expr_copy(t.term[i]);
         form = expr_append_sum(form, t.sign[i] < 0 ? create_neg(term) : term);
     }
-    if (10 * elliptic_answer_cost(form) < 9 * elliptic_answer_cost(e)) return form;     // clearly shorter: the proxy is rough
+    if (elliptic_answer_cost(form) < elliptic_answer_cost(e)) return form;     // shorter (the cost follows SymPy's count)
     free_expr(form);
     return NULL;
 }

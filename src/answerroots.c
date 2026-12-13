@@ -444,7 +444,7 @@ Expr* root_signs_written(const Expr* F, const SimplifyDomain* d) {
     Expr* form = with_half_angles(expr_copy(j.kept), &half);
     if (half && !checked(j.kept, form, d)) { free_expr(form); form = expr_copy(j.kept); }
     free_expr(j.kept);
-    if (answer_cost(form) < answer_cost(F)) return form;
+    if (answer_cost(form) <= answer_cost(F)) return form;   // on a tie, the form with one root fewer
     free_expr(form);
     return NULL;
 }

@@ -40,6 +40,7 @@
 #define answer_in_powers psi_answer_in_powers
 #define answer_in_written_roots psi_answer_in_written_roots
 #define answer_joint psi_answer_joint
+#define answer_leaves psi_answer_leaves
 #define answer_map psi_answer_map
 #define answer_merge psi_answer_merge
 #define answer_nonzero psi_answer_nonzero

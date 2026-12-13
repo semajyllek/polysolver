@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Answer size counted as SymPy counts it** (default output, `answercost.c`): the cost behind every choice of a
+  shorter form now models what SymPy does when it parses an answer: a product's numbers into one coefficient (no 1),
+  equal bases merged (x·x^(−1) = 1), whole powers spread over products, numbers taken out of roots (sqrt(11·u) =
+  sqrt(11)·sqrt(u), sqrt(2)·sqrt(3) = sqrt(6)), a number times a sum distributed into the enclosing sum, exp(u)^k =
+  exp(k·u), and no Abs inside ln. It equals SymPy's count on 2,349 of 2,992 answer lines of the Rubi runs (was 758).
+  Ties go to the merged form (`64·count + tie-breaks`, `answer_leaves`). Comparisons made before a later rewrite now
+  measure the rewritten form: the u = cos/sin route against Risch's answer with half angles written, letter groups
+  collected or not after their algebraic parts are joined, algcollect.c without its 10% margin; root signs keep a
+  rewrite on a tie. The 13 answers the root-sign rule had made longer are back. Without parameters 10 answers
+  shorter; specialized 94 shorter; parameters symbolic 546 shorter, 7 now within twice Rubi's size (27,554 of
+  33,529, 82%; median 1.24), 8 longer by 1 to 7 leaves (a form chosen as shorter on its own, longer inside the larger
+  answer); every verdict unchanged, 0 wrong.
 - **One root where two differ by a sign** (default output, `answerroots.c`): two square roots of an answer whose
   radicands have a square ratio or product, A/B = R² (or A·B = R²), make σ = sqrt(A)/(R·sqrt(B)) a locally constant
   ±1, which the integrators leave in front of terms odd in sqrt(B). sqrt(B) is then written sqrt(A)/R (or R/sqrt(A)),

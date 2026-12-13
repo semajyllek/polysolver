@@ -14,9 +14,11 @@ typedef struct {
     int n_nonzero;
 } SimplifyDomain;
 
-// the size of an answer as the benchmark counts it (SymPy's nodes of the printed answer read back)
+// the size of an answer as the benchmark counts it (SymPy's nodes of the printed answer read back), scaled with tie-breaks
+// for answers of equal count (answer_leaves gives the count)
 int answer_cost(const Expr* e);
 int answer_cost_text(const char* text);
+int answer_leaves(int cost);                    // SymPy's node count of a cost (the cost adds tie-breaks below it)
 // the answer as printed, read back by the parser (NULL when it does not read): what the user sees, for the check
 Expr* answer_read_back(const Expr* e);
 

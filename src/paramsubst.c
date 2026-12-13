@@ -14,6 +14,7 @@
 // (a linear radicand), paramquad.c (a quadratic one) or paramsqfree.c (ratios of quadratics under tan(H/2):
 // a + a·sec(H) = 2a/(1 − t²)); roots that are all half-angle squares are left to paramhalf.c.
 #include "paramint.h"
+#include "answersimp.h"
 #include "ellcollect.h"
 #include "paramexpr.h"
 #include "pfrac.h"
@@ -901,6 +902,7 @@ static void shorter_t_route(const Substitution* S0, const Problem* pr, ParamInte
     S.kind = SUB_TAN;
     bool ok = substituted(&S, pr, &r);
     if (!ok) { free_param_integral(&r); r = (ParamIntegral){ 0 }; S.kind = SUB_HALF; ok = substituted(&S, pr, &r); }
+    if (ok) half_angle_param_integral(&r);              // measured as printed: tan(H/2) parts in sin H, cos H
     if (ok && largest_case_cost(&r) < largest_case_cost(out)) { free_param_integral(out); *out = r; return; }
     free_param_integral(&r);
 }

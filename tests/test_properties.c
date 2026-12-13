@@ -2296,10 +2296,15 @@ static char* simplified_integral_str(const char* f) {
 
 // the cost counts SymPy's nodes of the printed answer; the check rejects a wrong rewrite and keeps a constant shift
 static void test_reg_answer_cost_and_check(void) {
-    assert(answer_cost_text("x^2 + 1") == 5);                       // Add(Pow(x, 2), 1)
-    assert(answer_cost_text("ln(abs(x))") == 3);                    // log(Abs(x))
-    assert(answer_cost_text("sqrt(x)^3") == 3);                     // x^(3/2)
-    assert(answer_cost_text("a - b") == 5);                         // Add(a, Mul(-1, b))
+    assert(answer_leaves(answer_cost_text("x^2 + 1")) == 5);                       // Add(Pow(x, 2), 1)
+    assert(answer_leaves(answer_cost_text("ln(abs(x))")) == 2);                    // log(x): the benchmark reads ln(abs(u)) as log(u)
+    assert(answer_leaves(answer_cost_text("x * 1/x + sqrt(u) * u")) == 5);         // Add(1, Pow(u, 3/2)): equal bases merged
+    assert(answer_cost_text("x * 1/x + sqrt(u) * u") > answer_cost_text("1 + u^(3/2)"));   // a tie-break: a base written twice
+    assert(answer_leaves(answer_cost_text("2 * (b + d)")) == 7);                   // Add(Mul(2, b), Mul(2, d)): a number distributed
+    assert(answer_leaves(answer_cost_text("(x^(1/3))^2")) == 3);                   // Pow(x, 2/3)
+    assert(answer_leaves(answer_cost_text("1 / x")) == 3);                         // Pow(x, -1): no coefficient 1
+    assert(answer_leaves(answer_cost_text("sqrt(x)^3")) == 3);                     // x^(3/2)
+    assert(answer_leaves(answer_cost_text("a - b")) == 5);                         // Add(a, Mul(-1, b))
     Expr* old = parse_input("x^2"), *shifted = parse_input("x^2 + 5"), *wrong = parse_input("x^3");
     SimplifyDomain d = { NULL, 0, NULL, 0 };
     assert(same_antiderivative(old, shifted, &d) && !same_antiderivative(old, wrong, &d));
@@ -4185,7 +4190,7 @@ static void test_reg_integrate_tan(void) {
         { "1/(5+3cos(x))", "1/2 * atan(1/2 * tan(1/2x))" },
         { "1/(1+sin(x)^2)", "1/2 * sqrt(2) * atan(sqrt(2) * tan(x))" },
         { "1/(cos(x)+2sin(x)+3)", "atan(tan(1/2x) + 1)" },
-        { "1/sin(x)^3", "1/8 * tan(1/2x)^2 - 1/8 / (tan(1/2x)^2) + 1/2 * ln(abs(tan(1/2x)))" },
+        { "1/sin(x)^3", "1/8 * tan(1/2x)^2 - 1/8 / (tan(1/2x)^2) + 1/2 * ln(abs(tan(1/2x)))" }, // printed in sin, cos: 16 leaves
         { "(1+cos(x))/(x+sin(x))", "ln(abs(x + sin(x)))" },
         { "1/(2+sin(-x))", "2/3 * sqrt(3) * atan(1/3 * sqrt(3) * (2 * tan(1/2x) - 1))" }, // sin(-x) = -sin(x)
         { "sin(-x)/(2+cos(x))", "ln(abs(2 + cos(x)))" },

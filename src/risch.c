@@ -11,6 +11,7 @@
 // and θ = tan(H) with its special factor 1 + θ² (see the sections below).
 #include "paramexpr.h"
 #include "risch.h"
+#include "answersimp.h"
 #include "expfield.h"
 #include "integrate.h"
 #include "modgcd.h"
@@ -779,12 +780,15 @@ static bool use_expsum(const Expr* f, const ExpForm* F) {
 }
 
 // r, or the derivative-divides answer in u = cos H or sin H (an integrand odd in the other function) when r refused
-// or is longer: tan(x/2) answers of sec·tan are rational in cos x (checked; a proof stays)
+// or is longer, r measured as the CLI prints it (half angles in sin, cos): tan(x/2) answers of sec·tan are rational
+// in cos x (checked; a proof stays)
 static RischResult shorter_in_u(const Expr* f, RischResult r) {
     if (r.status != RISCH_OK && r.status != RISCH_UNSUPPORTED) return r;
     Expr* u = NULL;
     if (!integrate_trig_odd_in_u(f, &u)) return r;
-    bool better = sqrt_agrees(u, f) && (r.status != RISCH_OK || elliptic_answer_cost(u) < elliptic_answer_cost(r.result));
+    Expr* half = r.status == RISCH_OK ? half_angle_answer(r.result) : NULL;   // r as printed: its half angles in sin, cos
+    bool better = sqrt_agrees(u, f) && (r.status != RISCH_OK || elliptic_answer_cost(u) < elliptic_answer_cost(half));
+    if (half) free_expr(half);
     if (!better) { free_expr(u); return r; }
     if (r.result) free_expr(r.result);
     return (RischResult){ .status = RISCH_OK, .result = u, .reason = NULL };

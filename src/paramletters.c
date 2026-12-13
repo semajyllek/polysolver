@@ -807,7 +807,25 @@ static void coefficient_conditions(ParamAnswer* a, const Piece* p) {
     }
 }
 
-// Σ coefs[k]·answers[k] with the elliptic terms collected when that is smaller, else the plain sum; all taken
+// e with the groups' algebraic parts as one fraction when that is shorter (algcollect.c); e taken
+static Expr* with_algebraic_collected(Expr* e) {
+    Expr* algebraic = algebraic_collected(e);
+    if (!algebraic) return e;
+    free_expr(e);
+    return algebraic;
+}
+
+// the shorter of a and b (both taken; b may be NULL)
+static Expr* shorter_answer(Expr* a, Expr* b) {
+    if (!b) return a;
+    bool first = elliptic_answer_cost(a) <= elliptic_answer_cost(b);
+    free_expr(first ? b : a);
+    return first ? a : b;
+}
+
+// Σ coefs[k]·answers[k], the plain sum or with the elliptic terms collected, each then with its algebraic parts as one
+// fraction, the shorter of the two finished forms (collecting can cost a node that the algebraic step then repays
+// many times over); all taken
 static Expr* joined_groups(Expr** coefs, Expr** answers, int n) {
     Expr* collected = elliptic_collected(coefs, answers, n), *sum = NULL;
     for (int k = 0; k < n; k++) {
@@ -815,16 +833,7 @@ static Expr* joined_groups(Expr** coefs, Expr** answers, int n) {
         if (coefs[k]) free_expr(coefs[k]);
         free_expr(answers[k]);
     }
-    Expr* best = sum;
-    if (collected) {
-        bool smaller = elliptic_answer_cost(collected) < elliptic_answer_cost(sum);   // repeated surd coefficients can cost more
-        free_expr(smaller ? sum : collected);
-        best = smaller ? collected : sum;
-    }
-    Expr* algebraic = algebraic_collected(best);                    // the groups' algebraic parts as one fraction
-    if (!algebraic) return best;
-    free_expr(best);
-    return algebraic;
+    return shorter_answer(with_algebraic_collected(sum), collected ? with_algebraic_collected(collected) : NULL);
 }
 
 // Σ coef·G(t(x)) over the groups, G = ∫ g dt without letters; *form NULL when every g is real nowhere
