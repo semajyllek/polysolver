@@ -32,6 +32,7 @@ Expr* answer_factored(const PFrac* f);                          // f as a produc
 Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
 Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent);   // r(tangent = tan(H/2)) in sin H, cos H (NULL: too large)
 bool  answer_has_x(const Expr* e);                              // whether e depends on x
+bool  answer_is_plain(const Expr* e);                           // no function, root or fractional power
 Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleContext* c), const RuleContext* c, bool* changed);
 
 #endif

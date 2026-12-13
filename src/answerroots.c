@@ -255,22 +255,10 @@ static Expr* tidy_product(int op, Expr* l, Expr* r) {
     return create_binop_expr(op, l, r);
 }
 
-// whether e has no function, root or fractional power (a fraction in the letters, unless it divides by zero)
-static bool is_plain(const Expr* e) {
-    switch (e->type) {
-        case EXPR_CONST: case EXPR_VAR: case EXPR_PARAM: case EXPR_PFRAC: case EXPR_POLY: case EXPR_RATIONAL_FN: return true;
-        case EXPR_NEG: return is_plain(e->operand);
-        case EXPR_BINOP:
-            if (e->binop.op == OP_POW && (e->binop.right->type != EXPR_CONST || mpz_cmp_ui(mpq_denref(e->binop.right->constant.val), 1) != 0)) return false;
-            return is_plain(e->binop.left) && (e->binop.op == OP_POW || is_plain(e->binop.right));
-        default: return false;
-    }
-}
-
 // the lettered tree back in x: its maximal plain parts by root_form, other nodes rebuilt around them
 static Expr* reduced(const Expr* e, const Letters* L, bool* ok) {
     PFrac r;
-    if (is_plain(e) && rational_of(e, &r)) {
+    if (answer_is_plain(e) && rational_of(e, &r)) {
         Expr* out = root_form(&r, L);
         pq_free(&r);
         if (!out) { *ok = false; return create_const(0); }

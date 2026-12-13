@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Quarter angles in sin and cos** (default output, `answerquarter.c`): answers of roots sqrt(κ·(1 ± sin H)) came as
+  (sqrt(B)/(sin(H/2) ± cos(H/2)))^k·R(tan(H/4)). Each term without functions is now read in t = tan(H/4); the half of
+  R unchanged by t → −1/t becomes a rational function of tan(H/2) (through u = t − 1/t, exact Laurent peeling) and is
+  written in sin H, cos H, the other half a locally constant term dropped, and the root's power traded against its
+  radicand for the shortest form; log terms keep their sign factor. `sin(c+d*x)/(a+a*sin(c+d*x))^(3/2)` gets
+  `1/2 * cos(d*x + c) / d / (sqrt(a + a * sin(c + d * x))^3)`, Rubi's. Parameters symbolic: 243 answers shorter, 113 now
+  within twice Rubi's size (27,667 of 33,529, 83%; median 1.24), none longer, every verdict unchanged, 0 wrong; every
+  line of the 243 changed answers differentiated at three letter sets: none wrong. The other two tables unchanged.
 - **Answer size counted as SymPy counts it** (default output, `answercost.c`): the cost behind every choice of a
   shorter form now models what SymPy does when it parses an answer: a product's numbers into one coefficient (no 1),
   equal bases merged (x·x^(−1) = 1), whole powers spread over products, numbers taken out of roots (sqrt(11·u) =

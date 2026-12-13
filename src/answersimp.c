@@ -72,10 +72,13 @@ void simplify_param_integral(ParamIntegral* r, const Expr* integrand) {
 
 // --- the half-angle rule by default ---
 
-// F with two roots' sign written into one (answerroots.c), then its tan(H/2) parts in sin H and cos H, each when
+// F with two roots' sign written into one (answerroots.c), its quarter angles in H (answerquarter.c), then its tan(H/2)
+// parts in sin H and cos H, each when
 // shorter and checked; NULL when unchanged
 static Expr* half_angles_written(const Expr* F, const SimplifyDomain* d) {
     Expr* signed_roots = root_signs_written(F, d);
+    Expr* quarter = quarter_angles_written(signed_roots ? signed_roots : F, d);
+    if (quarter) { if (signed_roots) free_expr(signed_roots); signed_roots = quarter; }   // the same slot: the best so far
     const Expr* G = signed_roots ? signed_roots : F;
     if (!has_half_tangent(G)) return signed_roots;
     RuleContext c = rule_context(NULL);

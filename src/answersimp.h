@@ -42,5 +42,8 @@ Expr* half_angle_answer(const Expr* F);
 // sqrt(B) written sqrt(A)/R (A/B = R²) or R/sqrt(A) (A·B = R²) in F when that is shorter and checked, NULL otherwise
 // (answerroots.c)
 Expr* root_signs_written(const Expr* F, const SimplifyDomain* d);
+// F's quarter-angle parts ((sqrt(B)/w)^k·G(tan(H/4)), w = sin(H/2) ± cos(H/2)) in sin H, cos H and sqrt(B) when shorter and
+// checked, NULL otherwise (answerquarter.c)
+Expr* quarter_angles_written(const Expr* F, const SimplifyDomain* d);
 
 #endif

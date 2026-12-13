@@ -2248,6 +2248,19 @@ static void test_reg_param_root_signs(void) {
     printf("  test_reg_param_root_signs PASSED (2 answers)\n");
 }
 
+// quarter angles (answerquarter.c): (sqrt(a + a·sin H)/(sin(H/2) + cos(H/2)))^k·R(tan(H/4)) written in cos H, sin H and
+// sqrt(a + a·sin H), the half unchanged by t → −1/t through u = t − 1/t, the other half a locally constant term dropped,
+// the root's power traded against its radicand; log terms keep their sign factor
+static void test_reg_param_quarter_angles(void) {
+    char* three = param_integral_str("sin(c + d*x)/(a + a*sin(c + d*x))^(3/2)", NULL);
+    assert(three && strstr(three, "1/2 * cos(d*x + c) / d / (sqrt(a + a * sin(c + d * x))^3)") && strstr(three, "ln(abs("));
+    free(three);
+    char* five = param_integral_str("(1/sin(c + d*x))^1*(a + a*sin(c + d*x))^(5/2)", NULL);
+    assert(five && strstr(five, "/ sqrt(a + a * sin(c + d * x))") && !strstr(five, "cos(d*x + c)^5"));
+    free(five);
+    printf("  test_reg_param_quarter_angles PASSED (2 answers)\n");
+}
+
 // exp(k·acosh L) as (L + sqrt(L − 1)·sqrt(L + 1))^k (principal branches: −sqrt(L² − 1) for L <= −1), exp(k·asinh L)
 // for rational L, negative k through the conjugate; products over the sums distributed when the whole refuses
 static void test_reg_param_exp_inverse(void) {
@@ -5779,6 +5792,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_odd_in_u);
     RUN(test_reg_param_mobius_roots);
     RUN(test_reg_param_root_signs);
+    RUN(test_reg_param_quarter_angles);
     RUN(test_reg_param_exp_inverse);
     RUN(test_reg_param_undefined_specials);
     RUN(test_reg_answer_cost_and_check);

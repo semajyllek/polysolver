@@ -27,6 +27,18 @@ bool answer_has_x(const Expr* e) {
     }
 }
 
+// whether e has no function, root or fractional power (a fraction in the letters, unless it divides by zero)
+bool answer_is_plain(const Expr* e) {
+    switch (e->type) {
+        case EXPR_CONST: case EXPR_VAR: case EXPR_PARAM: case EXPR_PFRAC: case EXPR_POLY: case EXPR_RATIONAL_FN: return true;
+        case EXPR_NEG: return answer_is_plain(e->operand);
+        case EXPR_BINOP:
+            if (e->binop.op == OP_POW && (e->binop.right->type != EXPR_CONST || mpz_cmp_ui(mpq_denref(e->binop.right->constant.val), 1) != 0)) return false;
+            return answer_is_plain(e->binop.left) && (e->binop.op == OP_POW || answer_is_plain(e->binop.right));
+        default: return false;
+    }
+}
+
 // e with its children mapped first, then node() given the rebuilt node (it returns a replacement or NULL)
 Expr* answer_map(const Expr* e, Expr* (*node)(const Expr* rebuilt, const RuleContext* c), const RuleContext* c, bool* changed) {
     Expr* rebuilt;

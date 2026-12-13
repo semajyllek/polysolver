@@ -39,6 +39,7 @@
 #define answer_has_x psi_answer_has_x
 #define answer_in_powers psi_answer_in_powers
 #define answer_in_written_roots psi_answer_in_written_roots
+#define answer_is_plain psi_answer_is_plain
 #define answer_joint psi_answer_joint
 #define answer_leaves psi_answer_leaves
 #define answer_map psi_answer_map
@@ -552,6 +553,7 @@
 #define quad_reduction_free psi_quad_reduction_free
 #define quad_root_base psi_quad_root_base
 #define quad_roots_clear psi_quad_roots_clear
+#define quarter_angles_written psi_quarter_angles_written
 #define quartic_as_cubic psi_quartic_as_cubic
 #define quotient_free psi_quotient_free
 #define quotient_make psi_quotient_make
