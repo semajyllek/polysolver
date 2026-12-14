@@ -23,6 +23,7 @@ typedef struct {
     PFrac r;                       // r with r² = q in K when has_r: the key in q's place, m = m_sign·r for Δ < 0
     bool has_r;
     int m_sign;
+    bool letters_out;              // sqrt(Δ) may lose its letters' squares: both roots take one form (±s alike)
 } Trinomial;
 
 // whether r = sqrt(q) in K may be a key (off for the retry when its extra key left too many), and the uses of it
@@ -124,7 +125,65 @@ static bool square_root_of(PFrac f, PFrac* w) {
 }
 
 
-// sqrt(Δ') for Δ = k²·Δ', k > 0 the squares of Δ's number (sqrt(36·a/b) = 6·sqrt(a/b)), k into *k
+// the polynomials in the letters of a, each with its degree > 0, into out (at most 26); their count
+static int letters_of(const MPoly* a, char out[26]) {
+    int n = 0;
+    for (char l = 'a'; l <= 'z'; l++) if (l != 'x' && mv_degree(a, l) > 0) out[n++] = l;
+    return n;
+}
+
+// gcd(a, ∂a/∂l for every letter l) = Π fᵢ^(i − 1) for a = Π fᵢ^i
+static MPoly gcd_with_partials(const MPoly* a) {
+    char letters[26];
+    int n = letters_of(a, letters);
+    MPoly g = mv_copy(a);
+    for (int i = 0; i < n && !mv_is_const(&g); i++) {
+        MPoly d = mv_derivative(a, letters[i]), next = mv_gcd(&g, &d);
+        mv_free(&d); mv_free(&g);
+        g = next;
+    }
+    return g;
+}
+
+// s with s² the largest square dividing a in the letters (Yun: A_k = G_(k−1)/G_k = Π_(i>=k) fᵢ, s = Π A_k for even k);
+// 1 when none, or for more than 30 terms
+static MPoly square_part(const MPoly* a) {
+    MPoly s = mv_const_si(1), before = mv_copy(a);
+    if (!mv_has_params(a) || a->n > 30) { mv_free(&before); return s; }
+    for (int k = 1; !mv_is_const(&before); k++) {
+        MPoly g = gcd_with_partials(&before), cofactor;
+        bool exact = mv_divexact(&before, &g, &cofactor);
+        if (exact && k % 2 == 0) { MPoly more = mv_mul(&s, &cofactor); mv_free(&s); s = more; }
+        if (exact) mv_free(&cofactor);
+        mv_free(&before);
+        before = g;
+        if (!exact) break;
+    }
+    mv_free(&before);
+    Rational unit;
+    rat_init(&unit);
+    MPoly prim = mv_primitive(&s, &unit);
+    rat_clear(&unit); mv_free(&s);
+    return prim;
+}
+
+// Δ/s² and k·s for s the letters' square part of Δ (both taken), into *rest and *k
+static void letters_out(PFrac* rest, PFrac* k) {
+    PFrac s, s2, less, more;
+    MPoly top = square_part(&rest->num), bottom = square_part(&rest->den);
+    if (mv_is_const(&top) && mv_is_const(&bottom)) { mv_free(&top); mv_free(&bottom); return; }
+    PFrac n = pq_from_mp(top), d = pq_from_mp(bottom);
+    pq_div(&n, &d, &s);
+    s2 = pq_mul(&s, &s);
+    pq_div(rest, &s2, &less);
+    more = pq_mul(k, &s);
+    pq_free(rest); pq_free(k);
+    *rest = less; *k = more;
+    pq_free(&n); pq_free(&d); pq_free(&s); pq_free(&s2);
+}
+
+// sqrt(Δ') for Δ = k²·Δ', k > 0 the squares of Δ's number (sqrt(36·a/b) = 6·sqrt(a/b)), k into *k; with
+// letters_out also the letters' squares (sqrt(4·b²·c) = 2·b·sqrt(c): ±b only swaps the roots)
 static Expr* reduced_root(const Trinomial* t, PFrac* k) {
     PFrac delta = delta_of(t), rest;
     Rational unit, square;
@@ -138,6 +197,7 @@ static Expr* reduced_root(const Trinomial* t, PFrac* k) {
     PFrac k2 = pq_mul(k, k);
     pq_div(&delta, &k2, &rest);
     rat_clear(&unit); rat_clear(&square); pq_free(&delta); pq_free(&k2);
+    if (t->letters_out) letters_out(&rest, k);
     return positive_root(rest);
 }
 
@@ -211,6 +271,11 @@ static Expr* weighted(const Trinomial* t, int which, int sign) {
 
 // the even part for Δ > 0 with r1, r2 of the signs: (E(r1)·I(r1) − E(r2)·I(r2))/d
 static Expr* real_roots(const Trinomial* t, int sign1, int sign2) {
+    if (sign1 == sign2 && !t->letters_out) {           // E(r1)·I(r1) − E(r2)·I(r2) is symmetric: d's sign is free
+        Trinomial either = *t;
+        either.letters_out = true;
+        return real_roots(&either, sign1, sign2);
+    }
     Expr* out = signed_sum(weighted(t, 1, sign1), weighted(t, -1, sign2), 1);
     return out ? out : create_const(0);
 }

@@ -53,11 +53,12 @@ depend on, the languages most users work in, and integrals they can actually sta
 6. **Track both benchmarks per release (S):** Rubi's runs in about a minute, as numbers to compare, not pass/fail (run locally while CI
    minutes are scarce).
 6a. **Answer size (M):** answers are rewritten shorter by default (`answersimp.c`), measured by SymPy's leaf count
-   beside Rubi's: within twice Rubi's size for 88% of the symbolic answers (median 1.09; 4,004 larger), 98% specialized
+   beside Rubi's: within twice Rubi's size for 88% of the symbolic answers (median 1.09; 4,002 larger), 98% specialized
    and 91% without parameters (671 larger). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against (d²)^(3/4),
    root signs read from a `fraction_form` context (acos rows), cot where SymPy counts it apart; nested roots: an even
    quartic with complex roots whose q is not a square in the parameters (sqrt(2·sqrt(a² + b²) ± 2a), Rubi's
-   sqrt(a ± i·b)), letters' squares out of sqrt(Δ) (sqrt(b²·c)) where both roots take one form, and the inverse-hyperbolic rows (arcsech, arccsch) specialized.
+   sqrt(a ± i·b)), letters' squares out of sqrt(Δ) when the two roots take different forms (sqrt(b²·c) for q < 0: b's sign
+   decides which root takes the ln), and the inverse-hyperbolic rows (arcsech, arccsch) specialized.
 
 ## Square roots
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Letters' squares out of sqrt(Δ)** (default output, `paramtri.c`): an even quartic's real roots
+  −p/2 ± sqrt(Δ)/2 lose the letters' square part of Δ when both roots have one sign: the form is symmetric in the
+  two roots, so ±s is the same answer. `1/(x*sqrt(a+b*sqrt(c+d*x)))` writes `sqrt(a + b * sqrt(c))` as Rubi does
+  where it wrote `sqrt(a + sqrt(b^2*c))`. Parameters symbolic: 245 answers shorter (7,964 leaves), 2 more within
+  twice Rubi's size, 2 longer (126 leaves, none out of twice); specialized and without parameters unchanged. Every
+  verdict unchanged, 0 wrong; every line of the 477 changed answers differentiated at letters satisfying its
+  conditions: the 5 lines flagged fail equally for the old answers at the same values (large exponentials). Benchmark
+  CPU +1% symbolic; suite CPU flat.
 - **Even quartics whose constant term is a square in the parameters** (default output, `paramtri.c`): for
   v⁴ + p·v² + q with q = r² in K, the sign of r is the key in q's place and m = ±r, so the forms for complex roots
   keep m, 2m ± p and their coefficients in K: `(d-z*x^2)/(d^2-f*x^2+z^2*x^4)` writes `d / z` and
