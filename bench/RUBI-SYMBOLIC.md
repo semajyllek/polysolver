@@ -1,6 +1,6 @@
 # Rubi benchmark, parameters symbolic
 
-polysolver 0.1.0 (697b572) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
+polysolver 0.1.0 (8e2cd89) on Rubi's MathematicaSyntaxTestSuite at 32b79ce, 10 s of CPU per integral. Regenerate with `python3 tools/bench_rubi.py --symbolic`.
 
 This run takes the problems with symbolic parameters as they are (Rubi's e, A, B, C, ... renamed to letters the problem does not use); symbolic exponents such as x^m are outside the language. *ours* counts the distinct integrands left. An answer is judged at two specializations (all parameters positive, then a, c, e, g, A, C negative): the case whose signs hold there, specialized, must differentiate back to the specialized integrand at 30 digits.
 
@@ -8,7 +8,7 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 
 | group | problems | ours | solved | nonelementary | nonelementary-unconfirmed | unsupported | rejected | timeout | wrong | wrong-nonelementary | real-nowhere | unchecked | answered % | CPU s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 Independent test suites / Apostol Problems | 175 | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
+| 0 Independent test suites / Apostol Problems | 175 | 13 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.1 |
 | 0 Independent test suites / Bondarenko Problems | 35 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0.0 |
 | 0 Independent test suites / Bronstein Problems | 14 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0.0 |
 | 0 Independent test suites / Charlwood Problems | 50 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0.0 |
@@ -17,20 +17,20 @@ This run takes the problems with symbolic parameters as they are (Rubi's e, A, B
 | 0 Independent test suites / Jeffrey Problems | 9 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
 | 0 Independent test suites / Moses Problems | 113 | 11 | 4 | 0 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 36 | 0.0 |
 | 0 Independent test suites / Stewart Problems | 376 | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 0 Independent test suites / Timofeev Problems | 705 | 105 | 87 | 0 | 0 | 17 | 0 | 0 | 0 | 0 | 1 | 0 | 83 | 0.4 |
+| 0 Independent test suites / Timofeev Problems | 705 | 105 | 87 | 0 | 0 | 17 | 0 | 0 | 0 | 0 | 1 | 0 | 83 | 0.5 |
 | 0 Independent test suites / Welz Problems | 99 | 30 | 12 | 0 | 0 | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 40 | 0.1 |
 | 0 Independent test suites / Wester Problems | 9 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 0.0 |
-| 1 Algebraic functions | 25876 | 17507 | 14729 | 0 | 0 | 2732 | 0 | 29 | 0 | 0 | 14 | 3 | 84 | 592.5 |
-| 2 Exponentials | 965 | 234 | 83 | 0 | 0 | 151 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 1.0 |
-| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 4.1 |
-| 4 Trig functions | 22634 | 17653 | 12078 | 0 | 0 | 5477 | 0 | 4 | 0 | 0 | 94 | 0 | 68 | 270.1 |
-| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 18.2 |
-| 6 Hyperbolic functions | 5079 | 3760 | 2342 | 0 | 0 | 1412 | 0 | 0 | 0 | 0 | 6 | 0 | 62 | 32.1 |
-| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 29.5 |
+| 1 Algebraic functions | 25876 | 17507 | 14729 | 0 | 0 | 2731 | 0 | 30 | 0 | 0 | 14 | 3 | 84 | 650.0 |
+| 2 Exponentials | 965 | 234 | 83 | 0 | 0 | 151 | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 1.1 |
+| 3 Logarithms | 3088 | 569 | 181 | 0 | 0 | 388 | 0 | 0 | 0 | 0 | 0 | 0 | 32 | 4.7 |
+| 4 Trig functions | 22634 | 17653 | 12078 | 0 | 0 | 5477 | 0 | 4 | 0 | 0 | 94 | 0 | 68 | 308.4 |
+| 5 Inverse trig functions | 4630 | 3629 | 991 | 0 | 0 | 2624 | 0 | 0 | 0 | 0 | 14 | 0 | 27 | 21.8 |
+| 6 Hyperbolic functions | 5079 | 3760 | 2342 | 0 | 0 | 1412 | 0 | 0 | 0 | 0 | 6 | 0 | 62 | 38.8 |
+| 7 Inverse hyperbolic functions | 6581 | 5666 | 2964 | 0 | 0 | 2592 | 0 | 0 | 0 | 0 | 110 | 0 | 52 | 35.7 |
 | 8 Special functions | 1949 | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 0 | 0 | 0 | 0 | 0 | 0.0 |
-| **all** | 72678 | 49287 | 33584 | 0 | 0 | 15419 | 9 | 33 | 0 | 0 | 239 | 3 | 68 | 948.6 |
+| **all** | 72678 | 49287 | 33584 | 0 | 0 | 15418 | 9 | 34 | 0 | 0 | 239 | 3 | 68 | 1061.6 |
 
-Answer size (leaf count beside Rubi's, 33529 solved answers where both read): 29527 within 2 times Rubi's (88%), 4002 larger; median ratio 1.09. A case split counts its largest case.
+Answer size (leaf count beside Rubi's, 33529 solved answers where both read): 29588 within 2 times Rubi's (88%), 3941 larger; median ratio 1.09. A case split counts its largest case.
 
 Most common refusals:
 
