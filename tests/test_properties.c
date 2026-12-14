@@ -2446,6 +2446,41 @@ static void test_reg_param_any_power_substitution(void) {
     printf("  test_reg_param_any_power_substitution PASSED (3 answers, 1 refused)\n");
 }
 
+// one letter values tuple: letters and their values (numerators over 10)
+typedef struct {
+    const char* letters;
+    long tenths[6];
+} LetterValues;
+
+// the default output of f (simplified) checked by F' = f at the values: at least two points compared
+static void default_output_agrees(const char* text, const LetterValues* at, int n) {
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    assert(e && integrate_params(e, NULL, &r));
+    simplify_param_integral(&r, e, NULL);
+    for (int i = 0; i < n; i++) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        for (int k = 0; at[i].letters[k]; k++) mpq_set_si(v[at[i].letters[k] - 'a'].val, at[i].tenths[k], 10);
+        for (int k = 0; at[i].letters[k]; k++) mpq_canonicalize(v[at[i].letters[k] - 'a'].val);
+        int compared = specialized_agrees(e, &r, v);
+        if (compared < 2) fprintf(stderr, "    %s: %d points at set %d\n", text, compared, i);
+        assert(compared >= 2);
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    }
+    free_param_integral(&r); free_expr(e);
+}
+
+// the default output of f as text
+static char* default_output(const char* text) {
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    char* s = NULL;
+    if (e && integrate_params(e, NULL, &r)) { simplify_param_integral(&r, e, NULL); s = param_integral_to_string(&r); free_param_integral(&r); }
+    free_expr(e);
+    return s;
+}
+
 // even quartics c·v⁴ + b·v² + a: the odd part by u = v², the even part by the signs of Δ = b² − 4ac, a·c and b·c
 // together (Δ < 0 with a·c < 0 impossible: no such case); a root's line with a parameter below (x = (u²·den − p)/q);
 // a case repeating one sign and contradicting another dropped once (it was freed twice); Δ a square in K split into two
@@ -2483,42 +2518,17 @@ static void test_reg_param_trinomials(void) {
     char* squares = param_integral_str("1/(x*sqrt(a+b*sqrt(c+d*x)))", NULL);   // Δ = 4b²c: a ± b·sqrt(c) where both roots agree
     assert(squares && strstr(squares, "sqrt(a + b * sqrt(c))") && strstr(squares, "sqrt(-a - b * sqrt(c))"));
     free(squares);
-    printf("  test_reg_param_trinomials PASSED (10 answers)\n");
-}
-
-// one letter values tuple: letters and their values (numerators over 10)
-typedef struct {
-    const char* letters;
-    long tenths[4];
-} LetterValues;
-
-// the default output of f (simplified) checked by F' = f at the values: at least two points compared
-static void default_output_agrees(const char* text, const LetterValues* at, int n) {
-    Expr* e = parse_input(text);
-    ParamIntegral r;
-    assert(e && integrate_params(e, NULL, &r));
-    simplify_param_integral(&r, e, NULL);
-    for (int i = 0; i < n; i++) {
-        Rational v[MP_VARS];
-        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
-        for (int k = 0; at[i].letters[k]; k++) mpq_set_si(v[at[i].letters[k] - 'a'].val, at[i].tenths[k], 10);
-        for (int k = 0; at[i].letters[k]; k++) mpq_canonicalize(v[at[i].letters[k] - 'a'].val);
-        int compared = specialized_agrees(e, &r, v);
-        if (compared < 2) fprintf(stderr, "    %s: %d points at set %d\n", text, compared, i);
-        assert(compared >= 2);
-        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
-    }
-    free_param_integral(&r); free_expr(e);
-}
-
-// the default output of f as text
-static char* default_output(const char* text) {
-    Expr* e = parse_input(text);
-    ParamIntegral r;
-    char* s = NULL;
-    if (e && integrate_params(e, NULL, &r)) { simplify_param_integral(&r, e, NULL); s = param_integral_to_string(&r); free_param_integral(&r); }
-    free_expr(e);
-    return s;
+    char* positive = default_output("1/(sqrt(d + z*x)*(a - c*x^2))");      // v = sqrt(d + z·x) > 0: one atan, and atanh for the logs
+    assert(positive && strstr(positive, "atanh(") && strstr(positive, "* sqrt(z*x + d))) / sqrt(") && !strstr(positive, "sqrt(z*x + d)^2"));
+    free(positive);
+    default_output_agrees("1/(sqrt(d + z*x)*(a - c*x^2))", (LetterValues[]){ { "acdz", { 20, -30, 10, 20 } }, { "acdz", { -20, 30, 50, 10 } } }, 2);
+    char* plain = default_output("x^2/(1+a*x^2+x^4)");                     // v = x crosses 0: the two atans stay
+    assert(plain && strstr(plain, "atan((2 * x + sqrt(2 - a)) / sqrt(a + 2)) + atan((2 * x - sqrt(2 - a)) / sqrt(a + 2))") && strstr(plain, "atanh("));
+    free(plain);
+    default_output_agrees("x^2/(1+a*x^2+x^4)", (LetterValues[]){ { "a", { 10 } }, { "a", { -15 } } }, 2);
+    default_output_agrees("(z + y*x)/((a + c*x^2)*sqrt(d + f*x^2))",        // Euler's letter put back inside atanh
+                          (LetterValues[]){ { "acdfyz", { -37, -80, 330, 165, 10, 32 } } }, 1);
+    printf("  test_reg_param_trinomials PASSED (13 answers)\n");
 }
 
 // letters' squares out of roots: the quadratic route's forms even in sqrt(Δ) (either sign of the square's root), E1's

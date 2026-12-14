@@ -459,6 +459,8 @@
 #define param_merge_onto psi_param_merge_onto
 #define param_merge_roots psi_param_merge_roots
 #define param_parts_blocked psi_param_parts_blocked
+#define param_positive_variable_begin psi_param_positive_variable_begin
+#define param_positive_variable_end psi_param_positive_variable_end
 #define param_scaled psi_param_scaled
 #define param_scaled_part psi_param_scaled_part
 #define param_shift_of psi_param_shift_of
@@ -475,6 +477,7 @@
 #define param_trinomial_part psi_param_trinomial_part
 #define param_trinomial_r_keys psi_param_trinomial_r_keys
 #define param_trinomial_roots_of_q psi_param_trinomial_roots_of_q
+#define param_variable_positive psi_param_variable_positive
 #define param_with_hint psi_param_with_hint
 #define param_with_letter psi_param_with_letter
 #define param_without_monomials psi_param_without_monomials

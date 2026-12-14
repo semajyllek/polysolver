@@ -434,7 +434,7 @@ static Expr* back(TPowers* P, const Expr* e, const Expr* t) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, back(P, e->binop.left, t), back(P, e->binop.right, t));
     if (e->type == EXPR_NEG) return create_neg(back(P, e->operand, t));
     if (e->type == EXPR_LN) return create_ln(back(P, e->ln_arg, t));
-    if (e->type == EXPR_ATAN || e->type == EXPR_SQRT) return create_function(e->type, back(P, e->fn_arg, t));
+    if (e->type == EXPR_ATAN || e->type == EXPR_ATANH || e->type == EXPR_SQRT) return create_function(e->type, back(P, e->fn_arg, t));
     return param_subst_x(e, t);
 }
 

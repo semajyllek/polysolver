@@ -1053,6 +1053,19 @@ static int nesting = 0;
 
 bool param_special_allowed(void) { return nesting == 1; }
 
+// the nesting whose variable is known positive (u = L^(1/N), N even), 0 for none
+static int positive_level = 0;
+
+int param_positive_variable_begin(void) {
+    int saved = positive_level;
+    positive_level = nesting + 1;                       // the integral the caller starts next
+    return saved;
+}
+
+void param_positive_variable_end(int saved) { positive_level = saved; }
+
+bool param_variable_positive(void) { return positive_level == nesting; }
+
 bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     nesting++;
     bool ok = integrate_at(e, &(Level){ assume, MAX_DEPTH }, out);

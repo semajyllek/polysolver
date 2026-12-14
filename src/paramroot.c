@@ -171,6 +171,11 @@ static void change_of_variable(const Roots* R, PFrac* x, PFrac* dx) {
 
 // --- putting u back ---
 
+// the functions whose argument u is put back inside (atanh: paramtri's complex-root logs)
+static bool walked_function(ExprType type) {
+    return type == EXPR_ATAN || type == EXPR_ATANH || type == EXPR_EXP || type == EXPR_SIN || type == EXPR_COS || type == EXPR_SQRT;
+}
+
 // L^(1/N): sqrt(L) for N = 2
 static Expr* root_expr(const Roots* R) {
     Expr* l = param_expr(pq_copy(&R->line));
@@ -203,7 +208,7 @@ static Expr* folded(const Roots* R, const Expr* e, const Expr* u) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, folded(R, e->binop.left, u), folded(R, e->binop.right, u));
     if (e->type == EXPR_NEG) return create_neg(folded(R, e->operand, u));
     if (e->type == EXPR_LN) return create_ln(folded(R, e->ln_arg, u));
-    if (e->type == EXPR_ATAN || e->type == EXPR_EXP || e->type == EXPR_SIN || e->type == EXPR_COS || e->type == EXPR_SQRT) return create_function(e->type, folded(R, e->fn_arg, u));
+    if (walked_function(e->type)) return create_function(e->type, folded(R, e->fn_arg, u));
     return expr_copy(e);
 }
 
@@ -308,7 +313,7 @@ static Expr* mobius_back(const Roots* R, const Expr* e, const Expr* u) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, mobius_back(R, e->binop.left, u), mobius_back(R, e->binop.right, u));
     if (e->type == EXPR_NEG) return create_neg(mobius_back(R, e->operand, u));
     if (e->type == EXPR_LN) return create_ln(mobius_back(R, e->ln_arg, u));
-    if (e->type == EXPR_ATAN || e->type == EXPR_SQRT) return create_function(e->type, mobius_back(R, e->fn_arg, u));
+    if (e->type == EXPR_ATAN || e->type == EXPR_ATANH || e->type == EXPR_SQRT) return create_function(e->type, mobius_back(R, e->fn_arg, u));
     return param_subst_x(e, u);
 }
 
@@ -319,7 +324,7 @@ static Expr* back_in_x(const Roots* R, const Expr* e, const Expr* u) {
     if (R->n == 2 && e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, back_in_x(R, e->binop.left, u), back_in_x(R, e->binop.right, u));
     if (R->n == 2 && e->type == EXPR_NEG) return create_neg(back_in_x(R, e->operand, u));
     if (R->n == 2 && e->type == EXPR_LN) return create_ln(back_in_x(R, e->ln_arg, u));
-    if (R->n == 2 && (e->type == EXPR_ATAN || e->type == EXPR_EXP || e->type == EXPR_SIN || e->type == EXPR_COS || e->type == EXPR_SQRT))
+    if (R->n == 2 && walked_function(e->type))
         return create_function(e->type, back_in_x(R, e->fn_arg, u));
     return param_subst_x(e, u);
 }
@@ -534,7 +539,9 @@ bool integrate_roots(const Expr* e, const ParamAssumptions* assume, ParamIntegra
     PFrac* jac = malloc(sizeof(PFrac));
     *jac = dx;
     Expr* f = create_mul(in_u(&s, e), create_pfrac(jac));
+    int saved = R.n % 2 == 0 ? param_positive_variable_begin() : -1;   // u = L^(1/N) >= 0 for even N
     bool ok = integrate_params_generic(f, assume, out);
+    if (saved >= 0) param_positive_variable_end(saved);
     if (ok) { put_back(&R, out); slope_condition(&R.line, out); }
     free_expr(f); free_expr(s.x);
     pq_free(&x); pq_free(&R.line);

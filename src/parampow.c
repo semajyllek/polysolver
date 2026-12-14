@@ -118,7 +118,7 @@ Expr* param_folded(const Expr* e) {
         case EXPR_BINOP: return create_binop_expr(e->binop.op, param_folded(e->binop.left), param_folded(e->binop.right));
         case EXPR_NEG: return create_neg(param_folded(e->operand));
         case EXPR_LN: return create_ln(param_folded(e->ln_arg));
-        case EXPR_ATAN: case EXPR_SQRT: return create_function(e->type, param_folded(e->fn_arg));
+        case EXPR_ATAN: case EXPR_ATANH: case EXPR_SQRT: return create_function(e->type, param_folded(e->fn_arg));
         default: return expr_copy(e);
     }
 }

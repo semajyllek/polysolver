@@ -282,7 +282,7 @@ static Expr* without_letter(const Expr* e, const LetterRoot* L) {
     switch (e->type) {
         case EXPR_NEG: return (inner = without_letter(e->operand, L)) ? create_neg(inner) : NULL;
         case EXPR_LN: return (inner = without_letter(e->ln_arg, L)) ? create_ln(inner) : NULL;
-        case EXPR_ATAN: case EXPR_SQRT: case EXPR_ASIN:
+        case EXPR_ATAN: case EXPR_ATANH: case EXPR_SQRT: case EXPR_ASIN:
             return (inner = without_letter(e->fn_arg, L)) ? create_function(e->type, inner) : NULL;
         default: return expr_copy(e);
     }
@@ -759,7 +759,7 @@ static Expr* term_back(const Expr* e, const Substitution* S, const Expr* t) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, term_back(e->binop.left, S, t), term_back(e->binop.right, S, t));
     if (e->type == EXPR_NEG) return create_neg(term_back(e->operand, S, t));
     if (e->type == EXPR_LN) return create_ln(term_back(e->ln_arg, S, t));
-    if (e->type == EXPR_ATAN || e->type == EXPR_SQRT) return create_function(e->type, term_back(e->fn_arg, S, t));
+    if (e->type == EXPR_ATAN || e->type == EXPR_ATANH || e->type == EXPR_SQRT) return create_function(e->type, term_back(e->fn_arg, S, t));
     return param_subst_x(e, t);
 }
 
@@ -1060,7 +1060,7 @@ static Expr* canonical_roots(const Expr* e) {
     if (e->type == EXPR_BINOP) return create_binop_expr(e->binop.op, canonical_roots(e->binop.left), canonical_roots(e->binop.right));
     if (e->type == EXPR_NEG) return create_neg(canonical_roots(e->operand));
     if (e->type == EXPR_LN) return create_ln(canonical_roots(e->ln_arg));
-    if (e->type == EXPR_ATAN || e->type == EXPR_SQRT) return create_function(e->type, canonical_roots(e->fn_arg));
+    if (e->type == EXPR_ATAN || e->type == EXPR_ATANH || e->type == EXPR_SQRT) return create_function(e->type, canonical_roots(e->fn_arg));
     return expr_copy(e);
 }
 

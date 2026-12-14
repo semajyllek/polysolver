@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Even quartics with complex roots, shorter** (default output, `paramtri.c`, `paramroot.c`): the log ratio
+  ln|(v² − t·v + m)/(v² + t·v + m)|/(2t) is written −atanh(t·v/(v² + m))/t as Rubi writes it (the argument stays in
+  (−1, 1): (v² + m)² − t²·v² is the quartic, positive), and where the variable is positive (u = L^(1/N) for even N,
+  marked by `paramroot.c` for the integral it starts) the two atans are one, atan((v² − m)/(k·v)) (π/2 − atan of the
+  pair's (1 − P·Q)/(P + Q); on the whole line no single atan is continuous, so a plain x keeps both).
+  `1/(sqrt(d+z*x)*(a-c*x^2))`'s complex case writes 4 nested roots where it wrote 9. The put-back walkers now go into
+  atanh like atan: Euler's letter had stayed inside one, which the line judge caught before the benchmark.
+  Parameters symbolic: 517 answers shorter (42,978 leaves), 97 more within twice Rubi's size (89%, median 1.09;
+  3,844 larger), none longer; specialized and without parameters unchanged. Every verdict unchanged (the row that
+  timed out under load last time is unsupported again), 0 wrong; every line of the 663 changed answers
+  differentiated at letters satisfying its conditions: the 2 flagged fail equally for the old answers at the same
+  values. Benchmark CPU flat (both binaries on 3,000 rows of each table); suite CPU flat.
 - **Letters' squares out of roots** (default output, `paramint.c`, `paramquad.c`, `paramcase.c`, `answersquares.c`):
   the quadratic route's atan and log-ratio forms are even in sqrt(Δ), so Δ's letters' square part s comes out with
   either sign, written beside the root (`x/(z^2+4*z*f*x^2+4*d*f*x^4+4*f^2*x^4)`: `z * sqrt(d*f)` for

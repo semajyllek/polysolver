@@ -224,7 +224,7 @@ static Expr* folded(const Expr* e, const Divides* d, const char* back) {
         case EXPR_BINOP: return create_binop_expr(e->binop.op, folded(e->binop.left, d, back), folded(e->binop.right, d, back));
         case EXPR_NEG: return create_neg(folded(e->operand, d, back));
         case EXPR_LN: return create_ln(folded(e->ln_arg, d, back));
-        case EXPR_ATAN: case EXPR_SQRT: return create_function(e->type, folded(e->fn_arg, d, back));
+        case EXPR_ATAN: case EXPR_ATANH: case EXPR_SQRT: return create_function(e->type, folded(e->fn_arg, d, back));
         default: return expr_copy(e);
     }
 }

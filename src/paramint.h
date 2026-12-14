@@ -107,6 +107,11 @@ void  answer_merge(ParamAnswer* a, ParamAnswer* from);                         /
 // --- shared by paramint.c and paramexp.c ---
 
 bool param_special_allowed(void);
+// the next integral's variable is positive (paramroot's u for an even N): begin before integrate_params_generic, end
+// with what begin returned; param_variable_positive holds only at that level (a deeper substitution has another variable)
+int  param_positive_variable_begin(void);
+void param_positive_variable_end(int saved);
+bool param_variable_positive(void);
 // whether e surely divides by zero somewhere: a zero divisor, zero to a negative power, ln(0)
 bool param_surely_undefined(const Expr* e);                // special functions in answers: only for the integrand as given
 

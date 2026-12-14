@@ -94,6 +94,13 @@ static Expr* v_expr(const Trinomial* t) {
     return pq_is_zero(&t->shift) ? create_var("x") : create_add(create_var("x"), k_expr(&t->shift));
 }
 
+// v² as one polynomial in x (a power node would stay sqrt(L)^2 when x = sqrt(L) is put back)
+static Expr* v_squared(const Trinomial* t) {
+    PFrac x = pq_from_mp(mv_var('x')), v = pq_add(&x, &t->shift, 1), v2 = pq_mul(&v, &v);
+    pq_free(&x); pq_free(&v);
+    return param_expr(v2);
+}
+
 // the largest k with k² dividing z (trial squares up to 1000, then z itself when a square)
 static void integer_square(const mpz_t z, mpz_t k) {
     mpz_t m, d2;
@@ -286,10 +293,10 @@ static Expr* a_or_b(const Trinomial* t, int sign) {
     return half(sign > 0 ? create_add(e2, ratio) : create_sub(e2, ratio));
 }
 
-// v² ± t·v + m
-static Expr* conjugate_factor(const Trinomial* t, int sign) {
-    Expr* sq = create_pow(v_expr(t), create_const(2)), *tv = create_mul(tk_expr(t, -1), v_expr(t));
-    return create_add(sign > 0 ? create_add(sq, tv) : create_sub(sq, tv), m_expr(t));
+// atanh(t·v/(v² + m)) = −ln|(v² − t·v + m)/(v² + t·v + m)|/2: (v² + m)² − t²·v² = P > 0, so the argument stays in (−1, 1)
+static Expr* atanh_piece(const Trinomial* t) {
+    Expr* sum = create_add(v_squared(t), m_expr(t));
+    return create_function(EXPR_ATANH, create_div(create_mul(tk_expr(t, -1), v_expr(t)), sum));
 }
 
 // atan((2v ± t)/k)
@@ -298,10 +305,21 @@ static Expr* atan_piece(const Trinomial* t, int sign) {
     return create_atan(create_div(shifted, tk_expr(t, 1)));
 }
 
-// the even part for Δ < 0: A·(atan((2v + t)/k) + atan((2v − t)/k))/k + B·ln|(v² − t·v + m)/(v² + t·v + m)|/(2t)
+// whether v > 0 wherever the integrand is real: the variable is (paramroot's u) and there is no shift
+static bool positive_v(const Trinomial* t) { return pq_is_zero(&t->shift) && param_variable_positive(); }
+
+// atan((v² − m)/(k·v)) for v > 0: atan(P) + atan(Q) with P, Q = (2v ± t)/k is π/2 − atan((1 − P·Q)/(P + Q)), P + Q = 4v/k
+// never 0 (k² + t² = 4m); one atan where the pair would write t twice more
+static Expr* one_atan(const Trinomial* t) {
+    Expr* top = create_sub(v_squared(t), m_expr(t)), *bottom = create_mul(tk_expr(t, 1), v_expr(t));
+    return create_atan(create_div(top, bottom));
+}
+
+// the even part for Δ < 0: A·(atan((2v + t)/k) + atan((2v − t)/k))/k − B·atanh(t·v/(v² + m))/t (the atans one for v > 0) (Rubi's form of the
+// log ratio B·ln|(v² − t·v + m)/(v² + t·v + m)|/(2t), its factors written once)
 static Expr* complex_roots(const Trinomial* t) {
-    Expr* atans = create_div(create_add(atan_piece(t, 1), atan_piece(t, -1)), tk_expr(t, 1));
-    Expr* logs = create_div(create_ln(create_div(conjugate_factor(t, -1), conjugate_factor(t, 1))), create_mul(create_const(2), tk_expr(t, -1)));
+    Expr* atans = create_div(positive_v(t) ? one_atan(t) : create_add(atan_piece(t, 1), atan_piece(t, -1)), tk_expr(t, 1));
+    Expr* logs = create_neg(create_div(atanh_piece(t), tk_expr(t, -1)));
     Expr* a = a_or_b(t, 1), *b = a_or_b(t, -1);
     Expr* first = a ? create_mul(a, atans) : (free_expr(atans), NULL), *second = b ? create_mul(b, logs) : (free_expr(logs), NULL);
     return first && second ? create_add(first, second) : first ? first : second;

@@ -435,7 +435,7 @@ static Expr* back(const Expr* e, const Inverse* inv, const Expr* u) {
     switch (e->type) {
         case EXPR_SIN: case EXPR_COS: return function_pair_expr(e, inv);
         case EXPR_EXP: { Expr* pair = function_pair_expr(e, inv); return pair ? pair : function_back(e, inv, u); }
-        case EXPR_LN: case EXPR_ATAN: case EXPR_SQRT: return function_back(e, inv, u);
+        case EXPR_LN: case EXPR_ATAN: case EXPR_ATANH: case EXPR_SQRT: return function_back(e, inv, u);
         case EXPR_NEG: { Expr* o = back(e->operand, inv, u); return o ? create_neg(o) : NULL; }
         case EXPR_BINOP: {
             Expr* l = back(e->binop.left, inv, u);
