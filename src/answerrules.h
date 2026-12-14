@@ -25,6 +25,7 @@ void        free_rule_context(RuleContext* c);
 
 Expr* rule_constants(const Expr* e, const RuleContext* c);      // additive constants dropped, ln|c·u| → ln|u|
 Expr* rule_products(const Expr* e, const RuleContext* c);       // rational factors joined and folded into roots
+Expr* rule_parameter_roots(const Expr* e, const RuleContext* c);   // the same for roots of the parameters (−c − d)/sqrt(c + d)
 Expr* rule_linear_bases(const Expr* e, const RuleContext* c);   // polynomials in powers of a linear base
 Expr* rule_half_angles(const Expr* e, const RuleContext* c);    // rational functions of tan(H/2) in sin H, cos H
 bool  has_half_tangent(const Expr* e);                          // whether e's first tan(u) has a 2u printed shorter than u

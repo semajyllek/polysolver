@@ -633,6 +633,7 @@
 #define rule_linear_bases psi_rule_linear_bases
 #define rule_log_roots psi_rule_log_roots
 #define rule_one_product psi_rule_one_product
+#define rule_parameter_roots psi_rule_parameter_roots
 #define rule_products psi_rule_products
 #define same_antiderivative psi_same_antiderivative
 #define same_antiderivative_strict psi_same_antiderivative_strict

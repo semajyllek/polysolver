@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Nested roots as Rubi writes them** (default output, `paramtri.c`, `answerrules.c`): an even quartic whose
+  discriminant is a square in the parameters is split into two quadratics, each through the quadratic route:
+  `sqrt(c+d*x)/(1-x^2)` (Δ = 4d² under u = sqrt(c + d·x)) gives `-1/2 * sqrt(c + d) * ln(...)` and
+  `atan(sqrt(d*x + c) / sqrt(d - c))` where it gave `sqrt((2*c + sqrt(4*d^2)) / 2)`. Otherwise sqrt(Δ) loses its
+  number's squares and the roots are written −p/2 ± (k/2)·sqrt(Δ'): `sqrt(1 - sqrt(b / a))` for
+  `sqrt((2 - sqrt(4*b / a)) / 2)`, with each coefficient the shorter of e2/2 ± α/sqrt(Δ') and E(r)/d. Products now also
+  fold roots of the parameters when a power of their base folds in ((−c − d)/sqrt(c + d) = −sqrt(c + d)), a rule of its
+  own after the root ratios are taken into logs (moved earlier it broke their shape: 318 answers longer). Parameters
+  symbolic: 3,213 answers shorter (48,048 leaves), 78 more within twice Rubi's size (29,319 of 33,529, 87%), 68 longer
+  (3,086 leaves, none out of twice Rubi's size); specialized and without parameters unchanged. Every verdict unchanged,
+  0 wrong; every line of the changed letters answers differentiated at three letter sets: none wrong. Benchmark CPU +3%
+  symbolic; suite CPU about +3%.
+
 - **What the derivative divides, as one product** (default output, `answerpower.c`): the two-base rule generalized to
   any of the integrand's written factors, of any degree: f = κ·G' with G a product of powers of them gives F = κ·G, as
   Rubi writes it. `(b+2*c*x)*(a+b*x+c*x^2)^13` goes from 1,223 leaves to `(c*x^2 + b*x + a)^14 / 14` (Rubi 14), and

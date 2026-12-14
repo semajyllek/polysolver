@@ -169,6 +169,8 @@ typedef struct {
     Expr* up[MAX_OTHERS], *down[MAX_OTHERS];            // other factors, over and under
     int n_up, n_down;
     bool failed;
+    bool with_params;                                   // roots of the parameters collected too, not left as others
+    bool params_folded;                                 // one of them took a power of its base
 } Factors;
 
 // a root node: sqrt(B), B^(p/q), sqrt(B)^n; its base and exponent
@@ -194,7 +196,7 @@ static void add_root(Factors* f, PFrac base, const Rational* k, int sign) {
     if (sign < 0) rat_neg(&sk, &sk);
     for (int i = 0; i < f->n_roots; i++)
         if (pq_eq(&f->base[i], &base)) { rat_add(&f->power[i], &f->power[i], &sk); pq_free(&base); rat_clear(&sk); return; }
-    if (f->n_roots == MAX_ROOTS || pq_is_zero(&base) || !pq_has_x(&base)) { f->failed = true; pq_free(&base); rat_clear(&sk); return; }
+    if (f->n_roots == MAX_ROOTS || pq_is_zero(&base)) { f->failed = true; pq_free(&base); rat_clear(&sk); return; }   // x-free: with_params only
     f->base[f->n_roots] = base;
     rat_init(&f->power[f->n_roots]);
     rat_set(&f->power[f->n_roots++], &sk);
@@ -224,7 +226,9 @@ static void collect_factors(Factors* f, const Expr* e, int sign) {
     if (e->type == EXPR_NEG) { PFrac m = pq_const_si(-1); multiply_rational(f, &m, 1); pq_free(&m); collect_factors(f, e->operand, sign); return; }
     if (rational_of(e, &r)) { multiply_rational(f, &r, sign); pq_free(&r); return; }
     rat_init(&k);
-    if (root_of(e, &base, &k)) add_root(f, base, &k, sign);
+    bool root = root_of(e, &base, &k);
+    if (root && !pq_has_x(&base) && !(f->with_params && pq_has_params(&base))) { pq_free(&base); f->failed = true; }   // numbers stay surds
+    else if (root) add_root(f, base, &k, sign);
     else add_other(f, e, sign);
     rat_clear(&k);
 }
@@ -251,6 +255,7 @@ static void fold_root(Factors* f, int i) {
     if (!mv_is_const(&b->den) || !rat_is_one(&b->den.t[0].c)) return;
     long up = divisions(&f->rational.num, &b->num), down = divisions(&f->rational.den, &b->num), k = up - down;
     if (!k) return;
+    f->params_folded = f->params_folded || !pq_has_x(b);
     PFrac bk, next;
     pq_pow(b, labs(k), &bk);
     if (k > 0) pq_div(&f->rational, &bk, &next);
@@ -318,25 +323,57 @@ static int joinable_factors(const Expr* e) {
     return root_shaped(e);
 }
 
-// a product with its factors joined and folded, when that is shorter; NULL otherwise
-static Expr* product_node(const Expr* e, const RuleContext* c) {
-    (void)c;
-    if (!is_product(e) || joinable_factors(e) < 2) return NULL;
-    Factors f = { .rational = pq_const_si(1) };
+// the product rebuilt from its factors (roots of the parameters among them when with_params): NULL when it fails, or
+// with with_params when no such root took a power of its base
+static Expr* joined_product(const Expr* e, bool with_params) {
+    Factors f = { .rational = pq_const_si(1), .with_params = with_params };
     collect_factors(&f, e, 1);
     Expr* out = NULL;
     if (!f.failed) {
         for (int i = 0; i < f.n_roots; i++) fold_root(&f, i);
-        out = rebuilt_product(&f);
-        if (answer_cost(out) >= answer_cost(e)) { free_expr(out); out = NULL; }
+        if (!with_params || f.params_folded) out = rebuilt_product(&f);
     }
     free_factors(&f);
     return out;
 }
 
+// out when it is shorter than best (both taken; the shorter kept, NULL for none)
+static Expr* shorter_of(Expr* best, Expr* out, int* cost) {
+    if (!out) return best;
+    int k = answer_cost(out);
+    if (k >= *cost) { free_expr(out); return best; }
+    if (best) free_expr(best);
+    *cost = k;
+    return out;
+}
+
+// a product with its factors joined and folded, when that is shorter; NULL otherwise
+static Expr* product_node(const Expr* e, const RuleContext* c) {
+    (void)c;
+    if (!is_product(e) || joinable_factors(e) < 2) return NULL;
+    int cost = answer_cost(e);
+    return shorter_of(NULL, joined_product(e, false), &cost);
+}
+
+// the same with roots of the parameters joined, only when a power of their base folds in ((−c − d)/sqrt(c + d) =
+// −sqrt(c + d)); a rule of its own after the root ratios are taken into logs, whose shape it would break
+static Expr* parameter_root_node(const Expr* e, const RuleContext* c) {
+    (void)c;
+    if (!is_product(e) || joinable_factors(e) < 2) return NULL;
+    int cost = answer_cost(e);
+    return shorter_of(NULL, joined_product(e, true), &cost);
+}
+
 Expr* rule_products(const Expr* e, const RuleContext* c) {
     bool changed = false;
     Expr* out = answer_map(e, product_node, c, &changed);
+    if (!changed) { free_expr(out); return NULL; }
+    return out;
+}
+
+Expr* rule_parameter_roots(const Expr* e, const RuleContext* c) {
+    bool changed = false;
+    Expr* out = answer_map(e, parameter_root_node, c, &changed);
     if (!changed) { free_expr(out); return NULL; }
     return out;
 }

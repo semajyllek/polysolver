@@ -2202,7 +2202,7 @@ static void test_reg_param_chebyshev(void) {
 // routes), u² − 1 put back as −sin² or −cos²; the divisors' images in u as hints (a binomial or an even quartic in u)
 static void test_reg_param_odd_in_u(void) {
     char* quartic = param_integral_str("sin(x)^5/(a - b*sin(x)^4)", NULL);          // u = cos: an even quartic
-    assert(quartic && strstr(quartic, "1 / b * cos(x)") && strstr(quartic, "sqrt(4*a / b)"));
+    assert(quartic && strstr(quartic, "1 / b * cos(x)") && strstr(quartic, "sqrt(1 + sqrt(a / b))"));
     free(quartic);
     char* cubic = param_integral_str("1/(cos(x)*(a + b*sin(x)^3))", NULL);          // u = sin, split along a + b·u³
     assert(cubic && strstr(cubic, "ln(abs(sin(x) + 1))") && strstr(cubic, "(a / b)^(1/3)"));
@@ -2442,7 +2442,8 @@ static void test_reg_param_any_power_substitution(void) {
 
 // even quartics c·v⁴ + b·v² + a: the odd part by u = v², the even part by the signs of Δ = b² − 4ac, a·c and b·c
 // together (Δ < 0 with a·c < 0 impossible: no such case); a root's line with a parameter below (x = (u²·den − p)/q);
-// a case repeating one sign and contradicting another dropped once (it was freed twice)
+// a case repeating one sign and contradicting another dropped once (it was freed twice); Δ a square in K split into two
+// quadratics, else its number's squares taken out of sqrt(Δ)
 static void test_reg_param_trinomials(void) {
     char* quartic = param_integral_str("1/(a+b*x^2+c*x^4)", NULL);
     assert(quartic && strstr(quartic, "if 4*a*c - b^2 > 0 and a*c > 0: ") && strstr(quartic, "if 4*a*c - b^2 < 0 and a*c < 0: "));
@@ -2460,7 +2461,13 @@ static void test_reg_param_trinomials(void) {
     char* clash = param_integral_str("(a+a*sin(c+d*x))^(3/2)/(z*cos(c+d*x))^(3/2)", NULL);
     assert(clash);
     free(clash);
-    printf("  test_reg_param_trinomials PASSED (5 answers)\n");
+    char* split = param_integral_str("sqrt(c+d*x)/(1-x^2)", NULL);          // Δ = 4d²: v² − (c ± d), each by its sign
+    assert(split && strstr(split, "sqrt(c + d)") && strstr(split, "atan(sqrt(d*x + c) / sqrt(d - c))") && !strstr(split, "sqrt(4"));
+    free(split);
+    char* reduced = param_integral_str("x^2/(a-b+2*a*x^2+a*x^4)", NULL);    // Δ = 4b/a: sqrt(1 ± sqrt(b/a))
+    assert(reduced && strstr(reduced, "atan(x / sqrt(1 - sqrt(b / a)))") && !strstr(reduced, "sqrt(4*b"));
+    free(reduced);
+    printf("  test_reg_param_trinomials PASSED (7 answers)\n");
 }
 
 // parts of degree >= 3 scaled to parameter-free ones: x = ρ·w − σ with ρ a monomial in K, or ρ = |c0/c|^(1/n) for a
