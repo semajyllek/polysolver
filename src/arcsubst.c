@@ -18,6 +18,7 @@
 #include "polynomial.h"
 #include "rischk1.h"
 #include "factor.h"
+#include "answersimp.h"
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -929,6 +930,19 @@ static void by_parts(const Expr* f, RischResult* out, bool* applies) {
     *applies = true;
 }
 
+enum { LARGE_ANSWER = 60 };                       // leaves past which by parts is tried too
+
+// whether an answer is large enough that by parts may be shorter (u's nested roots of e^u: thousands of leaves)
+static bool large_answer(const Expr* F) { return answer_leaves(answer_cost(F)) > LARGE_ANSWER; }
+
+// out's answer replaced by the answer by parts when that is shorter
+static void shorter_by_parts(const Expr* f, RischResult* out) {
+    RischResult parts = integrate_arc_parts(f);
+    bool shorter = parts.status == RISCH_OK && answer_cost(parts.result) < answer_cost(out->result);
+    if (shorter) { free_expr(out->result); *out = parts; }
+    else if (parts.result) free_expr(parts.result);
+}
+
 bool integrate_inverse_substituted(const Expr* f, RischResult* out) {
     bool atan_only = !expr_has_inverse(f);
     Arc A = { .found = false, .unsupported = NULL, .line = NULL };
@@ -937,6 +951,7 @@ bool integrate_inverse_substituted(const Expr* f, RischResult* out) {
     bool applies = A.found && (!A.unsupported || !atan_only);
     if (applies) *out = A.unsupported ? (RischResult){ RISCH_UNSUPPORTED, NULL, A.unsupported } : through_arc(f, &A);
     if (A.found && (!applies || out->status == RISCH_UNSUPPORTED)) by_parts(f, out, &applies);   // atan(x^2)·x: by parts
+    else if (applies && out->status == RISCH_OK && large_answer(out->result)) shorter_by_parts(f, out);
     if (applies && atan_only && out->status == RISCH_UNSUPPORTED) applies = false;   // atan: the other paths may still take it
     free_expr(A.line);
     rat_clear(&A.alpha); rat_clear(&A.beta); rat_clear(&A.gamma); rat_clear(&A.delta);

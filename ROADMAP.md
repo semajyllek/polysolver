@@ -54,13 +54,14 @@ depend on, the languages most users work in, and integrals they can actually sta
    minutes are scarce).
 6a. **Answer size (M):** answers are rewritten shorter by default (`answersimp.c`), measured by SymPy's leaf count
    beside Rubi's: within twice Rubi's size for 89% of the symbolic answers (median 1.09; 3,844 larger), 98% specialized
-   and 91% without parameters (671 larger). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against (d²)^(3/4),
-   root signs read from a `fraction_form` context (acos rows), cot where SymPy counts it apart; nested roots: an even
-   quartic with complex roots whose q is not a square in the parameters still writes sqrt(2·sqrt(q) ± 2a) where
-   Rubi has sqrt(a ± i·b) (complex values, 22a; atanh and one atan for a positive variable are done), and two atans
-   for a variable that crosses 0, letters' squares in E2's root of γ (asin needs it positive), and the inverse-hyperbolic rows
-   (arcsech, arccsch) specialized. Not worth it: the even quartic's sqrt(b²·c) for q < 0 (b's sign decides which root
-   takes the ln; its 58 rows' largest lines are other cases, none would shorten).
+   (888 larger) and 91% without parameters (668 larger). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against
+   (d²)^(3/4), root signs read from a `fraction_form` context (acos rows), cot where SymPy counts it apart; nested
+   roots: an even quartic with complex roots whose q is not a square in the parameters still writes sqrt(2·sqrt(q) ± 2a)
+   where Rubi has sqrt(a ± i·b) (complex values, 22a; atanh and one atan for a positive variable are done), and two
+   atans for a variable that crosses 0, and the 11 inverse-hyperbolic rows (arcsech, arccsch) still over twice
+   specialized, all under 120 leaves. Not worth it: letters' squares in E2's root of γ (asin needs it positive; taking
+   every x-free letter square out would bring 14 rows within twice at most), and the even quartic's sqrt(b²·c) for q < 0
+   (b's sign decides which root takes the ln; its 58 rows' largest lines are other cases, none would shorten).
 
 ## Square roots
 

@@ -5096,6 +5096,10 @@ static void test_reg_integrate_inverse(void) {
         expect_str(expr_to_string(r.result), ok[i][1]);
         free_expr(r.result);
     }
+    // a large answer through u = acosh(1/(5x)) (13,749 leaves of nested roots of e^u): by parts too, the shorter kept
+    RischResult large = risch_str("x^7*(2 + 3*acosh(1/(5*x)))/sqrt(1 - 5^4*x^4)");
+    assert(large.status == RISCH_OK && answer_leaves(answer_cost(large.result)) < 400);
+    free_expr(large.result);
     // the last by parts: the rest |x|/sqrt(25x^6 + 1) is Chebyshev's non-elementary binomial
     const char* none[] = { "asin(x)/x", "x*atan(x)/(1+x^2)", "sqrt(5+20*x^2)*atan(2*x)", "x*asinh(1/(5*x^3))" };
     const char* near_pole[] = { "asin(5+7*x)/(5+7*x)^5", "(7+35*x)^2*(2+3*atanh(5*x))/x^5" };   // checked despite large values

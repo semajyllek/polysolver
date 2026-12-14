@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Inverse functions by parts when the substitution's answer is large** (`arcsubst.c`): u = F(L) first, as
+  before, and when its answer has more than 60 leaves, integration by parts too, the shorter kept (both checked).
+  asinh and acosh of 1/(c·x) put the integrand's other roots under exp(u) and came back with nested roots:
+  `x^11*(2+3*acosh(1/(5*x)))/sqrt(1-5^4*x^4)` gives 179 leaves by Rubi's route where it gave 47,849. Specialized:
+  312 answers shorter (250,190 leaves), 45 more within twice Rubi's size (98%; 888 larger), 1 longer (6 leaves);
+  without parameters 8 shorter, 3 more within twice (91%; 668 larger), 1 longer by a leaf; parameters symbolic
+  unchanged. Every answer is checked by the benchmark at 30 digits: every verdict unchanged, 0 wrong (one symbolic
+  row this path does not reach, 9.7 s alone, timed out under the limit again). The arcsech/arccsch rows over twice
+  Rubi's size went from 39 to 11. Benchmark CPU down 4% specialized; suite CPU flat.
 - **Even quartics with complex roots, shorter** (default output, `paramtri.c`, `paramroot.c`): the log ratio
   ln|(v² − t·v + m)/(v² + t·v + m)|/(2t) is written −atanh(t·v/(v² + m))/t as Rubi writes it (the argument stays in
   (−1, 1): (v² + m)² − t²·v² is the quartic, positive), and where the variable is positive (u = L^(1/N) for even N,
