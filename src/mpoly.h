@@ -55,6 +55,8 @@ MPoly mv_content(const MPoly* a, char letter);
 bool  mv_sqrt(const MPoly* a, MPoly* root);
 // a = unit·p, p with integer coefficients of gcd 1 and a positive leading coefficient; p returned, unit in *unit
 MPoly mv_primitive(const MPoly* a, Rational* unit);
+// s with s² the largest square dividing a in its letters, primitive (1 when none, or a has more than 30 terms)
+MPoly mv_square_part(const MPoly* a);
 
 // a with letter replaced by the polynomial value
 MPoly mv_substitute(const MPoly* a, char letter, const MPoly* value);

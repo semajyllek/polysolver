@@ -57,6 +57,9 @@ void rat_sqrt_split(const Rational* q, Rational* r, mpz_t m);
 // integer GCD (for poly_content etc.)
 void gcd_int(mpz_t result, const mpz_t a, const mpz_t b);
 
+// u > 0 as k²·m, m an integer with the squares of 2 .. 1000 taken out (1 when u is a square): sqrt(u) = k·sqrt(m)
+void rat_square_part(const Rational* u, Rational* k, mpz_t m);
+
 // access numerator/denominator as long (lossy for big values; tests only)
 long rat_num_si(const Rational* r);
 long rat_den_si(const Rational* r);

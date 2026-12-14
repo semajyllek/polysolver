@@ -5,6 +5,7 @@
 // changes nothing. A rule only applies identities; the driver keeps the result when it is shorter and checks it.
 #include "expression.h"
 #include "pfrac.h"
+#include "paramint.h"
 
 enum { MAX_BASES = 8 };
 
@@ -20,6 +21,8 @@ typedef struct {
     const AnswerProduct* product;   // NULL unless the integrand is κ·G' for G a product of its factors' powers
     const MPoly* divisors;          // the factors a coefficient is tried for first (rule_factored: the bases' determinants)
     int n_divisors;
+    const ParamSign* signs;         // the case's signs (rule_known_squares)
+    int n_signs;
 } RuleContext;
 
 RuleContext rule_context(const Expr* integrand);
@@ -37,6 +40,7 @@ Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's ratio
 Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
 Expr* rule_join_nodes(const Expr* e, const RuleContext* c);     // like ln/atan terms joined, coefficients summed (answeratoms.c)
 Expr* rule_one_product(const Expr* e, const RuleContext* c);    // a fraction as κ·Π B_i^k_i of the integrand's factors
+Expr* rule_known_squares(const Expr* e, const RuleContext* c);  // sqrt(g²·R) → ±g·sqrt(R), g's sign the case's (answersquares.c)
 
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)

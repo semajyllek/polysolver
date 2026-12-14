@@ -30,7 +30,13 @@ typedef struct {
     char letter;                    // the new letter, 0 when root is in K
     PFrac root;
     bool tie;                       // value = c·l written root² in the integrand (tied)
+    const PFrac* value;             // the letter's square when root = m·letter (NULL: α for E1, γ for E2, root = letter)
 } Substitution;
+
+// s² for the new letter s
+static const PFrac* letter_value(const Substitution* S) {
+    return S->value ? S->value : S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma;
+}
 
 // --- the radicand ---
 
@@ -356,7 +362,7 @@ typedef struct {
 
 // the root as an expression: the new letter, or its value in K
 static Expr* root_expr(const Substitution* S) {
-    if (!S->letter) return param_expr(pq_copy(&S->root));
+    if (!S->letter || S->value) return param_expr(pq_copy(&S->root));
     char name[2] = { S->letter, 0 };
     return create_var(name);
 }
@@ -514,21 +520,29 @@ static Quad quad_at(const MPoly* p, const Quad* t, const Squares* sq) {
     return acc;
 }
 
-// t in the basis: s·x + y (E1) or −s/x + y/x (E2)
+// m = root/s (1 when the root is the letter itself)
+static PFrac root_over_letter(const Substitution* S) {
+    if (!S->value) return pq_const_si(1);
+    PFrac s = pq_from_mp(mv_var(S->letter)), m;
+    pq_div(&S->root, &s, &m);
+    pq_free(&s);
+    return m;
+}
+
+// t in the basis: m·s·x + y (E1) or −m·s/x + y/x (E2)
 static Quad t_quad(const Substitution* S) {
-    PFrac x = pq_from_mp(mv_var('x')), one = pq_const_si(1), zero = pq_const_si(0), inv;
+    PFrac x = pq_from_mp(mv_var('x')), one = pq_const_si(1), zero = pq_const_si(0), inv, m = root_over_letter(S);
     pq_div(&one, &x, &inv);
-    PFrac minus_inv = pq_add(&zero, &inv, -1);
-    Quad t = S->kind == EULER_1 ? (Quad){ { pq_const_si(0), pq_copy(&x), pq_const_si(1), pq_const_si(0) } }
-                               : (Quad){ { pq_const_si(0), pq_copy(&minus_inv), pq_copy(&inv), pq_const_si(0) } };
-    pq_free(&x); pq_free(&one); pq_free(&zero); pq_free(&inv); pq_free(&minus_inv);
+    PFrac minus_inv = pq_add(&zero, &inv, -1), mx = pq_mul(&m, &x), m_minus_inv = pq_mul(&m, &minus_inv);
+    Quad t = S->kind == EULER_1 ? (Quad){ { pq_const_si(0), pq_copy(&mx), pq_const_si(1), pq_const_si(0) } }
+                               : (Quad){ { pq_const_si(0), pq_copy(&m_minus_inv), pq_copy(&inv), pq_const_si(0) } };
+    pq_free(&x); pq_free(&one); pq_free(&zero); pq_free(&inv); pq_free(&minus_inv); pq_free(&m); pq_free(&mx); pq_free(&m_minus_inv);
     return t;
 }
 
 // R(t) = N/D in the basis: N·conj_y(D)·conj_s(D·conj_y(D)) over the norm in K(x); false when the norm is 0
 static bool quad_rational(const PFrac* r, const Substitution* S, Quad* out) {
-    const PFrac* value = S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma;
-    Squares sq = { value, &S->R->q, S->letter };
+    Squares sq = { letter_value(S), &S->R->q, S->letter };
     Quad t = t_quad(S), n = quad_at(&r->num, &t, &sq), d = quad_at(&r->den, &t, &sq);
     Quad dy = quad_conjugate(&d, true), e = quad_mul(&d, &dy, &sq), es = quad_conjugate(&e, false), norm = quad_mul(&e, &es, &sq);
     Quad top1 = quad_mul(&n, &dy, &sq), top = quad_mul(&top1, &es, &sq);
@@ -541,7 +555,7 @@ static bool quad_rational(const PFrac* r, const Substitution* S, Quad* out) {
 
 // A + B·sqrt(Q) from the basis: A = c0 + c1·sqrt(value) (c1 dropped when free of x), B = c2 + c3·sqrt(value)
 static Expr* quad_expr(const Quad* q, const Substitution* S) {
-    LetterRoot L = { S->letter, S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma };
+    LetterRoot L = { S->letter, letter_value(S) };
     Expr* y = create_sqrt(param_expr(pq_copy(&S->R->q)));
     Expr* out = pq_is_zero(&q->c[0]) ? NULL : param_expr(pq_copy(&q->c[0]));
     if (pq_has_x(&q->c[1])) out = plus(out, coefficient_times(&q->c[1], root_of(&L)));
@@ -555,7 +569,7 @@ static Expr* quad_expr(const Quad* q, const Substitution* S) {
 static Expr* algebraic_expr(const SqrtPair* p, const Substitution* S) {
     Expr* y = create_sqrt(param_expr(pq_copy(&S->R->q)));
     if (!S->letter) { Expr* out = plus(pq_is_zero(&p->a) ? NULL : param_expr(pq_copy(&p->a)), coefficient_times(&p->b, y)); return out ? out : create_const(0); }
-    LetterRoot L = { S->letter, S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma };
+    LetterRoot L = { S->letter, letter_value(S) };
     Split a = letter_split(&p->a, &L), b = letter_split(&p->b, &L);
     if (!a.ok || !b.ok) {
         if (a.ok) { pq_free(&a.a); pq_free(&a.b); }
@@ -591,16 +605,6 @@ static void collect_terms(const Expr* e, int sign, Terms* T) {
     T->sign[T->n++] = sign;
 }
 
-// ±1 when e (a fraction in t) is ±t, 0 otherwise
-static int plus_minus_t(const Expr* e) {
-    PFrac p, t = pq_from_mp(mv_var('x')), zero = pq_const_si(0), mt = pq_add(&zero, &t, -1);
-    const char* why = NULL;
-    int out = 0;
-    if (param_to_pfrac(e, &p, &why)) { out = pq_eq(&p, &t) ? 1 : pq_eq(&p, &mt) ? -1 : 0; pq_free(&p); }
-    pq_free(&t); pq_free(&zero); pq_free(&mt);
-    return out;
-}
-
 // whether the root is a plain number (no letter, no parameter)
 static bool number_root(const Substitution* S) {
     return !S->letter && mv_is_const(&S->root.num) && mv_is_const(&S->root.den);
@@ -620,31 +624,84 @@ static Expr* over_number(Expr* e, const PFrac* r) {
 // whether E2's root of γ is known positive: the new letter (assumed so) or a positive number. The identity needs it:
 // with r < 0, t = (sqrt(Q) − r)/x lies on the other branch (γ = a² with a < 0 gave 21 wrong answers)
 static bool positive_root(const Substitution* S) {
-    if (S->letter) return true;
+    if (S->letter) return !S->value;
     return number_root(S) && !rat_is_negative(&S->root.num.t[0].c) == !rat_is_negative(&S->root.den.t[0].c);
 }
 
-// asin(r·x/sqrt(γ)) times −sign/2: r·x over the root of γ (folded when that is a number)
-static Expr* half_asin(Expr* rx, const Substitution* S, int sign) {
-    Expr* arg = number_root(S) ? over_number(rx, &S->root) : create_div(rx, root_expr(S));
+static bool square_root_in_k(const PFrac* c, PFrac* root);
+
+// asin(arg) times −sign/2
+static Expr* half_asin_of(Expr* arg, int sign) {
     Rational half = rat_from_si(-sign, 2);
     Expr* out = create_mul(create_const_rat(&half), create_function(EXPR_ASIN, arg));
     rat_clear(&half);
     return out;
 }
 
-// atan(±t/sqrt(c)) with sqrt(c) written as a root; NULL otherwise
-static Expr* asin_of_root(const Expr* e, const Substitution* S, const PFrac* c) {
-    if (e->fn_arg->type != EXPR_BINOP || e->fn_arg->binop.op != OP_DIV) return NULL;
-    const Expr *top = e->fn_arg->binop.left, *bottom = e->fn_arg->binop.right;
-    int sign = plus_minus_t(top);
-    if (!sign || bottom->type != EXPR_SQRT) return NULL;
-    PFrac rad;
+// asin(r·x/sqrt(γ)) times −sign/2: r·x over the root of γ (folded when that is a number)
+static Expr* half_asin(Expr* rx, const Substitution* S, int sign) {
+    return half_asin_of(number_root(S) ? over_number(rx, &S->root) : create_div(rx, root_expr(S)), sign);
+}
+
+// sqrt(R)/sqrt(γ) as a positive number q when R/γ = q² (both roots positive), into *q
+static bool root_ratio(const Substitution* S, const PFrac* rad, PFrac* q) {
+    PFrac ratio;
+    pq_div(rad, &S->R->gamma, &ratio);
+    bool number = !pq_has_params(&ratio) && !pq_has_x(&ratio) && square_root_in_k(&ratio, q);
+    pq_free(&ratio);
+    return number;
+}
+
+// e/κ: e itself for κ = 1, −e for κ = −1, else (1/κ)·e
+static Expr* over_kappa(Expr* e, const PFrac* kappa) {
+    PFrac one = pq_const_si(1), inv;
+    pq_div(&one, kappa, &inv);
+    pq_free(&one);
+    Expr* out = coefficient_times(&inv, e);
+    pq_free(&inv);
+    return out;
+}
+
+// e as a fraction times t, when that factor is free of t and nonzero (into *k)
+static bool times_t(const Expr* e, PFrac* k) {
+    PFrac p, t = pq_from_mp(mv_var('x'));
     const char* why = NULL;
-    if (!param_to_pfrac(bottom->fn_arg, &rad, &why)) return NULL;
-    bool match = pq_eq(&rad, c);
-    pq_free(&rad);
-    return match ? half_asin(create_mul(create_sqrt(param_expr(pq_copy(c))), create_var("x")), S, sign) : NULL;
+    bool ok = param_to_pfrac(e, &p, &why);
+    if (ok) { pq_div(&p, &t, k); pq_free(&p); ok = !pq_has_x(k) && !pq_is_zero(k); if (!ok) pq_free(k); }
+    pq_free(&t);
+    return ok;
+}
+
+// e = κ·t/sqrt(R), or κ'·t/(s·sqrt(R)) with κ = κ'/s: R and κ into *rad and *kappa
+static bool root_quotient(const Expr* e, PFrac* rad, PFrac* kappa) {
+    if (e->type != EXPR_BINOP || e->binop.op != OP_DIV) return false;
+    const Expr *bottom = e->binop.right, *factor = NULL;
+    if (bottom->type == EXPR_BINOP && bottom->binop.op == OP_MUL) { factor = bottom->binop.left; bottom = bottom->binop.right; }
+    PFrac k, s;
+    const char* why = NULL;
+    if (bottom->type != EXPR_SQRT || !times_t(e->binop.left, &k)) return false;
+    if (factor && !param_to_pfrac(factor, &s, &why)) { pq_free(&k); return false; }
+    if (!param_to_pfrac(bottom->fn_arg, rad, &why)) { pq_free(&k); if (factor) pq_free(&s); return false; }
+    if (!factor) { *kappa = k; return true; }
+    pq_div(&k, &s, kappa);
+    pq_free(&k); pq_free(&s);
+    return true;
+}
+
+// atan(κ·t/sqrt(R)) (or over s·sqrt(R): κ/s) with κ in K and R/κ² = c: r = sqrt(R)/κ, r² = c (asin is odd: κ's sign carries through); NULL otherwise
+static Expr* asin_of_root(const Expr* e, const Substitution* S, const PFrac* c) {
+    PFrac rad, kappa;
+    if (!root_quotient(e->fn_arg, &rad, &kappa)) return NULL;
+    PFrac k2 = pq_mul(&kappa, &kappa), ratio, q;
+    pq_div(&rad, &k2, &ratio);
+    Expr* out = NULL;
+    if (!pq_eq(&ratio, c)) {}
+    else if (S->letter && root_ratio(S, &rad, &q)) {      // sqrt(R)·x/(κ·sqrt(γ)) = (q/κ)·x
+        out = half_asin_of(over_kappa(coefficient_times(&q, create_var("x")), &kappa), 1);
+        pq_free(&q);
+    } else out = half_asin(over_kappa(create_mul(create_sqrt(param_expr(pq_copy(&rad))), create_var("x")), &kappa), S, 1);
+    pq_free(&rad); pq_free(&kappa); pq_free(&k2); pq_free(&ratio);
+    return out;
 }
 
 // atan(t/r) with r in K and r² = c (c a square there): asin is odd, so r's sign carries through; NULL otherwise
@@ -763,7 +820,7 @@ static Expr* tidy_answer(const Expr* answer, const Substitution* S) {
 // f with value = c·l (one letter l) written root²: l := root²/c, so that root² = value holds exactly in the integral
 // (else its denominators may vanish at root = sqrt(value)); NULL when value is not of that form
 static Expr* tied(const Substitution* S, const Expr* f) {
-    const PFrac* v = S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma;
+    const PFrac* v = letter_value(S);
     if (!S->tie || !S->letter || !mv_is_const(&v->den) || v->num.n != 1) return NULL;
     int letter = -1, letters = 0;
     for (int k = 0; k < MP_VARS; k++) if (v->num.t[0].e[k]) { letters++; if (v->num.t[0].e[k] == 1) letter = k; }
@@ -812,7 +869,7 @@ static bool run_once(const Substitution* S, const Problem* pr, ParamIntegral* ou
             if (ok) { free_expr(out->cases[i].answer); out->cases[i].answer = back; }
         }
         if (!ok) { free_param_integral(out); out->reason = POLE_TIDY; }
-        LetterRoot L = { S->letter, S->kind == EULER_1 ? &S->R->alpha : &S->R->gamma };
+        LetterRoot L = { S->letter, letter_value(S) };
         if (ok && S->letter && !put_letter_back(out, &L)) { free_param_integral(out); out->reason = POLE_LETTER; ok = false; }
     }
     free_expr(f); free_expr(s.x); pq_free(&s.y); pieces_free(&p);
@@ -935,13 +992,23 @@ typedef struct {
     Euler kind;
 } Choice;
 
-// E1 or E2 with the new letter
+// E1 or E2 with the new letter s; for E1 with α = m²·v' (m in the letters), s² = v' and the root m·s: the Euler
+// substitution holds for either sign of the root, and s > 0 keeps every sign decided in t right
 static bool letter_branch(Choice c, const Problem* pr, ParamIntegral* out) {
     char letter = param_spare_letter(pr->e);
     if (!letter) { out->reason = "no letter left for the square root"; return false; }
-    Substitution S = { c.R, c.kind, letter, pq_from_mp(mv_var(letter)), false };
+    Substitution S = { c.R, c.kind, letter, pq_from_mp(mv_var(letter)), false, NULL };
+    PFrac m = pq_square_part(&c.R->alpha), m2 = pq_mul(&m, &m), rest = pq_const_si(0);
+    bool scaled = c.kind == EULER_1 && pq_has_params(&m);
+    if (scaled) {
+        PFrac root = pq_mul(&m, &S.root);
+        pq_free(&S.root); pq_free(&rest);
+        S.root = root;
+        pq_div(&c.R->alpha, &m2, &rest);
+        S.value = &rest;
+    }
     bool ok = branch(&S, pr, out);
-    pq_free(&S.root);
+    pq_free(&S.root); pq_free(&m); pq_free(&m2); pq_free(&rest);
     return ok;
 }
 
@@ -967,8 +1034,8 @@ static bool gamma_plan(const Radicand* R, const Problem* pr, ParamIntegral* out)
 // the cases by the sign of α
 static bool plan(const Radicand* R, const Problem* pr, ParamIntegral* out) {
     PFrac root;
-    if (square_root_in_k(&R->alpha, &root)) { Substitution S = { R, EULER_1, 0, root, false }; bool ok = branch(&S, pr, out); pq_free(&root); return ok; }
-    if (!pq_is_zero(&R->gamma) && square_root_in_k(&R->gamma, &root)) { Substitution S = { R, EULER_2, 0, root, false }; bool ok = branch(&S, pr, out); pq_free(&root); return ok; }
+    if (square_root_in_k(&R->alpha, &root)) { Substitution S = { R, EULER_1, 0, root, false, NULL }; bool ok = branch(&S, pr, out); pq_free(&root); return ok; }
+    if (!pq_is_zero(&R->gamma) && square_root_in_k(&R->gamma, &root)) { Substitution S = { R, EULER_2, 0, root, false, NULL }; bool ok = branch(&S, pr, out); pq_free(&root); return ok; }
     Signed al = sign_of(&R->alpha, pr->assume);
     int sa = al.sign, positive = al.positive;
     MPoly key = al.key;

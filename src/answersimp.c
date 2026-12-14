@@ -67,7 +67,10 @@ Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr
     RuleContext c = rule_context(integrand);
     MPoly* known = answer_known_conditions(d, &c.n_nonzero);      // forms may divide by the conditions and sign keys
     c.nonzero = known;
-    Expr* best = expr_copy(F);
+    c.signs = d->signs;
+    c.n_signs = d->n_signs;
+    Expr* best = rule_applied(rule_known_squares, F, d, &c);    // first, so the rules build on it, and again at the end
+    if (!best) best = expr_copy(F);
     clock_t start = clock();
     int version = 0, failed_at[N_RULES];                // the answer's version each rule last gave nothing on
     for (size_t i = 0; i < N_RULES; i++) failed_at[i] = applied_by_default(RULES[i]) ? 0 : -1;
@@ -84,6 +87,8 @@ Expr* simplify_antiderivative(const Expr* F, const SimplifyDomain* d, const Expr
         }
         if (!changed) break;
     }
+    Expr* squares = rule_applied(rule_known_squares, best, d, &c);   // not among the rules: a change there reruns them all
+    if (squares) { free_expr(best); best = squares; }
     free_rule_context(&c);
     free(known);
     answer_cost_forget();

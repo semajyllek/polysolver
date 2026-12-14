@@ -831,3 +831,45 @@ Polynomial* mv_to_poly(const MPoly* a) {
     for (int i = 0; i < a->n; i++) add_term(p, &a->t[i].c, a->t[i].e[slot('x')]);
     return p;
 }
+
+// the letters of a (degree > 0), into out (at most 26); their count
+static int letter_list(const MPoly* a, char out[26]) {
+    int n = 0;
+    for (char l = 'a'; l <= 'z'; l++) if (l != 'x' && mv_degree(a, l) > 0) out[n++] = l;
+    return n;
+}
+
+// gcd(a, ∂a/∂l for every letter l) = Π fᵢ^(i − 1) for a = Π fᵢ^i
+static MPoly gcd_with_partials(const MPoly* a) {
+    char letters[26];
+    int n = letter_list(a, letters);
+    MPoly g = mv_copy(a);
+    for (int i = 0; i < n && !mv_is_const(&g); i++) {
+        MPoly d = mv_derivative(a, letters[i]), next = mv_gcd(&g, &d);
+        mv_free(&d); mv_free(&g);
+        g = next;
+    }
+    return g;
+}
+
+// s with s² the largest square dividing a in the letters (Yun: A_k = G_(k−1)/G_k = Π_(i>=k) fᵢ, s = Π A_k for even k);
+// 1 when none, or for more than 30 terms
+MPoly mv_square_part(const MPoly* a) {
+    MPoly s = mv_const_si(1), before = mv_copy(a);
+    if (!mv_has_params(a) || a->n > 30) { mv_free(&before); return s; }
+    for (int k = 1; !mv_is_const(&before); k++) {
+        MPoly g = gcd_with_partials(&before), cofactor;
+        bool exact = mv_divexact(&before, &g, &cofactor);
+        if (exact && k % 2 == 0) { MPoly more = mv_mul(&s, &cofactor); mv_free(&s); s = more; }
+        if (exact) mv_free(&cofactor);
+        mv_free(&before);
+        before = g;
+        if (!exact) break;
+    }
+    mv_free(&before);
+    Rational unit;
+    rat_init(&unit);
+    MPoly prim = mv_primitive(&s, &unit);
+    rat_clear(&unit); mv_free(&s);
+    return prim;
+}

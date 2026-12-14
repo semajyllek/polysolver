@@ -125,61 +125,16 @@ static bool square_root_of(PFrac f, PFrac* w) {
 }
 
 
-// the polynomials in the letters of a, each with its degree > 0, into out (at most 26); their count
-static int letters_of(const MPoly* a, char out[26]) {
-    int n = 0;
-    for (char l = 'a'; l <= 'z'; l++) if (l != 'x' && mv_degree(a, l) > 0) out[n++] = l;
-    return n;
-}
-
-// gcd(a, ∂a/∂l for every letter l) = Π fᵢ^(i − 1) for a = Π fᵢ^i
-static MPoly gcd_with_partials(const MPoly* a) {
-    char letters[26];
-    int n = letters_of(a, letters);
-    MPoly g = mv_copy(a);
-    for (int i = 0; i < n && !mv_is_const(&g); i++) {
-        MPoly d = mv_derivative(a, letters[i]), next = mv_gcd(&g, &d);
-        mv_free(&d); mv_free(&g);
-        g = next;
-    }
-    return g;
-}
-
-// s with s² the largest square dividing a in the letters (Yun: A_k = G_(k−1)/G_k = Π_(i>=k) fᵢ, s = Π A_k for even k);
-// 1 when none, or for more than 30 terms
-static MPoly square_part(const MPoly* a) {
-    MPoly s = mv_const_si(1), before = mv_copy(a);
-    if (!mv_has_params(a) || a->n > 30) { mv_free(&before); return s; }
-    for (int k = 1; !mv_is_const(&before); k++) {
-        MPoly g = gcd_with_partials(&before), cofactor;
-        bool exact = mv_divexact(&before, &g, &cofactor);
-        if (exact && k % 2 == 0) { MPoly more = mv_mul(&s, &cofactor); mv_free(&s); s = more; }
-        if (exact) mv_free(&cofactor);
-        mv_free(&before);
-        before = g;
-        if (!exact) break;
-    }
-    mv_free(&before);
-    Rational unit;
-    rat_init(&unit);
-    MPoly prim = mv_primitive(&s, &unit);
-    rat_clear(&unit); mv_free(&s);
-    return prim;
-}
-
 // Δ/s² and k·s for s the letters' square part of Δ (both taken), into *rest and *k
 static void letters_out(PFrac* rest, PFrac* k) {
-    PFrac s, s2, less, more;
-    MPoly top = square_part(&rest->num), bottom = square_part(&rest->den);
-    if (mv_is_const(&top) && mv_is_const(&bottom)) { mv_free(&top); mv_free(&bottom); return; }
-    PFrac n = pq_from_mp(top), d = pq_from_mp(bottom);
-    pq_div(&n, &d, &s);
+    PFrac s = pq_square_part(rest), s2, less, more;
+    if (!pq_has_params(&s)) { pq_free(&s); return; }
     s2 = pq_mul(&s, &s);
     pq_div(rest, &s2, &less);
     more = pq_mul(k, &s);
     pq_free(rest); pq_free(k);
     *rest = less; *k = more;
-    pq_free(&n); pq_free(&d); pq_free(&s); pq_free(&s2);
+    pq_free(&s); pq_free(&s2);
 }
 
 // sqrt(Δ') for Δ = k²·Δ', k > 0 the squares of Δ's number (sqrt(36·a/b) = 6·sqrt(a/b)), k into *k; with

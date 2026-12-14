@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Letters' squares out of roots** (default output, `paramint.c`, `paramquad.c`, `paramcase.c`, `answersquares.c`):
+  the quadratic route's atan and log-ratio forms are even in sqrt(Δ), so Δ's letters' square part s comes out with
+  either sign, written beside the root (`x/(z^2+4*z*f*x^2+4*d*f*x^4+4*f^2*x^4)`: `z * sqrt(d*f)` for
+  `sqrt(d*f*z^2)`); Euler's E1 for α = m²·v takes the letter sqrt(v) and the root m·s (`b * sqrt(d) * x` for
+  `sqrt(b^2*d) * x`), and E2's asin matches any κ·t/sqrt(R) (`asin(a * x)` for `asin(sqrt(a^2*c) * x / sqrt(c))`);
+  a sign key s²·k reads k when s ≠ 0 is recorded (`a^4*c > 0` is `c > 0`), so impossible cases such as
+  `a^2*c < 0 and -c < 0` are dropped; and in a case that decides g's sign, sqrt(g²·R) is ±g·sqrt(R)
+  (`sqrt(4*a*c^2)` is `2*c * sqrt(a)` for c > 0), once before the rules and once after. Parameters symbolic: 1,102
+  answers shorter (35,127 leaves), 61 more within twice Rubi's size (88%, median 1.09; 3,941 larger), 20 longer
+  (99 leaves, none out of twice); specialized and without parameters unchanged. Every verdict unchanged but one row
+  that took 8.7 s and timed out under load (7.7 s alone on both binaries), 0 wrong; every line of the 1,944 changed
+  answers differentiated at letters satisfying its conditions, negative ones included: the 19 lines flagged fail
+  equally for the old answers at the same values. Benchmark CPU +1% symbolic (both binaries on 3,000 rows), flat
+  specialized; suite CPU flat. The opposite-sign squares of the even quartic (`sqrt(a + sqrt(b^2*c))` for q < 0)
+  stay: their 58 rows' largest lines are other cases, so taking them out would shorten none.
 - **Letters' squares out of sqrt(Δ)** (default output, `paramtri.c`): an even quartic's real roots
   −p/2 ± sqrt(Δ)/2 lose the letters' square part of Δ when both roots have one sign: the form is symmetric in the
   two roots, so ±s is the same answer. `1/(x*sqrt(a+b*sqrt(c+d*x)))` writes `sqrt(a + b * sqrt(c))` as Rubi does

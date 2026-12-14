@@ -494,27 +494,11 @@ static bool log_derivative_part(ParamAnswer* a, const MPoly* part, const PFrac* 
 
 // --- quadratic parts ---
 
-// u > 0 as k²·m: sqrt(u) = k·sqrt(m), m an integer with the squares of 2 .. 1000 taken out (and 1 when it is a square)
-static void square_part(const Rational* u, Rational* k, mpz_t m) {
-    mpz_t s, d2;
-    mpz_inits(s, d2, NULL);
-    mpz_mul(m, mpq_numref(u->val), mpq_denref(u->val));       // sqrt(p/q) = sqrt(p·q)/q
-    mpz_set_ui(s, 1);
-    for (unsigned long d = 2; d <= 1000 && mpz_cmp_ui(m, d * d) >= 0; d++) {
-        mpz_set_ui(d2, d * d);
-        while (mpz_divisible_p(m, d2)) { mpz_divexact(m, m, d2); mpz_mul_ui(s, s, d); }
-    }
-    if (mpz_perfect_square_p(m)) { mpz_sqrt(d2, m); mpz_mul(s, s, d2); mpz_set_ui(m, 1); }
-    mpq_set_num(k->val, s);
-    mpq_set_den(k->val, mpq_denref(u->val));
-    mpq_canonicalize(k->val);
-    mpz_clears(s, d2, NULL);
-}
-
 // sqrt(D) for D > 0 in Q[a, b, ...], D = u·R with R primitive: k·sqrt(m·R) as k and the radicand m·R
 typedef struct {
     PFrac k;
     MPoly radicand;
+    MPoly letters;                  // s, the letters' square part taken out (1 when none): sqrt(D) = k·s·sqrt(radicand)
 } Root;
 
 static Root root_of(const MPoly* positive) {
@@ -524,18 +508,31 @@ static Root root_of(const MPoly* positive) {
     if (rat_is_negative(&u)) { rat_neg(&u, &u); MPoly n = mv_zero(), neg = mv_add(&n, &r, -1); mv_free(&r); r = neg; }
     mpz_t m;
     mpz_init(m);
-    square_part(&u, &k, m);
+    rat_square_part(&u, &k, m);
     Rational mr;
     rat_init(&mr);
     mpq_set_z(mr.val, m);
-    Root root = { pq_from_mp(mv_const(&k)), mv_scale(&r, &mr) };
+    Root root = { pq_from_mp(mv_const(&k)), mv_scale(&r, &mr), mv_const_si(1) };
     rat_clear(&u); rat_clear(&k); rat_clear(&mr);
     mpz_clear(m);
     mv_free(&r);
     return root;
 }
 
-static void root_free(Root* r) { pq_free(&r->k); mv_free(&r->radicand); }
+static void root_free(Root* r) { pq_free(&r->k); mv_free(&r->radicand); mv_free(&r->letters); }
+
+// sqrt(D) with the letters' squares out too: D = k²·s²·R' as k, s and R'; only for forms even in sqrt(D) (s may be < 0)
+static Root even_root_of(const MPoly* positive) {
+    Root r = root_of(positive);
+    MPoly s = mv_square_part(&r.radicand), s2 = mv_mul(&s, &s), less;
+    if (!mv_is_const(&s) && mv_divexact(&r.radicand, &s2, &less)) {
+        mv_free(&r.radicand); mv_free(&r.letters);
+        r.radicand = less;
+        r.letters = s;
+    } else mv_free(&s);
+    mv_free(&s2);
+    return r;
+}
 
 static Expr* sqrt_of(const MPoly* radicand) { return create_sqrt(param_expr(pq_from_mp(mv_copy(radicand)))); }
 
@@ -546,25 +543,38 @@ typedef struct {
     const MPoly* leading;           // p2: the log forms need it nonzero (at p2 = 0, L ∓ sqrt(Δ) is a constant, one of them 0)
 } Quadratic;
 
-// w·(2/sqrt(−Δ))·atan(L/sqrt(−Δ)), −Δ = k²·R: (2w/k)·atan((L/k)/sqrt(R))/sqrt(R)
+// s·sqrt(R), sqrt(R) when s = 1
+static Expr* letters_root(const Root* r) {
+    Expr* root = sqrt_of(&r->radicand);
+    return mv_is_const(&r->letters) ? root : create_mul(param_expr(pq_from_mp(mv_copy(&r->letters))), root);
+}
+
+// k·s
+static PFrac whole_k(const Root* r) {
+    PFrac s = pq_from_mp(mv_copy(&r->letters)), ks = pq_mul(&r->k, &s);
+    pq_free(&s);
+    return ks;
+}
+
+// w·(2/sqrt(−Δ))·atan(L/sqrt(−Δ)), −Δ = k²·s²·R: (2w/(k·s))·atan((L/k)/(s·sqrt(R)))/sqrt(R)
 static Expr* atan_form(ParamAnswer* a, const Quadratic* q) {
     MPoly zero = mv_zero(), minus = mv_add(&zero, &q->discriminant, -1);
-    Root r = root_of(&minus);
-    PFrac two = pq_const_si(2), tw = pq_mul(&two, &q->w), c = k_div(&tw, &r.k), l = k_of(&q->linear), lk = k_div(&l, &r.k);
-    Expr* out = scaled_over(a, (Scaled){ c, create_atan(create_div(param_expr(lk), sqrt_of(&r.radicand))), sqrt_of(&r.radicand) });
-    pq_free(&two); pq_free(&tw); pq_free(&l);
+    Root r = even_root_of(&minus);
+    PFrac two = pq_const_si(2), tw = pq_mul(&two, &q->w), ks = whole_k(&r), c = k_div(&tw, &ks), l = k_of(&q->linear), lk = k_div(&l, &r.k);
+    Expr* out = scaled_over(a, (Scaled){ c, create_atan(create_div(param_expr(lk), letters_root(&r))), sqrt_of(&r.radicand) });
+    pq_free(&two); pq_free(&tw); pq_free(&l); pq_free(&ks);
     root_free(&r); mv_free(&minus);
     return out;
 }
 
-// w·(1/sqrt(Δ))·ln|(L − sqrt(Δ))/(L + sqrt(Δ))|, Δ = k²·R: (w/k)·ln|(L/k − sqrt(R))/(L/k + sqrt(R))|/sqrt(R)
+// w·(1/sqrt(Δ))·ln|(L − sqrt(Δ))/(L + sqrt(Δ))|, Δ = k²·s²·R: (w/(k·s))·ln|(L/k − s·sqrt(R))/(L/k + s·sqrt(R))|/sqrt(R)
 static Expr* log_ratio_form(ParamAnswer* a, const Quadratic* q) {
-    Root r = root_of(&q->discriminant);
-    PFrac c = k_div(&q->w, &r.k), l = k_of(&q->linear), lk = k_div(&l, &r.k);
-    Expr* minus = create_sub(param_expr(pq_copy(&lk)), sqrt_of(&r.radicand));
-    Expr* plus = create_add(param_expr(pq_copy(&lk)), sqrt_of(&r.radicand));
+    Root r = even_root_of(&q->discriminant);
+    PFrac ks = whole_k(&r), c = k_div(&q->w, &ks), l = k_of(&q->linear), lk = k_div(&l, &r.k);
+    Expr* minus = create_sub(param_expr(pq_copy(&lk)), letters_root(&r));
+    Expr* plus = create_add(param_expr(pq_copy(&lk)), letters_root(&r));
     Expr* out = scaled_over(a, (Scaled){ c, create_ln(create_div(minus, plus)), sqrt_of(&r.radicand) });
-    pq_free(&l); pq_free(&lk);
+    pq_free(&l); pq_free(&lk); pq_free(&ks);
     root_free(&r);
     return out;
 }

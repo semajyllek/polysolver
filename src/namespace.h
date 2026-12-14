@@ -427,6 +427,7 @@
 #define mv_scale psi_mv_scale
 #define mv_specialize psi_mv_specialize
 #define mv_sqrt psi_mv_sqrt
+#define mv_square_part psi_mv_square_part
 #define mv_substitute psi_mv_substitute
 #define mv_times_power psi_mv_times_power
 #define mv_to_poly psi_mv_to_poly
@@ -535,6 +536,7 @@
 #define pq_make psi_pq_make
 #define pq_mul psi_pq_mul
 #define pq_pow psi_pq_pow
+#define pq_square_part psi_pq_square_part
 #define pq_to_string psi_pq_to_string
 #define print_expr psi_print_expr
 #define print_polynomial psi_print_polynomial
@@ -603,6 +605,7 @@
 #define rat_set ps_rat_set
 #define rat_set_si ps_rat_set_si
 #define rat_sqrt_split psi_rat_sqrt_split
+#define rat_square_part psi_rat_square_part
 #define rat_sub ps_rat_sub
 #define rat_to_decimal ps_rat_to_decimal
 #define rat_to_double ps_rat_to_double
@@ -635,6 +638,7 @@
 #define rule_half_angles psi_rule_half_angles
 #define rule_join_nodes psi_rule_join_nodes
 #define rule_join_rational psi_rule_join_rational
+#define rule_known_squares psi_rule_known_squares
 #define rule_linear_bases psi_rule_linear_bases
 #define rule_log_roots psi_rule_log_roots
 #define rule_one_product psi_rule_one_product

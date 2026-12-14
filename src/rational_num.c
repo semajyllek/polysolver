@@ -270,3 +270,20 @@ void rat_sqrt_split(const Rational* q, Rational* r, mpz_t m) {
     mpz_clear(s);
     mpz_clear(p2);
 }
+
+// u > 0 as k²·m: sqrt(u) = k·sqrt(m), m an integer with the squares of 2 .. 1000 taken out (and 1 when it is a square)
+void rat_square_part(const Rational* u, Rational* k, mpz_t m) {
+    mpz_t s, d2;
+    mpz_inits(s, d2, NULL);
+    mpz_mul(m, mpq_numref(u->val), mpq_denref(u->val));       // sqrt(p/q) = sqrt(p·q)/q
+    mpz_set_ui(s, 1);
+    for (unsigned long d = 2; d <= 1000 && mpz_cmp_ui(m, d * d) >= 0; d++) {
+        mpz_set_ui(d2, d * d);
+        while (mpz_divisible_p(m, d2)) { mpz_divexact(m, m, d2); mpz_mul_ui(s, s, d); }
+    }
+    if (mpz_perfect_square_p(m)) { mpz_sqrt(d2, m); mpz_mul(s, s, d2); mpz_set_ui(m, 1); }
+    mpq_set_num(k->val, s);
+    mpq_set_den(k->val, mpq_denref(u->val));
+    mpq_canonicalize(k->val);
+    mpz_clears(s, d2, NULL);
+}

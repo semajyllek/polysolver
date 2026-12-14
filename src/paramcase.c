@@ -209,9 +209,48 @@ static bool key_added(Keys* k, const MPoly* key) {
     return true;
 }
 
+// the conditions p ≠ 0 recorded
+typedef struct {
+    const MPoly* p;
+    int n;
+} Recorded;
+
+// whether p ≠ 0 follows from the recorded conditions: every factor of p shared with one (p's gcd with each divided out)
+static bool recorded_nonzero(Recorded known, const MPoly* p) {
+    MPoly rest = mv_copy(p);
+    for (int i = 0; i < known.n && !mv_is_const(&rest); i++) {
+        MPoly g = mv_gcd(&rest, &known.p[i]), less;
+        while (!mv_is_const(&g) && mv_divexact(&rest, &g, &less)) {   // repeated factors: until none is left
+            mv_free(&rest); mv_free(&g);
+            rest = less;
+            g = mv_gcd(&rest, &known.p[i]);
+        }
+        mv_free(&g);
+    }
+    bool all = mv_is_const(&rest);
+    mv_free(&rest);
+    return all;
+}
+
+// key/s² for s² the letters' square part of key when s ≠ 0 is recorded: the same sign wherever the answer holds
+static void key_without_squares(MPoly* key, Recorded known) {
+    MPoly s = mv_square_part(key), s2 = mv_mul(&s, &s), less;
+    if (!mv_is_const(&s) && recorded_nonzero(known, &s) && mv_divexact(key, &s2, &less)) { mv_free(key); *key = less; }
+    mv_free(&s); mv_free(&s2);
+}
+
+// every split's and joint's key without its letters' squares (keys of one sign then counted once)
+static void keys_without_squares(ParamAnswer* a) {
+    Recorded known = { a->nonzero, a->n_nonzero };
+    for (int i = 0; i < a->n_splits; i++) key_without_squares(&a->splits[i].key, known);
+    for (int i = 0; i < a->n_joints; i++)
+        for (int j = 0; j < a->joints[i].n_keys; j++) key_without_squares(&a->joints[i].keys[j], known);
+}
+
 bool answer_cases(ParamAnswer* a, ParamIntegral* out) {
     Keys k = { .n = 0 };
     bool ok = true;
+    keys_without_squares(a);
     for (int i = 0; i < a->n_splits && ok; i++) ok = key_added(&k, &a->splits[i].key);   // in order of appearance
     for (int i = 0; i < a->n_joints && ok; i++)
         for (int j = 0; j < a->joints[i].n_keys && ok; j++) ok = key_added(&k, &a->joints[i].keys[j]);
@@ -325,6 +364,9 @@ static bool consistent_signs(ParamCase* c) {
 }
 
 void merge_equal_cases(ParamIntegral* r) {
+    Recorded known = { r->nonzero, r->n_nonzero };
+    for (int i = 0; i < r->n_cases; i++)                // a^4·c > 0 read c > 0 (a ≠ 0 recorded): repeats and clashes seen
+        for (int k = 0; k < r->cases[i].n_signs; k++) key_without_squares(&r->cases[i].signs[k].poly, known);
     for (int i = 0; i < r->n_cases; i++)                // impossible cases dropped, repeated signs merged first
         if (!consistent_signs(&r->cases[i])) { drop_case(r, i); i--; }
     bool changed = true;

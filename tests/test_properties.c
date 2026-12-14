@@ -2062,7 +2062,7 @@ static void test_reg_param_algebraic_parts(void) {
     assert(asin && strstr(asin, "asin(c * x)") && strstr(asin, "provided "));
     free(asin);
     char* acos = param_integral_str("acos(a*x)/(c+d*x^2)^(3/2)", NULL);     // the rest rational in u = x²
-    assert(acos && strstr(acos, "acos(a * x)") && strstr(acos, "if a^2*d < 0: "));
+    assert(acos && strstr(acos, "acos(a * x)") && strstr(acos, "if d < 0: "));
     free(acos);
     char* special = param_integral_str("(a+b*x^2)^(1/3)/x", NULL);          // a = 0: (b·x²)^(1/3)/x, u = x²
     assert(special && strstr(special, "if a = 0 and b != 0: 3/2 * (b * x^2)^(1/3)"));
@@ -2486,6 +2486,71 @@ static void test_reg_param_trinomials(void) {
     printf("  test_reg_param_trinomials PASSED (10 answers)\n");
 }
 
+// one letter values tuple: letters and their values (numerators over 10)
+typedef struct {
+    const char* letters;
+    long tenths[4];
+} LetterValues;
+
+// the default output of f (simplified) checked by F' = f at the values: at least two points compared
+static void default_output_agrees(const char* text, const LetterValues* at, int n) {
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    assert(e && integrate_params(e, NULL, &r));
+    simplify_param_integral(&r, e, NULL);
+    for (int i = 0; i < n; i++) {
+        Rational v[MP_VARS];
+        for (int k = 0; k < MP_VARS; k++) rat_init(&v[k]);
+        for (int k = 0; at[i].letters[k]; k++) mpq_set_si(v[at[i].letters[k] - 'a'].val, at[i].tenths[k], 10);
+        for (int k = 0; at[i].letters[k]; k++) mpq_canonicalize(v[at[i].letters[k] - 'a'].val);
+        int compared = specialized_agrees(e, &r, v);
+        if (compared < 2) fprintf(stderr, "    %s: %d points at set %d\n", text, compared, i);
+        assert(compared >= 2);
+        for (int k = 0; k < MP_VARS; k++) rat_clear(&v[k]);
+    }
+    free_param_integral(&r); free_expr(e);
+}
+
+// the default output of f as text
+static char* default_output(const char* text) {
+    Expr* e = parse_input(text);
+    ParamIntegral r;
+    char* s = NULL;
+    if (e && integrate_params(e, NULL, &r)) { simplify_param_integral(&r, e, NULL); s = param_integral_to_string(&r); free_param_integral(&r); }
+    free_expr(e);
+    return s;
+}
+
+// letters' squares out of roots: the quadratic route's forms even in sqrt(Δ) (either sign of the square's root), E1's
+// root m·s for α = m²·v (s = sqrt(v) > 0), keys a^4·c read c when a ≠ 0, a case's known signs (sqrt(4·a·c²) = 2c·sqrt(a)
+// for c > 0); each checked where the letter taken out is negative
+static void test_reg_param_letter_squares(void) {
+    char* quad = default_output("x/(z^2 + 4*z*f*x^2 + 4*d*f*x^4 + 4*f^2*x^4)");    // Δ = −16·d·f·z²
+    assert(quad && strstr(quad, "sqrt(d*f)") && !strstr(quad, "z^2)"));
+    free(quad);
+    default_output_agrees("x/(z^2 + 4*z*f*x^2 + 4*d*f*x^4 + 4*f^2*x^4)",
+                          (LetterValues[]){ { "dfz", { 20, 30, -50 } }, { "dfz", { -20, 30, -50 } }, { "dfz", { 20, 30, 50 } } }, 3);
+    char* euler = default_output("1/(sqrt(a + b*x)*sqrt(-a*d + b*d*x))");          // α = b²·d: the root b·sqrt(d)
+    assert(euler && strstr(euler, "b * sqrt(d)") && strstr(euler, "if d > 0: "));
+    free(euler);
+    default_output_agrees("1/(sqrt(a + b*x)*sqrt(-a*d + b*d*x))",
+                          (LetterValues[]){ { "abd", { 10, -20, 30 } }, { "abd", { 10, 20, 30 } }, { "abd", { 10, -2, -30 } } }, 3);
+    char* cubed = default_output("1/sqrt(a^3*x^2+b)");                             // α = a²·a
+    assert(cubed && strstr(cubed, "a^(3/2) * x"));
+    free(cubed);
+    default_output_agrees("1/sqrt(a^3*x^2+b)", (LetterValues[]){ { "ab", { -5, 30 } }, { "ab", { 5, 30 } }, { "ab", { 5, -1 } } }, 3);
+    default_output_agrees("1/sqrt(c - a^2*c*x^2)", (LetterValues[]){ { "ac", { -2, 20 } }, { "ac", { -10, -20 } }, { "ac", { 2, 20 } } }, 3);
+    char* known = default_output("sqrt(a + b*x + c*x^2)/x");                       // c > 0 in the case: 2c·sqrt(a)
+    assert(known && strstr(known, "2*c * sqrt(a)") && !strstr(known, "sqrt(4*a*c^2)"));
+    free(known);
+    default_output_agrees("sqrt(a + b*x + c*x^2)/x", (LetterValues[]){ { "abc", { 20, -30, 50 } }, { "abc", { -20, 30, 50 } } }, 2);
+    char* keys = default_output("acos(a*x)/(c+d*x^2)^(3/2)");                      // a^2·d read d (a ≠ 0)
+    assert(keys && strstr(keys, "if d < 0: ") && !strstr(keys, "a^2*d < 0"));
+    free(keys);
+    default_output_agrees("acos(a*x)/(c+d*x^2)^(3/2)", (LetterValues[]){ { "acd", { -2, 30, -1 } }, { "acd", { -2, 30, 10 } } }, 2);
+    printf("  test_reg_param_letter_squares PASSED (6 integrals, 16 value sets)\n");
+}
+
 // parts of degree >= 3 scaled to parameter-free ones: x = ρ·w − σ with ρ a monomial in K, or ρ = |c0/c|^(1/n) for a
 // binomial by the sign of c0/c (the root of the whole quotient, real and positive in its case); u = x^n first
 static void test_reg_param_scaled_parts(void) {
@@ -2533,7 +2598,7 @@ static void test_reg_param_half_tangent_roots(void) {
     free(sec);
     expect_str(param_integral_str("sqrt(b-b*x^2)/(1-x^2)", NULL),           // = b/sqrt(b − b·x²)
                "if b < 0: b * ln(abs(sqrt(-b*x^2 + b) + sqrt(-b) * x)) / sqrt(-b)\n"
-               "if b > 0: b * asin(sqrt(b) * x / sqrt(b)) / sqrt(b)\n"
+               "if b > 0: b * asin(x) / sqrt(b)\n"
                "provided b != 0");
     char* letter = param_integral_str("sqrt(z^2+y^2*sin(x)^2)/sin(x)", NULL); // z is a parameter, not cos H
     assert(letter && strstr(letter, "1/2*z * ln(") && strstr(letter, "provided z != 0"));
@@ -5835,6 +5900,7 @@ void run_property_tests(void) {
     RUN(test_reg_param_power_substitution);
     RUN(test_reg_param_scaled_parts);
     RUN(test_reg_param_trinomials);
+    RUN(test_reg_param_letter_squares);
     RUN(test_reg_param_any_power_substitution);
     RUN(test_reg_param_algebraic_parts);
     RUN(test_reg_param_inverse_powers);

@@ -223,3 +223,9 @@ char* pq_to_string(const PFrac* a) {
     if (wrap_den) sb_append(&sb, ")");
     return sb_finish(&sb);
 }
+
+PFrac pq_square_part(const PFrac* a) {
+    PFrac s;
+    pq_make(mv_square_part(&a->num), mv_square_part(&a->den), &s);
+    return s;
+}
