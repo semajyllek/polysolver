@@ -472,6 +472,8 @@
 #define param_surely_undefined psi_param_surely_undefined
 #define param_to_pfrac psi_param_to_pfrac
 #define param_trinomial_part psi_param_trinomial_part
+#define param_trinomial_r_keys psi_param_trinomial_r_keys
+#define param_trinomial_roots_of_q psi_param_trinomial_roots_of_q
 #define param_with_hint psi_param_with_hint
 #define param_with_letter psi_param_with_letter
 #define param_without_monomials psi_param_without_monomials

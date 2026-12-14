@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Even quartics whose constant term is a square in the parameters** (default output, `paramtri.c`): for
+  v⁴ + p·v² + q with q = r² in K, the sign of r is the key in q's place and m = ±r, so the forms for complex roots
+  keep m, 2m ± p and their coefficients in K: `(d-z*x^2)/(d^2-f*x^2+z^2*x^4)` writes `d / z` and
+  `sqrt((2*d*z + f) / z^2)` where it nested `sqrt(d^2 / z^2)` in every root. When 2m − p is a square too the quartic
+  is (v² − w·v + m)(v² + w·v + m) over K, each factor through the quadratic route:
+  `(a-b*x^2)/(a^2+(2*a*b-1)*x^2+b^2*x^4)` is Rubi's `-1/2 * ln(abs(b*x^2 - x + a)) + 1/2 * ln(abs(b*x^2 + x + a))`
+  where it had three cases of nested roots. An integral that the extra key leaves with more than 3 keys is retried
+  with sqrt(q) as before. Parameters symbolic: 32 answers shorter (13,040 leaves), 8 more within twice Rubi's size
+  (88%, median 1.09), none longer; specialized and without parameters unchanged. Every verdict unchanged, 0 wrong;
+  every line of the 46 changed answers differentiated at letters satisfying its conditions: none wrong. Benchmark CPU
+  +1% symbolic; suite CPU flat.
 - **Coefficients over the integrand's determinants, and conditions no longer needed** (default output,
   `answerfactor.c`, `answerdrop.c`): coefficients are first divided by the determinants q1·r2 − q2·r1 of every pair of
   linear factors q·x + r of the integrand and the answer (a square quadratic factor gives its root), which Yun's

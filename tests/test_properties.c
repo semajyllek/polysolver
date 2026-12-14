@@ -2449,7 +2449,7 @@ static void test_reg_param_any_power_substitution(void) {
 // even quartics c·v⁴ + b·v² + a: the odd part by u = v², the even part by the signs of Δ = b² − 4ac, a·c and b·c
 // together (Δ < 0 with a·c < 0 impossible: no such case); a root's line with a parameter below (x = (u²·den − p)/q);
 // a case repeating one sign and contradicting another dropped once (it was freed twice); Δ a square in K split into two
-// quadratics, else its number's squares taken out of sqrt(Δ)
+// quadratics, else its number's squares taken out of sqrt(Δ); q = r² in K: m = ±r, real factors when 2m − p is a square
 static void test_reg_param_trinomials(void) {
     char* quartic = param_integral_str("1/(a+b*x^2+c*x^4)", NULL);
     assert(quartic && strstr(quartic, "if 4*a*c - b^2 > 0 and a*c > 0: ") && strstr(quartic, "if 4*a*c - b^2 < 0 and a*c < 0: "));
@@ -2473,7 +2473,13 @@ static void test_reg_param_trinomials(void) {
     char* reduced = param_integral_str("x^2/(a-b+2*a*x^2+a*x^4)", NULL);    // Δ = 4b/a: sqrt(1 ± sqrt(b/a))
     assert(reduced && strstr(reduced, "atan(x / sqrt(1 - sqrt(b / a)))") && !strstr(reduced, "sqrt(4*b"));
     free(reduced);
-    printf("  test_reg_param_trinomials PASSED (7 answers)\n");
+    char* factors = param_integral_str("(a-b*x^2)/(a^2+(2*a*b-1)*x^2+b^2*x^4)", NULL);   // q = r², 2r − p = 1/b²: real factors
+    assert(factors && strstr(factors, "ln(abs(b*x^2 + x + a))") && !strstr(factors, "atan"));
+    free(factors);
+    char* signed_m = param_integral_str("(d-z*x^2)/(d^2-f*x^2+z^2*x^4)", NULL);   // q = (d/z)², m = ±d/z by the sign of d·z
+    assert(signed_m && strstr(signed_m, "and d*z > 0: ") && strstr(signed_m, "and d*z < 0: ") && !strstr(signed_m, "sqrt(d^2 / z^2)"));
+    free(signed_m);
+    printf("  test_reg_param_trinomials PASSED (9 answers)\n");
 }
 
 // parts of degree >= 3 scaled to parameter-free ones: x = ρ·w − σ with ρ a monomial in K, or ρ = |c0/c|^(1/n) for a

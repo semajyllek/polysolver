@@ -8,7 +8,8 @@
 //     Δ < 0 (then q > 0): m = sqrt(q), t = sqrt(2m − p), k = sqrt(2m + p), v⁴ + p·v² + q = (v² + t·v + m)(v² − t·v + m):
 //            E = A·(v² + m) + B·(v² − m), A, B = (e2 ± e0/m)/2,
 //            ∫ (v² + m)/P = (atan((2v + t)/k) + atan((2v − t)/k))/k,  ∫ (v² − m)/P = ln|(v² − t·v + m)/(v² + t·v + m)|/(2t).
-// The even part depends on the signs of Δ, q and p together: one joint term over those not decided (Δ < 0 with
+// q = r² and 2m − p = w² in K for m = r or −r: two real quadratic factors v² ± w·v + m, each piece by the quadratic route.
+// Otherwise the even part depends on the signs of Δ, q and p together: one joint term over those not decided (Δ < 0 with
 // q < 0 is impossible), every square root's radicand positive in its case.
 #include "paramint.h"
 #include "paramexpr.h"
@@ -19,11 +20,19 @@
 // the quartic: v⁴ + p·v² + q after the shift σ, and the numerator's parts over c
 typedef struct {
     PFrac shift, p, q, e2, e0, o3, o1;
+    PFrac r;                       // r with r² = q in K when has_r: the key in q's place, m = m_sign·r for Δ < 0
+    bool has_r;
+    int m_sign;
 } Trinomial;
+
+// whether r = sqrt(q) in K may be a key (off for the retry when its extra key left too many), and the uses of it
+static bool roots_of_q = true;
+static int r_keys = 0;
 
 static void trinomial_free(Trinomial* t) {
     PFrac* all[] = { &t->shift, &t->p, &t->q, &t->e2, &t->e0, &t->o3, &t->o1 };
     for (int i = 0; i < 7; i++) pq_free(all[i]);
+    if (t->has_r) pq_free(&t->r);
 }
 
 // the coefficient of v^k of f over c
@@ -40,7 +49,7 @@ static bool read_trinomial(const MPoly* part, const PFrac* s, PFrac shift, Trino
     PFrac c = param_coefficient(&moved, 4), odd3 = param_coefficient(&moved, 3), odd1 = param_coefficient(&moved, 1);
     bool even = pq_is_zero(&odd3) && pq_is_zero(&odd1);
     if (even) *t = (Trinomial){ shift, over_top(&moved, 2, &c), over_top(&moved, 0, &c), over_top(&num, 2, &c),
-                                over_top(&num, 0, &c), over_top(&num, 3, &c), over_top(&num, 1, &c) };
+                                over_top(&num, 0, &c), over_top(&num, 3, &c), over_top(&num, 1, &c), .m_sign = 1 };
     else pq_free(&shift);
     pq_free(&p); pq_free(&moved); pq_free(&num); pq_free(&c); pq_free(&odd3); pq_free(&odd1);
     return even;
@@ -99,6 +108,21 @@ static void integer_square(const mpz_t z, mpz_t k) {
 }
 
 static PFrac delta_of(const Trinomial* t);
+
+// w with w² = f in K (numerator and denominator squares, f taken), into *w; false otherwise
+static bool square_root_of(PFrac f, PFrac* w) {
+    MPoly top, bottom;
+    bool square = !pq_is_zero(&f) && mv_sqrt(&f.num, &top);
+    if (square && !mv_sqrt(&f.den, &bottom)) { mv_free(&top); square = false; }
+    if (square) {
+        PFrac n = pq_from_mp(top), d = pq_from_mp(bottom);
+        pq_div(&n, &d, w);
+        pq_free(&n); pq_free(&d);
+    }
+    pq_free(&f);
+    return square;
+}
+
 
 // sqrt(Δ') for Δ = k²·Δ', k > 0 the squares of Δ's number (sqrt(36·a/b) = 6·sqrt(a/b)), k into *k
 static Expr* reduced_root(const Trinomial* t, PFrac* k) {
@@ -193,6 +217,12 @@ static Expr* real_roots(const Trinomial* t, int sign1, int sign2) {
 
 // m = sqrt(q) in K when q is the square of a positive number, into *m
 static bool rational_m(const Trinomial* t, PFrac* m) {
+    if (t->has_r) {
+        PFrac zero = pq_const_si(0);
+        *m = pq_add(&zero, &t->r, t->m_sign);
+        pq_free(&zero);
+        return true;
+    }
     if (pq_has_params(&t->q)) return false;
     Expr* e = positive_root(pq_copy(&t->q));
     bool number = e->type == EXPR_CONST;
@@ -202,7 +232,10 @@ static bool rational_m(const Trinomial* t, PFrac* m) {
 }
 
 // m = sqrt(q), t = sqrt(2m − p) or k = sqrt(2m + p)
-static Expr* m_expr(const Trinomial* t) { return positive_root(pq_copy(&t->q)); }
+static Expr* m_expr(const Trinomial* t) {
+    PFrac m;
+    return rational_m(t, &m) ? param_expr(m) : positive_root(pq_copy(&t->q));
+}
 static Expr* tk_expr(const Trinomial* t, int sign) {
     PFrac m;
     if (rational_m(t, &m)) {                           // 2m ± p in K
@@ -256,8 +289,13 @@ static Expr* complex_roots(const Trinomial* t) {
 
 // the even part for the signs of Δ, q and p; NULL when they are impossible together (Δ < 0 needs q > 0)
 static Expr* even_form(const Trinomial* t, const int signs[3]) {
+    if (signs[0] < 0 && t->has_r) {                    // m = ±r, the sign of r's case
+        Trinomial signed_m = *t;
+        signed_m.m_sign = signs[1];
+        return complex_roots(&signed_m);
+    }
     if (signs[0] < 0) return signs[1] > 0 ? complex_roots(t) : NULL;
-    if (signs[1] < 0) return real_roots(t, 1, -1);
+    if (signs[1] < 0 && !t->has_r) return real_roots(t, 1, -1);
     return real_roots(t, -signs[2], -signs[2]);
 }
 
@@ -279,13 +317,14 @@ static PFrac delta_of(const Trinomial* t) {
 static Keys keys_of(const ParamAnswer* a, const Trinomial* t) {
     Keys k;
     PFrac delta = delta_of(t);
-    const PFrac* values[3] = { &delta, &t->q, &t->p };
+    const PFrac* values[3] = { &delta, t->has_r ? &t->r : &t->q, &t->p };
     for (int i = 0; i < 3; i++) {
         bool strict = false;
         k.unit[i] = 1;
         k.key[i] = pq_is_zero(values[i]) ? mv_const_si(1) : param_sign_key(values[i], &k.unit[i]);
         k.decided[i] = param_sign(&k.key[i], a->assume, &strict) * k.unit[i];
     }
+    if (t->has_r && !k.decided[1]) r_keys++;          // a key that sqrt(q) did not need
     pq_free(&delta);
     return k;
 }
@@ -347,20 +386,8 @@ static bool add_odd(ParamAnswer* a, const Trinomial* t) {
 
 // --- Δ a square in K: two quadratics ---
 
-// w with w² = Δ in K (numerator and denominator squares), into *w; false otherwise
-static bool delta_root(const Trinomial* t, PFrac* w) {
-    PFrac delta = delta_of(t);
-    MPoly top, bottom;
-    bool square = !pq_is_zero(&delta) && mv_sqrt(&delta.num, &top);
-    if (square && !mv_sqrt(&delta.den, &bottom)) { mv_free(&top); square = false; }
-    if (square) {
-        PFrac n = pq_from_mp(top), d = pq_from_mp(bottom);
-        pq_div(&n, &d, w);
-        pq_free(&n); pq_free(&d);
-    }
-    pq_free(&delta);
-    return square;
-}
+// w with w² = Δ in K, into *w; false otherwise
+static bool delta_root(const Trinomial* t, PFrac* w) { return square_root_of(delta_of(t), w); }
 
 // v² − r as a polynomial in x
 static PFrac shifted_square_minus(const Trinomial* t, const PFrac* r) {
@@ -394,6 +421,61 @@ static bool add_even_split(ParamAnswer* a, const Trinomial* t, const PFrac* w) {
     return add_split_piece(a, t, w, 1) && add_split_piece(a, t, w, -1);
 }
 
+// --- q = r² and 2m − p = w² in K for m = ±r: v⁴ + p·v² + q = (v² − w·v + m)(v² + w·v + m) ---
+
+// m and w as above, into *m and *w; false when q or both 2m − p are not squares
+static bool real_factors(const Trinomial* t, PFrac* m, PFrac* w) {
+    PFrac r, zero = pq_const_si(0);
+    bool found = false;
+    if (square_root_of(pq_copy(&t->q), &r)) {
+        for (int sign = 1; sign >= -1 && !found; sign -= 2) {
+            PFrac signed_r = pq_add(&zero, &r, sign), twice = pq_add(&signed_r, &signed_r, 1);
+            found = square_root_of(pq_add(&twice, &t->p, -1), w);
+            if (found) *m = signed_r;
+            else pq_free(&signed_r);
+            pq_free(&twice);
+        }
+        pq_free(&r);
+    }
+    pq_free(&zero);
+    return found;
+}
+
+// v² + sign·w·v + m as a polynomial in x
+static PFrac conjugate_quadratic(const Trinomial* t, const PFrac* m, const PFrac* w, int sign) {
+    PFrac x = pq_from_mp(mv_var('x')), v = pq_add(&x, &t->shift, 1), sq = pq_mul(&v, &v), wv = pq_mul(w, &v);
+    PFrac with_w = pq_add(&sq, &wv, sign), out = pq_add(&with_w, m, 1);
+    pq_free(&x); pq_free(&v); pq_free(&sq); pq_free(&wv); pq_free(&with_w);
+    return out;
+}
+
+// ∫ (−sign·(e2 − e0/m)·v/(2w) + e0/(2m))/(v² + sign·w·v + m), the piece over one factor; false when it fails
+static bool add_factor_piece(ParamAnswer* a, const Trinomial* t, const PFrac mw[2], int sign) {
+    PFrac x = pq_from_mp(mv_var('x')), v = pq_add(&x, &t->shift, 1), two = pq_const_si(2), ratio, slope, half_ratio;
+    pq_div(&t->e0, &mw[0], &ratio);
+    PFrac diff = pq_add(&t->e2, &ratio, -1), twice_w = pq_mul(&two, &mw[1]), dv;
+    pq_div(&diff, &twice_w, &slope);
+    pq_div(&ratio, &two, &half_ratio);
+    dv = pq_mul(&slope, &v);
+    PFrac top = pq_add(&half_ratio, &dv, -sign), quad = conjugate_quadratic(t, &mw[0], &mw[1], sign), g;
+    pq_div(&top, &quad, &g);
+    bool ok = true;
+    if (!pq_is_zero(&g)) {
+        Expr* e = param_expr(pq_copy(&g));
+        ok = !add_rational_integral(a, &g, e);
+        free_expr(e);
+    }
+    PFrac* all[] = { &x, &v, &two, &ratio, &slope, &half_ratio, &diff, &twice_w, &dv, &top, &quad, &g };
+    for (int i = 0; i < 12; i++) pq_free(all[i]);
+    return ok;
+}
+
+// the even part over the two real factors, m and w recorded nonzero
+static bool add_even_factors(ParamAnswer* a, const Trinomial* t, const PFrac mw[2]) {
+    for (int i = 0; i < 2; i++) if (!mv_is_const(&mw[i].num)) answer_nonzero(a, &mw[i].num);
+    return add_factor_piece(a, t, mw, -1) && add_factor_piece(a, t, mw, 1);
+}
+
 // the even part: split into two quadratics when Δ is a square in K, else by the keys (recorded nonzero)
 static bool add_even_part(ParamAnswer* a, const Trinomial* t, Keys* k) {
     PFrac w;
@@ -401,6 +483,14 @@ static bool add_even_part(ParamAnswer* a, const Trinomial* t, Keys* k) {
         bool ok = add_even_split(a, t, &w);
         pq_free(&w);
         return ok;
+    }
+    PFrac mw[2];
+    if (real_factors(t, &mw[0], &mw[1])) {             // the factors, else the forms by the keys below
+        ParamAnswer b = { .assume = a->assume };
+        bool ok = add_even_factors(&b, t, mw);
+        pq_free(&mw[0]); pq_free(&mw[1]);
+        if (ok) { answer_merge(a, &b); return true; }
+        answer_free(&b);
     }
     if (!add_even(a, t, k)) return false;
     for (int i = 0; i < 3; i++) if (!mv_is_const(&k->key[i])) answer_nonzero(a, &k->key[i]);
@@ -421,6 +511,9 @@ static bool with_trinomial(ParamAnswer* a, const Trinomial* t) {
     return ok;
 }
 
+int param_trinomial_r_keys(void) { return r_keys; }
+void param_trinomial_roots_of_q(bool on) { roots_of_q = on; }
+
 bool param_trinomial_part(ParamAnswer* a, const MPoly* part, const PFrac* s) {
     if (mv_degree(part, 'x') != 4) return false;
     PFrac p = pq_from_mp(mv_copy(part)), sigma = param_shift_of(&p, 4);
@@ -429,6 +522,7 @@ bool param_trinomial_part(ParamAnswer* a, const MPoly* part, const PFrac* s) {
     bool read = read_trinomial(part, s, pq_const_si(0), &t) || (!pq_is_zero(&sigma) && read_trinomial(part, s, pq_copy(&sigma), &t));
     pq_free(&sigma);
     if (!read) return false;
+    t.has_r = roots_of_q && square_root_of(pq_copy(&t.q), &t.r);
     bool ok = with_trinomial(a, &t);
     trinomial_free(&t);
     return ok;

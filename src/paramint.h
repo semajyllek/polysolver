@@ -181,6 +181,8 @@ struct PFrac param_shift_of(const struct PFrac* p, int n);
 MPoly param_sign_key(const struct PFrac* q, int* unit);
 // ∫ s/P added to a for an even quartic part P(v − σ) = c·v⁴ + b·v² + a (paramtri.c); false, a unchanged, otherwise
 bool  param_trinomial_part(ParamAnswer* a, const MPoly* part, const struct PFrac* s);
+int   param_trinomial_r_keys(void);                     // the even quartics keyed by r = sqrt(q) in K so far
+void  param_trinomial_roots_of_q(bool on);              // off: sqrt(q) as written (a retry with fewer keys)
 // c·e with c's denominator recorded among a's conditions (both taken; NULL for c = 0)
 Expr* param_scaled(ParamAnswer* a, struct PFrac c, Expr* e);
 // ∫ a sum term by term (2 to 8 terms), the cases the cross product of the terms' (paramsum.c); false otherwise

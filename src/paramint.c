@@ -1052,7 +1052,16 @@ bool integrate_params_generic(const Expr* e, const ParamAssumptions* assume, Par
 
 bool integrate_params_top(const Expr* e, const ParamAssumptions* assume, ParamIntegral* out) {
     nesting++;
+    int r_keys = param_trinomial_r_keys();
     bool ok = integrate_at(e, &(Level){ assume, 0 }, out);
+    if (!ok && nesting == 1 && param_trinomial_r_keys() > r_keys) {   // a quartic's key r may have left too many: again with sqrt(q)
+        const char* why = out->reason;
+        free_param_integral(out);
+        param_trinomial_roots_of_q(false);
+        ok = integrate_at(e, &(Level){ assume, 0 }, out);
+        param_trinomial_roots_of_q(true);
+        if (!ok) out->reason = why;
+    }
     nesting--;
     return ok;
 }
