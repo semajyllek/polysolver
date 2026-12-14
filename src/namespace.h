@@ -35,12 +35,15 @@
 #define answer_as_product psi_answer_as_product
 #define answer_case_simplified psi_answer_case_simplified
 #define answer_cases psi_answer_cases
+#define answer_collect_bases psi_answer_collect_bases
+#define answer_conditions_dropped psi_answer_conditions_dropped
 #define answer_cost psi_answer_cost
 #define answer_cost_difference psi_answer_cost_difference
 #define answer_cost_forget psi_answer_cost_forget
 #define answer_cost_framed psi_answer_cost_framed
 #define answer_cost_text psi_answer_cost_text
 #define answer_factored psi_answer_factored
+#define answer_factored_by psi_answer_factored_by
 #define answer_free psi_answer_free
 #define answer_has_x psi_answer_has_x
 #define answer_in_powers psi_answer_in_powers

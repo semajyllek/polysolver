@@ -18,6 +18,8 @@ typedef struct {
     const MPoly* nonzero;
     int n_nonzero;
     const AnswerProduct* product;   // NULL unless the integrand is κ·G' for G a product of its factors' powers
+    const MPoly* divisors;          // the factors a coefficient is tried for first (rule_factored: the bases' determinants)
+    int n_divisors;
 } RuleContext;
 
 RuleContext rule_context(const Expr* integrand);
@@ -38,6 +40,8 @@ Expr* rule_one_product(const Expr* e, const RuleContext* c);    // a fraction as
 
 // shared helpers
 Expr* answer_factored(const PFrac* f);                          // f as a product of squarefree powers (NULL: no change)
+Expr* answer_factored_by(const PFrac* f, const RuleContext* c); // the same with c's divisors taken out first
+void  answer_collect_bases(RuleContext* c, const Expr* e);     // e's linear factors in x added to c's bases
 Expr* answer_in_powers(const PFrac* f, const PFrac* base);      // f = Σ c_k·L^k (NULL unless its x-denominator is L^m)
 Expr* half_angle_rational(const PFrac* r, char letter, const Expr* tangent);   // r(tangent = tan(H/2)) in sin H, cos H (NULL: too large)
 const AnswerProduct* answer_product(const Expr* integrand);    // the integrand's product form (NULL for none; kept, not freed)

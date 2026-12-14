@@ -103,6 +103,7 @@ static void simplify_cases(ParamIntegral* r, const Expr* integrand, const ParamA
 
 void simplify_param_integral(ParamIntegral* r, const Expr* integrand, const ParamAssumptions* assume) {
     simplify_cases(r, integrand, assume);
+    answer_conditions_dropped(r);                       // the ones the shorter answers no longer need
     for (int i = 0; i < r->n_specials; i++) {           // each special value with its own integrand's bases
         ParamSpecial* s = &r->specials[i];
         Expr* f = integrand ? param_substitute(integrand, s->letter, &s->value) : NULL;

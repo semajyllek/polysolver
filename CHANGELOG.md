@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Coefficients over the integrand's determinants, and conditions no longer needed** (default output,
+  `answerfactor.c`, `answerdrop.c`): coefficients are first divided by the determinants q1·r2 − q2·r1 of every pair of
+  linear factors q·x + r of the integrand and the answer (a square quadratic factor gives its root), which Yun's
+  algorithm in one letter cannot find, then factored as before; division needs no gcd, so it runs past that budget.
+  `(A+B*x)*(d+e*x)^4/(a+b*x)^2`'s log coefficient prints `(a*w - b*d)^3 * (a*w*z - 5*b*d*z + 4*b*w*y)` as Rubi does,
+  where it printed ten expanded terms. And an integrator condition p != 0 now goes when every case's simplified answer
+  stays continuous where p = 0 (no denominator, log argument or negative power sharing a factor with p, no sign key
+  either): F' = f for p != 0 nearby gives it at p = 0 by continuity. `(c+d*x)^3/(a+b*x)^5` no longer states
+  `b != 0`; the special value lines stay (still true, and they may cover points no other line does). Parameters
+  symbolic: 2,046 answers shorter (157,086 leaves), 201 more within twice Rubi's size (29,517 of 33,529, 88%; median
+  1.09), 85 longer (340 leaves; 3 out of twice), 457 with fewer conditions; specialized: 270 shorter (906 leaves), 2
+  more within twice, 21 longer (151); without parameters: 4 shorter, 1 longer by one leaf. Every verdict unchanged,
+  0 wrong; every line of the 3,638 changed letters answers differentiated at three letter sets (the 7 rows flagged
+  fail equally for the old answers at the same values), and every line whose condition was dropped differentiated
+  where that condition is 0 (288 lines, none wrong). Benchmark CPU unchanged; suite CPU unchanged.
+
 - **Nested roots as Rubi writes them** (default output, `paramtri.c`, `answerrules.c`): an even quartic whose
   discriminant is a square in the parameters is split into two quadratics, each through the quadratic route:
   `sqrt(c+d*x)/(1-x^2)` (Δ = 4d² under u = sqrt(c + d·x)) gives `-1/2 * sqrt(c + d) * ln(...)` and

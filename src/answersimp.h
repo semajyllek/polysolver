@@ -56,6 +56,8 @@ typedef struct {
 // case i of r simplified; when conditions (a base's slope, Δ ≠ 0) make it shorter, they are added to r with their
 // special values and the shorter answer returned (answercond.c)
 Expr* answer_case_simplified(ParamIntegral* r, int i, const CaseInputs* in);
+// r's conditions p ≠ 0 that no case's answer needs (continuous where p = 0) dropped, with their special values
+void  answer_conditions_dropped(ParamIntegral* r);
 // every case and special value of r simplified in place (each special value with its own integrand), then equal cases
 // merged; a condition Δ ≠ 0 is added, with its special value, where it makes a case one product of powers
 void  simplify_param_integral(ParamIntegral* r, const Expr* integrand, const ParamAssumptions* assume);

@@ -2370,6 +2370,12 @@ static void test_reg_answer_simplify(void) {
     char* laurent = simplified_integral_str("(c + d*x)^10/(a + b*x)^4");          // joined, in powers of a + b·x
     assert(laurent && strstr(laurent, "(a*d - b*c)^10 / b^11 / (b*x + a)^3"));
     free(laurent);
+    char* det = simplified_integral_str("(y + z*x)*(d + w*x)^4/(a^2 + 2*a*b*x + b^2*x^2)^2");   // the bases' determinants
+    assert(det && strstr(det, "(a*w - b*d)") && strstr(det, "ln(abs(b*x + a))"));
+    free(det);
+    expect_str(simplified_integral_str("(c + d*x)^3/(a + b*x)^5"),                // b != 0 no longer needed: dropped
+               "(d*x + c)^4 / ((4*a*d - 4*b*c) * (b*x + a)^4)\nprovided a*d - b*c != 0\n"
+               "if b = 0 and a != 0 and d != 0: (d*x + c)^4 / (4*a^5*d)\nif b = 0 and d = 0 and a != 0: c^3*x / a^5");
     char* logs = simplified_integral_str("sqrt(c + d*x)/sqrt(a + b*x)");           // the root ratio into the log
     assert(logs && strstr(logs, "ln(abs(sqrt(d*x + c) * sqrt(b*x + a) + "));
     free(logs);
@@ -2388,7 +2394,7 @@ static void test_reg_answer_simplify(void) {
     char* shown = expr_to_string(negated);                                        // a negated divisor in parentheses
     assert(strstr(shown, " / (-"));
     free(shown); free_expr(negated);
-    printf("  test_reg_answer_simplify PASSED (7 answers)\n");
+    printf("  test_reg_answer_simplify PASSED (9 answers)\n");
 }
 
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over

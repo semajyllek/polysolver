@@ -74,29 +74,39 @@ static MPoly x_primitive(const MPoly* p) {
 
 // --- the context: the integrand's linear factors ---
 
+// a linear p's primitive part, or a square L² written expanded's L, as a base
 static void add_base(RuleContext* c, const MPoly* p) {
-    if (mv_degree(p, 'x') != 1 || c->n_bases == MAX_BASES) return;
-    PFrac b = pq_from_mp(x_primitive(p));
+    long degree = mv_degree(p, 'x');
+    if ((degree != 1 && degree != 2) || c->n_bases == MAX_BASES) return;
+    MPoly primitive = x_primitive(p), root;
+    if (degree == 2) {                                  // (a + b·x)² as a² + 2ab·x + b²·x²
+        bool square = mv_sqrt(&primitive, &root);
+        mv_free(&primitive);
+        if (!square) return;
+        primitive = x_primitive(&root);
+        mv_free(&root);
+    }
+    PFrac b = pq_from_mp(primitive);
     for (int i = 0; i < c->n_bases; i++) if (pq_eq(&c->bases[i], &b)) { pq_free(&b); return; }
     c->bases[c->n_bases++] = b;
 }
 
-static void collect_bases(RuleContext* c, const Expr* e) {
+void answer_collect_bases(RuleContext* c, const Expr* e) {
     PFrac f;
     if (rational_of(e, &f)) { add_base(c, &f.num); add_base(c, &f.den); pq_free(&f); }
     switch (e->type) {
-        case EXPR_BINOP: collect_bases(c, e->binop.left); collect_bases(c, e->binop.right); return;
-        case EXPR_NEG: collect_bases(c, e->operand); return;
+        case EXPR_BINOP: answer_collect_bases(c, e->binop.left); answer_collect_bases(c, e->binop.right); return;
+        case EXPR_NEG: answer_collect_bases(c, e->operand); return;
         case EXPR_SQRT: case EXPR_EXP: case EXPR_SIN: case EXPR_COS: case EXPR_ATAN: case EXPR_ASIN: case EXPR_ACOS:
-        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: collect_bases(c, e->fn_arg); return;
-        case EXPR_LN: collect_bases(c, e->ln_arg); return;
+        case EXPR_ASINH: case EXPR_ACOSH: case EXPR_ATANH: EXPR_SPECIAL_CASES: answer_collect_bases(c, e->fn_arg); return;
+        case EXPR_LN: answer_collect_bases(c, e->ln_arg); return;
         default: return;
     }
 }
 
 RuleContext rule_context(const Expr* integrand) {
     RuleContext c = { .n_bases = 0 };
-    if (integrand) collect_bases(&c, integrand);
+    if (integrand) answer_collect_bases(&c, integrand);
     c.product = integrand ? answer_product(integrand) : NULL;
     return c;
 }
