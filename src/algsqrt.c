@@ -258,6 +258,26 @@ static void rat_sqrt_exact(Rational* r, const Rational* q) {
     mpz_sqrt(mpq_denref(r->val), mpq_denref(q->val));
 }
 
+// a rational root x0 of the quadratic U as the point (x0, 0): the integrand in t is then even (x rational in t²)
+static bool root_point(const Rational* q, Rational* pt) {
+    Rational disc, four_ac;
+    rat_init(&disc); rat_init(&four_ac);
+    rat_mul(&disc, &q[1], &q[1]);
+    rat_mul(&four_ac, &q[2], &q[0]);
+    mpq_mul_2exp(four_ac.val, four_ac.val, 2);
+    rat_sub(&disc, &disc, &four_ac);                             // b² - 4ac
+    bool rational = sqf_rational_square(&disc);
+    if (rational) {                                              // x0 = (sqrt(disc) - b)/(2a), y0 = 0
+        rat_sqrt_exact(&pt[0], &disc);
+        rat_sub(&pt[0], &pt[0], &q[1]);
+        rat_div(&pt[0], &pt[0], &q[2]);
+        mpq_div_2exp(pt[0].val, pt[0].val, 1);
+        mpq_set_ui(pt[1].val, 0, 1);
+    }
+    rat_clear(&disc); rat_clear(&four_ac);
+    return rational;
+}
+
 // a rational point (x0, y0 >= 0) on y² = U, small x0 first (x0 = 0 is tried first)
 static bool rational_point(const Polynomial* U, Rational* pt) {
     Rational v;
@@ -278,6 +298,13 @@ static bool rational_point(const Polynomial* U, Rational* pt) {
     return found;
 }
 
+// the point to draw lines through: x0 = 0 when on the conic, else a rational root (t² then rational in x, the
+// integrand even in t), else the search
+static bool conic_point(const Polynomial* U, const Rational* q, Rational* pt) {
+    if (!sqf_rational_square(&q[0]) && root_point(q, pt)) return true;
+    return rational_point(U, pt);
+}
+
 // U's coefficients q[k] of x^k, k <= 2
 static void quad_coeffs(const Polynomial* U, Rational* q) {
     for (int k = 0; k < 3; k++) { rat_init(&q[k]); poly_coeff(&q[k], U, k); }
@@ -291,7 +318,7 @@ static bool param_of(const Polynomial* U, Param* P) {
     bool ok = true;
     if (polynomial_degree(U) == 1) param_linear(q, P);
     else if (sqf_rational_square(&q[2])) { rat_sqrt_exact(&s, &q[2]); param_euler(q, &s, P); }
-    else if (rational_point(U, pt)) param_point(q, pt, P);
+    else if (conic_point(U, q, pt)) param_point(q, pt, P);
     else ok = false;
     for (int k = 0; k < 3; k++) rat_clear(&q[k]);
     rat_clear(&s); rat_clear(&pt[0]); rat_clear(&pt[1]);

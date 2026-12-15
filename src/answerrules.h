@@ -40,6 +40,7 @@ Expr* rule_join_rational(const Expr* e, const RuleContext* c);  // a sum's ratio
 Expr* rule_log_roots(const Expr* e, const RuleContext* c);      // (roots/sqrt(Q))·ln|sqrt(Q) + w| → ln|roots + w|
 Expr* rule_join_nodes(const Expr* e, const RuleContext* c);     // like ln/atan terms joined, coefficients summed (answeratoms.c)
 Expr* rule_one_product(const Expr* e, const RuleContext* c);    // a fraction as κ·Π B_i^k_i of the integrand's factors
+Expr* rule_one_function(const Expr* e, const RuleContext* c);  // every x in one function H: the rules in u = H (answerfunc.c)
 Expr* rule_known_squares(const Expr* e, const RuleContext* c);  // sqrt(g²·R) → ±g·sqrt(R), g's sign the case's (answersquares.c)
 
 // shared helpers

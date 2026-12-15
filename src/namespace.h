@@ -644,6 +644,7 @@
 #define rule_known_squares psi_rule_known_squares
 #define rule_linear_bases psi_rule_linear_bases
 #define rule_log_roots psi_rule_log_roots
+#define rule_one_function psi_rule_one_function
 #define rule_one_product psi_rule_one_product
 #define rule_parameter_roots psi_rule_parameter_roots
 #define rule_products psi_rule_products

@@ -53,8 +53,10 @@ depend on, the languages most users work in, and integrals they can actually sta
 6. **Track both benchmarks per release (S):** Rubi's runs in about a minute, as numbers to compare, not pass/fail (run locally while CI
    minutes are scarce).
 6a. **Answer size (M):** answers are rewritten shorter by default (`answersimp.c`), measured by SymPy's leaf count
-   beside Rubi's: within twice Rubi's size for 89% of the symbolic answers (median 1.09; 3,844 larger), 98% specialized
-   (888 larger) and 91% without parameters (668 larger). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against
+   beside Rubi's: within twice Rubi's size for 89% of the symbolic answers (median 1.09; 3,792 larger), 98% specialized
+   (696 larger) and 91% without parameters (659 larger). Most of what is left is trig, with roots of a + b·tan(H)
+   first: two such roots take Rubi's t = sqrt(B)/sqrt(A) and the even quartic's real ln and atan, still about twice
+   Rubi's complex atanh pair (4.3.2.1: 81 rows). Left: quarter-angle log terms as one atanh, (d²)^(1/4) against
    (d²)^(3/4), root signs read from a `fraction_form` context (acos rows), cot where SymPy counts it apart; nested
    roots: an even quartic with complex roots whose q is not a square in the parameters still writes sqrt(2·sqrt(q) ± 2a)
    where Rubi has sqrt(a ± i·b) (complex values, 22a; atanh and one atan for a positive variable are done), and two

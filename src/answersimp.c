@@ -25,7 +25,7 @@ typedef Expr* (*Rule)(const Expr* e, const RuleContext* c);
 static Expr* half_tangent_rule(const Expr* e, const RuleContext* c) { return has_half_tangent(e) ? rule_half_angles(e, c) : NULL; }
 
 static const Rule RULES[] = { rule_one_product, rule_constants, rule_products, rule_join_rational, rule_linear_bases, half_tangent_rule, rule_factored,
-                              rule_log_roots, rule_parameter_roots, rule_join_nodes };
+                              rule_log_roots, rule_parameter_roots, rule_join_nodes, rule_one_function };
 enum { N_RULES = sizeof RULES / sizeof RULES[0] };
 
 // whether the default output already applied the rule to the answer as given (half angles, like ln/atan terms joined)

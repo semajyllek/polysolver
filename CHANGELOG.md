@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Two roots of tangents, and complex quartic roots, shorter** (default output, `algsqrt.c`, `rootreal.c`,
+  `answerfunc.c`): three changes. The conic's line goes through a rational root of the radicand when x0 = 0 is not
+  on it, so x is rational in t² and the integrand in t is even (Rubi's t = sqrt(c + d·tan)/sqrt(a + b·tan)). The
+  even quartic's complex case writes each coefficient as one nested root of a, since b = a·h/(|z| + zr), where it
+  wrote a sum of two: `1/(x^4+x^2+2)` has sqrt(-1 + 2*sqrt(2)) * x where it had
+  sqrt(14 + 28*sqrt(2)) * 1/4x - sqrt(7) * sqrt(-14 + 28*sqrt(2)) * 1/28x. And a new rule reads an answer whose x
+  is all inside one function H as an answer in u = H, so roots of polynomials in tan fold like roots in x
+  (sqrt(3u + 2)*sqrt(7u + 5)/(u + 2/3) = 3*sqrt(7u + 5)/sqrt(3u + 2)). `1/(sqrt(2+3*tan(x))*sqrt(5+7*tan(x)))`
+  comes down from 749 leaves to 180 (Rubi 124). Specialized: 1,927 answers shorter (130,157 leaves), 192 more within
+  twice Rubi's size (98%; 696 larger), 105 longer (309 leaves); without parameters 328 shorter (6,607), 12 more
+  within twice, 3 out by 1 to 4 leaves (91%; 659 larger), 79 longer (197 leaves; the line through the root where the
+  search's point printed shorter); parameters symbolic 1,051 shorter (13,420 leaves), 52 more within twice (89%,
+  median 1.09), none longer. Every verdict unchanged but one more specialized row solved, 0 wrong; every line of the
+  1,051 changed symbolic answers differentiated at letters satisfying its conditions: the 21 flagged fail equally
+  for the old answers. A nested root's square factors come out up to 10,000 only: trial division on the larger
+  radicands timed out four rows. Benchmark CPU flat (-4% specialized); suite CPU flat.
+
 - **Inverse functions by parts when the substitution's answer is large** (`arcsubst.c`): u = F(L) first, as
   before, and when its answer has more than 60 leaves, integration by parts too, the shorter kept (both checked).
   asinh and acosh of 1/(c·x) put the integrand's other roots under exp(u) and came back with nested roots:

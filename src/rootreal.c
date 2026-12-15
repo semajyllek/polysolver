@@ -13,6 +13,7 @@
 // sqrt(P + Q·sqrt(n)) for integers P, Q when that root does not denest ---
 
 #define CONST_TERMS 4
+#define SQUARE_SEARCH 10000UL   // square factors s² taken out of a nested root for s up to this
 
 typedef struct {
     int n;
@@ -108,7 +109,7 @@ static Const const_sqrt(const QSurd* g) {
         mpz_t c, s2;                                           // sqrt(s²·(P' + Q'·sqrt(n))) = s·sqrt(P' + Q'·sqrt(n))
         mpz_inits(c, s2, NULL);
         mpz_gcd(c, mpq_numref(k.in.p.val), mpq_numref(k.in.q.val));
-        for (unsigned long f = 2; mpz_cmp_ui(c, f * f) >= 0; f++)
+        for (unsigned long f = 2; f <= SQUARE_SEARCH && mpz_cmp_ui(c, f * f) >= 0; f++)   // small squares only
             while (mpz_divisible_ui_p(c, f * f)) {
                 mpz_divexact_ui(c, c, f * f);
                 Rational ff = rat_from_int((long)(f * f)), fr = rat_from_int((long)f);
@@ -366,6 +367,176 @@ typedef struct {
     const QSurd* absz;
 } ComplexZ;
 
+// P as a polynomial in x (a number or a polynomial), NULL otherwise
+static Polynomial* poly_of(const Expr* P) {
+    Expr* c = P ? canonicalize((Expr*)P) : create_const(0);
+    Polynomial* p = c && c->type == EXPR_POLY ? poly_copy(c->poly) : NULL;
+    free_expr(c);
+    return p;
+}
+
+// 2a·c for c = p + g·q in Q(sqrt(m)) and a = sqrt(a2): one root ±sqrt(4·a2·c²) (denested when it can be)
+static Const twice_root_times(const QSurd* a2, const Rational* p, const QSurd* g, const Rational* q) {
+    QSurd c, c2, four;
+    qs_init(&c); qs_init(&c2); qs_init(&four);
+    rat_set(&c.p, q);
+    qs_mul(&c, &c, g);                                          // g·q
+    QSurd pp;
+    qs_init(&pp);
+    rat_set(&pp.p, p);
+    qs_add(&c, &c, &pp);
+    qs_mul(&c2, &c, &c);
+    mpq_set_ui(four.p.val, 4, 1);
+    qs_mul(&c2, &c2, &four);
+    qs_mul(&c2, &c2, a2);
+    Const k = const_sqrt(&c2);
+    if (qs_sign(&c) < 0) { Const n = const_scaled(&k, -1); const_free(&k); k = n; }
+    qs_clear(&c); qs_clear(&c2); qs_clear(&four); qs_clear(&pp);
+    return k;
+}
+
+// 2a·(P + g·Q) for polynomials P, Q in x, each monomial's constant one root: 2a·Σ (p_k + g·q_k)·x^k; NULL when P or Q
+// is no polynomial
+// whether two one-term constants have the same radical (r aside)
+static bool same_radical(const Const* a, const Const* b) {
+    if (a->n != 1 || b->n != 1 || a->m[0] != b->m[0] || a->nested != b->nested) return false;
+    return !a->nested || (a->in.m == b->in.m && rat_eq(&a->in.p, &b->in.p) && rat_eq(&a->in.q, &b->in.q));
+}
+
+// the monomials of one radical: radical·Σ r_k·x^k
+typedef struct {
+    Const radical;                                      // r = 1
+    Polynomial* poly;
+} RootGroup;
+
+// a new group for c's radical, r = 1, its polynomial 0
+static void new_group(RootGroup* g, const Const* c) {
+    Rational one = rat_one_val();
+    g->radical = const_zero();
+    const_add_term(&g->radical, &one, c->m[0]);
+    g->radical.nested = c->nested;
+    if (c->nested) qs_set(&g->radical.in, &c->in);
+    g->poly = create_polynomial();
+    rat_clear(&one);
+}
+
+// c·x^k added to the group of c's radical (a new one when no group has it, and always for a denested sum); c taken
+static void add_to_group(RootGroup* g, int* n, Const c, int k) {
+    if (c.n == 0 || (c.n == 1 && rat_is_zero(&c.r[0]))) { const_free(&c); return; }
+    Rational one = rat_one_val();
+    if (c.n != 1) {                                     // Σ r·sqrt(m): its own group, x^k the polynomial
+        g[*n].radical = c;
+        g[*n].poly = create_polynomial();
+        add_term(g[(*n)++].poly, &one, k);
+        rat_clear(&one);
+        return;
+    }
+    int i = 0;
+    while (i < *n && !same_radical(&g[i].radical, &c)) i++;
+    if (i == *n) new_group(&g[(*n)++], &c);
+    Polynomial* term = create_polynomial();
+    add_term(term, &c.r[0], k);
+    Polynomial* sum = poly_add(g[i].poly, term);
+    free_polynomial(g[i].poly); free_polynomial(term);
+    g[i].poly = sum;
+    const_free(&c); rat_clear(&one);
+}
+
+// the groups as radical·polynomial terms, a negative leading coefficient as a minus sign between them; frees them
+static Expr* groups_expr(RootGroup* g, int n) {
+    Expr* sum = NULL;
+    for (int i = 0; i < n; i++) {
+        Rational lead;
+        rat_init(&lead);
+        poly_coeff(&lead, g[i].poly, polynomial_degree(g[i].poly));
+        bool negative = rat_is_negative(&lead);
+        if (negative) { Rational m = rat_from_si(-1, 1); Polynomial* s = poly_scale(g[i].poly, &m); free_polynomial(g[i].poly); g[i].poly = s; rat_clear(&m); }
+        Expr* term = const_times_take(&g[i].radical, create_poly_expr(g[i].poly));
+        sum = !sum ? (negative ? create_neg(term) : term) : negative ? create_sub(sum, term) : create_add(sum, term);
+        const_free(&g[i].radical); rat_clear(&lead);
+    }
+    return sum ? sum : create_const(0);
+}
+
+// 2a·(P + g·Q) for polynomials P, Q in x: each monomial's constant one root 2a·(p_k + g·q_k), the monomials of one
+// radical joined into one polynomial; NULL when P or Q is no polynomial
+static Expr* twice_root_poly(const QSurd* a2, const Expr* P, const QSurd* g, const Expr* Q) {
+    Polynomial *p = poly_of(P), *q = poly_of(Q);
+    if (!p || !q) { if (p) free_polynomial(p); if (q) free_polynomial(q); return NULL; }
+    int n = polynomial_degree(p) > polynomial_degree(q) ? polynomial_degree(p) : polynomial_degree(q), groups = 0;
+    RootGroup* group = malloc((size_t)(n + 2) * sizeof(RootGroup));
+    Rational pk, qk;
+    rat_init(&pk); rat_init(&qk);
+    for (int k = n; k >= 0; k--) {
+        poly_coeff(&pk, p, k); poly_coeff(&qk, q, k);
+        if (!rat_is_zero(&pk) || !rat_is_zero(&qk)) add_to_group(group, &groups, twice_root_times(a2, &pk, g, &qk), k);
+    }
+    rat_clear(&pk); rat_clear(&qk);
+    free_polynomial(p); free_polynomial(q);
+    Expr* out = groups_expr(group, groups);
+    free(group);
+    return out;
+}
+
+// u ± v for terms that may be missing (NULL), both taken
+static Expr* two_roots(Expr* u, Expr* v, int sign) {
+    if (u && v) return sign > 0 ? create_add(u, v) : create_sub(u, v);
+    if (u) return u;
+    return v ? (sign > 0 ? v : create_neg(v)) : create_const(0);
+}
+
+// with 2a² = |z| + zr and a·b = h/2, b = a·h/(|z| + zr): 2a·Wr − 2b·h·V = 2a·(Wr − g·V), g = h²/(|z| + zr), each
+// coefficient one nested root (NULL when Wr or V is no polynomial)
+static Expr* one_root_x(const ComplexZ* Z, const QSurd* a2, const Expr* Wr, const Expr* V) {
+    QSurd g, s, hh;
+    qs_init(&g); qs_init(&s); qs_init(&hh);
+    rat_set(&s.p, Z->zr);
+    qs_add(&s, &s, Z->absz);
+    qs_mul(&hh, Z->h, Z->h);
+    qs_div(&g, &hh, &s);
+    Rational minus = rat_from_si(-1, 1);
+    QSurd mg;
+    qs_init(&mg);
+    rat_set(&mg.p, &minus);
+    qs_mul(&g, &g, &mg);
+    Expr* out = twice_root_poly(a2, Wr, &g, V);
+    qs_clear(&g); qs_clear(&s); qs_clear(&hh); qs_clear(&mg); rat_clear(&minus);
+    return out;
+}
+
+// 2a·h·V + 2b·Wr = 2a·(h·V + g·Wr), g = h/(|z| + zr): with h·V as P (h rational) or g' = (|z| + zr)/... the general
+// form 2a·(g·Wr + h·V) by Wr's and V's monomials
+static Expr* one_root_num(const ComplexZ* Z, const QSurd* a2, const Expr* Wr, const Expr* V) {
+    if (!rat_is_zero(&Z->h->q)) {                                // h irrational: as 2a·h·(V + Wr/(|z| + zr))
+        QSurd s, inv, one;
+        qs_init(&s); qs_init(&inv); qs_init(&one);
+        rat_set(&s.p, Z->zr);
+        qs_add(&s, &s, Z->absz);
+        mpq_set_ui(one.p.val, 1, 1);
+        qs_div(&inv, &one, &s);
+        QSurd a2h2, hh;
+        qs_init(&a2h2); qs_init(&hh);
+        qs_mul(&hh, Z->h, Z->h);
+        qs_mul(&a2h2, a2, &hh);                                  // (a·h)²
+        Expr* out = twice_root_poly(&a2h2, V, &inv, Wr);
+        int hs = qs_sign(Z->h);
+        qs_clear(&s); qs_clear(&inv); qs_clear(&one); qs_clear(&a2h2); qs_clear(&hh);
+        return out && hs < 0 ? create_neg(out) : out;
+    }
+    QSurd g, s;
+    qs_init(&g); qs_init(&s);
+    rat_set(&s.p, Z->zr);
+    qs_add(&s, &s, Z->absz);
+    qs_div(&g, Z->h, &s);
+    Polynomial* v = poly_of(V);
+    Expr* hV = NULL;
+    if (v) { Polynomial* w = poly_scale(v, &Z->h->p); hV = create_poly_expr(w); free_polynomial(v); }
+    Expr* out = hV ? twice_root_poly(a2, hV, &g, Wr) : NULL;
+    if (hV) free_expr(hV);
+    qs_clear(&g); qs_clear(&s);
+    return out;
+}
+
 // the four complex roots ±τ, ±τ̄ with τ = a + ib: with E = Er + i·h·s2, O = Or + i·h·s3 and
 // W = Ē·O = Wr + i·h·V, a·ln((P + 2(a·Wr - b·h·V))/(P - 2(a·Wr - b·h·V))) - 2b·atan(2(a·h·V + b·Wr)/(|E|² - |z|·|O|²)),
 // P = |E|² + |z|·|O|²
@@ -383,11 +554,12 @@ static Expr* complex_quad(const Quartic* Q, const ComplexZ* Z) {
     Expr* V = fold(create_sub(mul2(Er, Q->s[3]), mul2(Q->s[2], Or)));                 // Im(Ē·O)/h
     Const a = const_sqrt(&a2), b = const_sqrt(&b2), h = const_surd(Z->h), az = const_surd(Z->absz);
     Const a2c = const_scaled(&a, 2), b2c = const_scaled(&b, 2), a2h = const_mul(&a2c, &h), b2h = const_mul(&b2c, &h);
-    Expr *azO2 = const_times(&az, O2), *aW = const_times(&a2c, Wr), *bhV = const_times(&b2h, V), *ahV = const_times(&a2h, V), *bW = const_times(&b2c, Wr);
+    Expr* azO2 = const_times(&az, O2);
     Expr* P = azO2 ? create_add(expr_copy(E2), expr_copy(azO2)) : expr_copy(E2);
-    Expr* X = aW && bhV ? create_sub(aW, bhV) : aW ? aW : bhV ? create_neg(bhV) : create_const(0);
+    Expr *X = one_root_x(Z, &a2, Wr, V), *num = one_root_num(Z, &a2, Wr, V);
+    if (!X) X = two_roots(const_times(&a2c, Wr), const_times(&b2h, V), -1);
+    if (!num) num = two_roots(const_times(&a2h, V), const_times(&b2c, Wr), 1);
     Expr* lnpart = const_times_take(&a, create_ln(create_div(create_add(expr_copy(P), expr_copy(X)), create_sub(P, X))));
-    Expr* num = ahV && bW ? create_add(ahV, bW) : ahV ? ahV : bW ? bW : create_const(0);
     Expr* at;
     if (az.m[0] != 1 && az.n == 1) {                           // den = E2 - az·O2 with az irrational: rationalized
         Const naz = const_scaled(&az, -1);

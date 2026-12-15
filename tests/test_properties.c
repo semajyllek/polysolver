@@ -2387,6 +2387,11 @@ static void test_reg_answer_simplify(void) {
     char* text = expr_to_string(plain);
     assert(strcmp(text, "-sin(x) / (cos(x)^2)") == 0);
     free(text); free_expr(plain); free_expr(half);
+    Expr* in_tan = parse_input("sqrt(3*tan(x) + 2) * sqrt(7*tan(x) + 5) / (tan(x) + 2/3)");   // x only in tan(x): as u
+    Expr* ratio = simplify_antiderivative(in_tan, &none, NULL);
+    char* ratio_text = expr_to_string(ratio);
+    assert(strcmp(ratio_text, "3 * sqrt(7 * tan(x) + 5) / sqrt(3 * tan(x) + 2)") == 0);
+    free(ratio_text); free_expr(ratio); free_expr(in_tan);
     char* impossible = param_integral_str("(cos(c + d*x)/sin(c + d*x))^3*sqrt(a + a*(1/cos(c + d*x)))", NULL);
     assert(impossible && strstr(impossible, "if a > 0: ") && !strstr(impossible, "a > 0 and -a"));   // a > 0 and −a > 0: no case
     free(impossible);
@@ -2394,7 +2399,7 @@ static void test_reg_answer_simplify(void) {
     char* shown = expr_to_string(negated);                                        // a negated divisor in parentheses
     assert(strstr(shown, " / (-"));
     free(shown); free_expr(negated);
-    printf("  test_reg_answer_simplify PASSED (9 answers)\n");
+    printf("  test_reg_answer_simplify PASSED (10 answers)\n");
 }
 
 // roots of a + b·tan under t = tan(H): s = sqrt(a + b·t) leaves the even quartic (s² − a)² + b², integrated over
@@ -4781,6 +4786,12 @@ static void test_reg_integrate_sqrt(void) {
         assert(derivative_matches(r.result, f));
         free_expr(r.result); free_expr(f);
     }
+    Expr* pair = parse_input("1/((x^2+1)*sqrt(3x+2)*sqrt(7x+5))");     // the line through the root (-2/3, 0): even in t
+    RischResult paired = integrate_sqrt(pair);
+    assert(paired.status == RISCH_OK && derivative_matches(paired.result, pair));
+    char* paired_text = expr_to_string(paired.result);                 // each coefficient one nested root, not two
+    assert(strstr(paired_text, "/ (x + 2/3)") && strstr(paired_text, "sqrt(806 + 26 * sqrt(962)) * 3/13"));
+    free(paired_text); free_expr(paired.result); free_expr(pair);
     const char* outside[] = { "1/((x^2+2)*sqrt(x^3+1))",           // elliptic, residues off Q
                               "1/((x^4+1)*sqrt(3-x^2))",           // the residues generate only Q(i) inside Q(ρ)
                               "x/sqrt(x^4+x+1)", "1/(sqrt(x^2)-x)", "sqrt(-2)", "sqrt(sqrt(x^3+1)+1)" };
@@ -5129,7 +5140,7 @@ static void test_reg_integrate_exp_root(void) {
     const char* ok[][2] = {
         { "exp(x)/sqrt(-3 + exp(2*x))", "ln(abs(exp(x) + sqrt(exp(2x) - 3)))" },
         { "exp(x)*sqrt(3 - 4*exp(2*x))", "1/2 * exp(x) * sqrt(-4 * exp(2x) + 3) + 3/4 * atan(2 * exp(x) / sqrt(-4 * exp(2x) + 3))" },
-        { "((exp(x)-exp(-x))/(exp(x)+exp(-x)))/sqrt(exp(2*x) + exp(x))", "2 * sqrt(exp(2x) + exp(x)) / exp(x) + 1/2 * sqrt(-1 + sqrt(2)) * ln(abs((2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) + sqrt(-1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x))) - sqrt(1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x)))) / (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) - (sqrt(-1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x))) - sqrt(1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x))))))) - sqrt(1 + sqrt(2)) * atan((sqrt(-1 + sqrt(2)) * (exp(x) - 1 + sqrt(exp(2x) + exp(x))) + sqrt(1 + sqrt(2)) * (exp(x) + 1 + sqrt(exp(2x) + exp(x)))) * (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2)) / (8 * exp(4x) + 8 * exp(3x) + 5 * exp(2x) + 2 * exp(x) - 1 + (8 * exp(3x) + 4 * exp(2x) + 4 * exp(x)) * sqrt(exp(2x) + exp(x))))" },   // a RootSum put back
+        { "((exp(x)-exp(-x))/(exp(x)+exp(-x)))/sqrt(exp(2*x) + exp(x))", "2 * sqrt(exp(2x) + exp(x)) / exp(x) + 1/2 * sqrt(-1 + sqrt(2)) * ln(abs((2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) - sqrt(-2 + 2 * sqrt(2)) * (exp(x) + sqrt(exp(2x) + exp(x))) + sqrt(2 + 2 * sqrt(2))) / (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2) - (-sqrt(-2 + 2 * sqrt(2)) * (exp(x) + sqrt(exp(2x) + exp(x))) + sqrt(2 + 2 * sqrt(2)))))) - sqrt(1 + sqrt(2)) * atan((sqrt(2 + 2 * sqrt(2)) * (exp(x) + sqrt(exp(2x) + exp(x))) + sqrt(-2 + 2 * sqrt(2))) * (2 * exp(2x) + exp(x) + 1 + 2 * exp(x) * sqrt(exp(2x) + exp(x)) + sqrt(2)) / (8 * exp(4x) + 8 * exp(3x) + 5 * exp(2x) + 2 * exp(x) - 1 + (8 * exp(3x) + 4 * exp(2x) + 4 * exp(x)) * sqrt(exp(2x) + exp(x))))" },   // a RootSum put back
         { "sqrt(exp(x)+1)", "2 * sqrt(exp(x) + 1) - ln(abs(1 + sqrt(exp(x) + 1))) + ln(abs(-1 + sqrt(exp(x) + 1)))" },
         { "sqrt(exp(2x)-1)", "sqrt(exp(2x) - 1) - atan(sqrt(exp(2x) - 1))" },
         { "1/(exp(x)*sqrt(1 - exp(-2*x)))", "2 * atan(exp(x) + sqrt(exp(2x) - 1))" },
@@ -5174,7 +5185,7 @@ static void test_reg_integrate_exp_root(void) {
 static void test_reg_integrate_trig_root(void) {
     const char* ok[][2] = {
         { "(1 - 3*tan(x))/sqrt(4 + 3*tan(x))", "1/2 * sqrt(2) * ln(abs((3 * tan(x) + 9 + sqrt(2) * 3 * sqrt(3 * tan(x) + 4)) / (3 * tan(x) + 9 - sqrt(2) * 3 * sqrt(3 * tan(x) + 4))))" },
-        { "sqrt(tan(x)^2 + 2*tan(x) + 2)", "ln(abs(tan(x) + 1 + sqrt(tan(x)^2 + 2 * tan(x) + 2))) + 1/4 * sqrt(-2 + 2 * sqrt(5)) * ln(abs((2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) + sqrt(-2 + 2 * sqrt(5)) - sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2))) / (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) - (sqrt(-2 + 2 * sqrt(5)) - sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)))))) - 1/2 * sqrt(2 + 2 * sqrt(5)) * atan((sqrt(-2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)) + sqrt(2 + 2 * sqrt(5))) * (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5)) / (8 * tan(x)^4 + 16 * tan(x)^3 + 24 * tan(x)^2 + 12 * tan(x) + 4 + (8 * tan(x)^3 + 8 * tan(x)^2 + 12 * tan(x)) * sqrt(tan(x)^2 + 2 * tan(x) + 2)))" },   // a RootSum put back
+        { "sqrt(tan(x)^2 + 2*tan(x) + 2)", "ln(abs(tan(x) + 1 + sqrt(tan(x)^2 + 2 * tan(x) + 2))) + 1/4 * sqrt(-2 + 2 * sqrt(5)) * ln(abs((2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) - sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)) + sqrt(-2 + 2 * sqrt(5))) / (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5) - (-sqrt(2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)) + sqrt(-2 + 2 * sqrt(5)))))) - 1/2 * sqrt(2 + 2 * sqrt(5)) * atan((sqrt(-2 + 2 * sqrt(5)) * (tan(x) + sqrt(tan(x)^2 + 2 * tan(x) + 2)) + sqrt(2 + 2 * sqrt(5))) * (2 * tan(x)^2 + 2 * tan(x) + 3 + 2 * tan(x) * sqrt(tan(x)^2 + 2 * tan(x) + 2) + sqrt(5)) / (8 * tan(x)^4 + 16 * tan(x)^3 + 24 * tan(x)^2 + 12 * tan(x) + 4 + (8 * tan(x)^3 + 8 * tan(x)^2 + 12 * tan(x)) * sqrt(tan(x)^2 + 2 * tan(x) + 2)))" },   // a RootSum put back
         { "sqrt(cos(2*x))*cos(x)", "1/2 * sin(x) * sqrt(-2 * sin(x)^2 + 1) - 1/2 * sqrt(2) * atan((-1 + sqrt(-2 * sin(x)^2 + 1)) / sin(x) / sqrt(2))" },
         { "(1/cos(x))*sqrt(4 + 3*(1/cos(x)))*tan(x)", "(8/9 * cos(x) + 2/3) * sqrt(4 * cos(x) + 3) * sqrt(cos(x)) / (cos(x)^2)" },
         { "sin(x)*sqrt(cos(x))", "-2/3 * cos(x) * sqrt(cos(x))" },
@@ -5598,10 +5609,10 @@ static void test_reg_integrate_trager(void) {
 // ±τ, real (ln), imaginary (atan) or complex (one ln and one atan over all four roots); definite values exact
 static void test_reg_rootsum_real(void) {
     const char* ok[][2] = {
-        { "1/(x^4+x^2+2)", "1/56 * sqrt(14 + 28 * sqrt(2)) * ln(abs((x^2 + sqrt(2) + sqrt(14 + 28 * sqrt(2)) * 1/4x - sqrt(7) * sqrt(-14 + 28 * sqrt(2)) * 1/28x) / (x^2 + sqrt(2) - (sqrt(14 + 28 * sqrt(2)) * 1/4x - sqrt(7) * sqrt(-14 + 28 * sqrt(2)) * 1/28x)))) - 1/28 * sqrt(-14 + 28 * sqrt(2)) * atan((sqrt(7) * sqrt(14 + 28 * sqrt(2)) * 1/28x + sqrt(-14 + 28 * sqrt(2)) * 1/4x) * (x^2 + sqrt(2)) / (x^4 - 2))" },
+        { "1/(x^4+x^2+2)", "1/56 * sqrt(14 + 28 * sqrt(2)) * ln(abs((x^2 + sqrt(2) + sqrt(-1 + 2 * sqrt(2)) * x) / (x^2 + sqrt(2) - sqrt(-1 + 2 * sqrt(2)) * x))) - 1/28 * sqrt(-14 + 28 * sqrt(2)) * atan(sqrt(1 + 2 * sqrt(2)) * x * (x^2 + sqrt(2)) / (x^4 - 2))" },
         { "1/(x^4+3x^2+1)", "(-1/2 + 1/10 * sqrt(5)) * atan((-1/2 - 1/2 * sqrt(5)) / x) + (-1/2 - 1/10 * sqrt(5)) * atan((-1/2 + 1/2 * sqrt(5)) / x)" },
         { "1/(x^4+3*x^2-1)", "1/52 * sqrt(78 + 26 * sqrt(13)) * ln(abs((x + (-1/4 + 3/52 * sqrt(13)) * sqrt(78 + 26 * sqrt(13))) / (x - (-1/4 + 3/52 * sqrt(13)) * sqrt(78 + 26 * sqrt(13))))) - 1/26 * sqrt(-78 + 26 * sqrt(13)) * atan((-1/4 - 3/52 * sqrt(13)) * sqrt(-78 + 26 * sqrt(13)) / x)" },
-        { "x^2/(x^4+x^2+2)", "1/28 * sqrt(7 + 14 * sqrt(2)) * ln(abs((x^2 + sqrt(2) - sqrt(7) * sqrt(-7 + 14 * sqrt(2)) * 1/7x) / (x^2 + sqrt(2) + sqrt(7) * sqrt(-7 + 14 * sqrt(2)) * 1/7x))) - 1/14 * sqrt(-7 + 14 * sqrt(2)) * atan(sqrt(7) * sqrt(7 + 14 * sqrt(2)) * 1/7x * (x^2 + sqrt(2)) / (x^4 - 2))" },
+        { "x^2/(x^4+x^2+2)", "1/28 * sqrt(7 + 14 * sqrt(2)) * ln(abs((x^2 + sqrt(2) - sqrt(-1 + 2 * sqrt(2)) * x) / (x^2 + sqrt(2) + sqrt(-1 + 2 * sqrt(2)) * x))) - 1/14 * sqrt(-7 + 14 * sqrt(2)) * atan(sqrt(1 + 2 * sqrt(2)) * x * (x^2 + sqrt(2)) / (x^4 - 2))" },
     };
     for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
         Expr* f = parse_input(ok[i][0]);
