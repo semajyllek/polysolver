@@ -7,19 +7,23 @@
 <meta name="description" content="Run the polysolver CLI in your browser: exact integration (Risch, elliptic, special functions), limits, series, factoring, Gröbner bases and polynomial systems.">
 <style>
   :root {
-    --bg: #ffffff; --panel: #ffffff; --ink: #000000; --muted: #3a3d44; --line: #1a1a1a;
-    --accent: #0b3fc2; --accent-ink: #fff; --term: #000000; --term-ink: #ffffff; --term-muted: #b8bec9;
-    --err: #ff9e8a; --note: #ffd56b; --prompt: #7dffa8; --chip: #ffffff;
+    --bg: #ebe4ff; --bg2: #dcefff; --panel: #ffffff; --ink: #120f2e; --muted: #3d3866; --line: #1d1850;
+    --accent: #4a2bd4; --accent-ink: #fff; --accent2: #0f8f8a; --accent3: #e0447a;
+    --term: #16134a; --term-ink: #f5f3ff; --term-muted: #aaa5dc;
+    --err: #ff9d8c; --note: #ffd56b; --prompt: #6ff2b4; --chip: #ffffff; --chip-hover: #ece7ff;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #000000; --panel: #000000; --ink: #ffffff; --muted: #c9cdd4; --line: #e6e6e6;
-            --accent: #8fb0ff; --accent-ink: #000000; --term: #000000; --chip: #000000; }
+    :root { --bg: #110e2b; --bg2: #0b1a2e; --panel: #1a1640; --ink: #f5f3ff; --muted: #c8c3ec; --line: #cfc8ff;
+            --accent: #a593ff; --accent-ink: #110e2b; --accent2: #4fd8cf; --accent3: #ff7aa8;
+            --term: #0a0820; --chip: #1a1640; --chip-hover: #2c2566; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
+  body { margin: 0; background: linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%) fixed; color: var(--ink); min-height: 100vh;
          font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
-  header h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+  header h1 { margin: 0; font-size: 30px; letter-spacing: -0.01em; color: var(--accent); }
+  header h1::after { content: ""; display: block; width: 96px; height: 5px; margin-top: 6px;
+                     background: linear-gradient(90deg, var(--accent) 0 33%, var(--accent2) 33% 66%, var(--accent3) 66%); }
   header p { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
   header a, footer a, details a { color: var(--accent); }
   code, kbd, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; }
@@ -28,23 +32,25 @@
   .cmd { flex: 1; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
          border-radius: 0; padding: 0 12px; border-width: 2px; }
   .cmd:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); }
-  .cmd span { color: var(--muted); white-space: nowrap; user-select: none; }
+  .cmd span { color: var(--accent); font-weight: 600; white-space: nowrap; user-select: none; }
   .cmd input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); padding: 12px 8px; min-width: 0; }
   button { font: inherit; border-radius: 0; border: 2px solid var(--line); background: var(--panel);
            color: var(--ink); padding: 0 16px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.12); }
   button:disabled { opacity: .5; cursor: default; }
   .status { margin-top: 8px; color: var(--ink); font-size: 13px; min-height: 20px; }
 
   .group { display: flex; gap: 6px; align-items: baseline; margin: 6px 0; }
   .group .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .group b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink);
+  .group b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent2);
              width: 112px; flex: none; font-weight: 600; }
   .chip { background: var(--chip); border: 1px solid var(--line); border-radius: 0; padding: 3px 10px;
           font-size: 12.5px; cursor: pointer; color: var(--ink); }
-  .chip:hover { background: var(--ink); color: var(--bg); }
+  .chip:hover { background: var(--chip-hover); border-color: var(--accent); color: var(--accent); }
 
-  .term { margin-top: 20px; background: var(--term); color: var(--term-ink); border: 2px solid var(--line); border-radius: 0;
+  .term { margin-top: 20px; background: var(--term); color: var(--term-ink); border: 2px solid var(--line);
+          box-shadow: 6px 6px 0 var(--accent); border-radius: 0;
           padding: 14px 16px; min-height: 220px; overflow-x: auto; }
   .entry { margin-bottom: 14px; }
   .entry .line { white-space: pre-wrap; word-break: break-word; }
@@ -58,7 +64,7 @@
   details { margin-top: 22px; background: var(--panel); border: 2px solid var(--line); border-radius: 0; padding: 10px 16px; }
   details.examples { margin-top: 18px; }
   details.examples[open] summary { margin-bottom: 8px; }
-  details summary { cursor: pointer; font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
   details table { border-collapse: collapse; margin: 8px 0; width: 100%; }
   details td { padding: 4px 10px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
   details td:first-child { white-space: nowrap; }
