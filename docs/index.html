@@ -7,13 +7,13 @@
 <meta name="description" content="Run the polysolver CLI in your browser: exact integration (Risch, elliptic, special functions), limits, series, factoring, Gröbner bases and polynomial systems.">
 <style>
   :root {
-    --bg: #fbfaf7; --panel: #ffffff; --ink: #1d1f23; --muted: #6a6f78; --line: #e4e1da;
-    --accent: #2f5fd0; --accent-ink: #fff; --term: #16181d; --term-ink: #e7e9ee; --term-muted: #8b93a3;
-    --err: #ff8f7a; --note: #e8c26b; --prompt: #7fd4a0; --chip: #f1efe9;
+    --bg: #ffffff; --panel: #ffffff; --ink: #000000; --muted: #3a3d44; --line: #1a1a1a;
+    --accent: #0b3fc2; --accent-ink: #fff; --term: #000000; --term-ink: #ffffff; --term-muted: #b8bec9;
+    --err: #ff9e8a; --note: #ffd56b; --prompt: #7dffa8; --chip: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #121317; --panel: #1a1c21; --ink: #e8e9ec; --muted: #9aa0ab; --line: #2b2e35;
-            --accent: #6f95ff; --accent-ink: #0d0f14; --term: #0c0d10; --chip: #23262d; }
+    :root { --bg: #000000; --panel: #000000; --ink: #ffffff; --muted: #c9cdd4; --line: #e6e6e6;
+            --accent: #8fb0ff; --accent-ink: #000000; --term: #000000; --chip: #000000; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -26,25 +26,25 @@
 
   .runner { margin-top: 24px; display: flex; gap: 8px; align-items: stretch; }
   .cmd { flex: 1; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
-         border-radius: 10px; padding: 0 12px; }
-  .cmd:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+         border-radius: 0; padding: 0 12px; border-width: 2px; }
+  .cmd:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); }
   .cmd span { color: var(--muted); white-space: nowrap; user-select: none; }
   .cmd input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); padding: 12px 8px; min-width: 0; }
-  button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+  button { font: inherit; border-radius: 0; border: 2px solid var(--line); background: var(--panel);
            color: var(--ink); padding: 0 16px; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
-  .status { margin-top: 8px; color: var(--muted); font-size: 13px; min-height: 20px; }
+  .status { margin-top: 8px; color: var(--ink); font-size: 13px; min-height: 20px; }
 
-  .examples { margin-top: 18px; }
-  .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 6px 0; }
-  .group b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  .group { display: flex; gap: 6px; align-items: baseline; margin: 6px 0; }
+  .group .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .group b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink);
              width: 112px; flex: none; font-weight: 600; }
-  .chip { background: var(--chip); border: 1px solid transparent; border-radius: 999px; padding: 3px 10px;
+  .chip { background: var(--chip); border: 1px solid var(--line); border-radius: 0; padding: 3px 10px;
           font-size: 12.5px; cursor: pointer; color: var(--ink); }
-  .chip:hover { border-color: var(--accent); }
+  .chip:hover { background: var(--ink); color: var(--bg); }
 
-  .term { margin-top: 20px; background: var(--term); color: var(--term-ink); border-radius: 12px;
+  .term { margin-top: 20px; background: var(--term); color: var(--term-ink); border: 2px solid var(--line); border-radius: 0;
           padding: 14px 16px; min-height: 220px; overflow-x: auto; }
   .entry { margin-bottom: 14px; }
   .entry .line { white-space: pre-wrap; word-break: break-word; }
@@ -55,7 +55,9 @@
   .entry .meta a { color: var(--term-muted); }
   .term .empty { color: var(--term-muted); }
 
-  details { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
+  details { margin-top: 22px; background: var(--panel); border: 2px solid var(--line); border-radius: 0; padding: 10px 16px; }
+  details.examples { margin-top: 18px; }
+  details.examples[open] summary { margin-bottom: 8px; }
   details summary { cursor: pointer; font-weight: 600; }
   details table { border-collapse: collapse; margin: 8px 0; width: 100%; }
   details td { padding: 4px 10px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
@@ -83,10 +85,10 @@
   </form>
   <div class="status" id="status">Loading the engine…</div>
 
-  <div class="examples" id="examples"></div>
+  <details class="examples"><summary>Examples</summary><div id="examples"></div></details>
 
   <div class="term mono" id="term" aria-live="polite">
-    <div class="empty">Output appears here. Type arguments as on the command line, quotes included, or pick an example.</div>
+    <div class="empty">Output appears here. Type arguments as on the command line, quotes included, or open the examples.</div>
   </div>
 
   <details>
@@ -238,13 +240,15 @@ function maybeRunHash() {
 // example chips: the command name is the group's, except for the matrix group, which names its own
 for (const [group, list] of Object.entries(EXAMPLES)) {
   const row = document.createElement("div"); row.className = "group";
-  const label = document.createElement("b"); label.textContent = group; row.append(label);
+  const label = document.createElement("b"); label.textContent = group;
+  const chips = document.createElement("div"); chips.className = "chips";   // wrapped chips stay beside the label
+  row.append(label, chips);
   for (const ex of list) {
     const text = group === "matrices" ? ex : group + " " + ex;
     const chip = document.createElement("button");
     chip.type = "button"; chip.className = "chip mono"; chip.textContent = ex;
     chip.onclick = () => { input.value = text; run(text); };
-    row.append(chip);
+    chips.append(chip);
   }
   $("examples").append(row);
 }
