@@ -1,5 +1,7 @@
 # polysolver
 
+**[Try it in your browser](https://semajyllek.github.io/polysolver/)**: the CLI compiled to WebAssembly, nothing to install.
+
 A fast C library and CLI for exact symbolic algebra: simplification, factoring, equation solving, differentiation, indefinite and definite integration (rational functions, square roots and other fractional powers, and exp, ln, sin and cos through the Risch algorithm), and linear algebra. Every number is an arbitrary-precision GMP rational, so nothing is ever rounded. When an integral has no elementary antiderivative, you get a proof of that, not a failure, and the antiderivative in special functions (erf, erfi, Ei, Si, Ci, Fresnel, Legendre's elliptic F and E) when one of them fits.
 
 ```console
