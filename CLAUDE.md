@@ -15,6 +15,7 @@ make check        # fast lane after a change (seconds): version + symbols + clas
 make lib          # build/libpolysolver.a and the shared library (every src/*.c but token_list.c, token_stack.c)
 make examples     # build and run examples/*.c against the library and include/polysolver.h only (the README's C examples)
 make namespace    # regenerate src/namespace.h after adding, removing or renaming a global (symcheck says when)
+tools/build_web.sh  # the CLI as WebAssembly (needs emcc; GMP built once into build-wasm/) -> docs/, the GitHub Pages demo
 make install      # PREFIX=/usr/local DESTDIR=...: header, both libraries, CLI, polysolver.pc; make dist: source tarball
 cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake   # the CMake build
 POLY_SEED=7 ./test_symbolic_solver          # property tests with another seed

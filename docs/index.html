@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>polysolver — exact symbolic algebra in the browser</title>
+<meta name="description" content="Run the polysolver CLI in your browser: exact integration (Risch, elliptic, special functions), limits, series, factoring, Gröbner bases and polynomial systems.">
+<style>
+  :root {
+    --bg: #fbfaf7; --panel: #ffffff; --ink: #1d1f23; --muted: #6a6f78; --line: #e4e1da;
+    --accent: #2f5fd0; --accent-ink: #fff; --term: #16181d; --term-ink: #e7e9ee; --term-muted: #8b93a3;
+    --err: #ff8f7a; --note: #e8c26b; --prompt: #7fd4a0; --chip: #f1efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121317; --panel: #1a1c21; --ink: #e8e9ec; --muted: #9aa0ab; --line: #2b2e35;
+            --accent: #6f95ff; --accent-ink: #0d0f14; --term: #0c0d10; --chip: #23262d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
+  header a, footer a, details a { color: var(--accent); }
+  code, kbd, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; }
+
+  .runner { margin-top: 24px; display: flex; gap: 8px; align-items: stretch; }
+  .cmd { flex: 1; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+         border-radius: 10px; padding: 0 12px; }
+  .cmd:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .cmd span { color: var(--muted); white-space: nowrap; user-select: none; }
+  .cmd input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); padding: 12px 8px; min-width: 0; }
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); padding: 0 16px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { margin-top: 8px; color: var(--muted); font-size: 13px; min-height: 20px; }
+
+  .examples { margin-top: 18px; }
+  .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 6px 0; }
+  .group b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+             width: 112px; flex: none; font-weight: 600; }
+  .chip { background: var(--chip); border: 1px solid transparent; border-radius: 999px; padding: 3px 10px;
+          font-size: 12.5px; cursor: pointer; color: var(--ink); }
+  .chip:hover { border-color: var(--accent); }
+
+  .term { margin-top: 20px; background: var(--term); color: var(--term-ink); border-radius: 12px;
+          padding: 14px 16px; min-height: 220px; overflow-x: auto; }
+  .entry { margin-bottom: 14px; }
+  .entry .line { white-space: pre-wrap; word-break: break-word; }
+  .entry .prompt { color: var(--prompt); }
+  .entry .err { color: var(--err); }
+  .entry .err.note { color: var(--note); }
+  .entry .meta { color: var(--term-muted); font-size: 12px; margin-top: 2px; }
+  .entry .meta a { color: var(--term-muted); }
+  .term .empty { color: var(--term-muted); }
+
+  details { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details table { border-collapse: collapse; margin: 8px 0; width: 100%; }
+  details td { padding: 4px 10px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
+  details td:first-child { white-space: nowrap; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>polysolver</h1>
+    <p>An exact symbolic algebra engine in C: integration (Risch, elliptic integrals, special functions, parameters),
+       limits, series, factoring, Gröbner bases and polynomial systems. This page runs the real command-line program,
+       compiled to WebAssembly, inside your browser: nothing is sent anywhere.
+       <a href="https://github.com/semajyllek/polysolver">Source on GitHub</a>.</p>
+  </header>
+
+  <form class="runner" id="form" autocomplete="off">
+    <label class="cmd mono"><span>$ polysolver</span>
+      <input id="cmd" class="mono" spellcheck="false" aria-label="polysolver arguments"
+             placeholder='integrate "1/(x^2+a)"'>
+    </label>
+    <button type="submit" class="primary" id="run" disabled>Run</button>
+    <button type="button" id="stop" hidden>Stop</button>
+  </form>
+  <div class="status" id="status">Loading the engine…</div>
+
+  <div class="examples" id="examples"></div>
+
+  <div class="term mono" id="term" aria-live="polite">
+    <div class="empty">Output appears here. Type arguments as on the command line, quotes included, or pick an example.</div>
+  </div>
+
+  <details>
+    <summary>Commands and syntax</summary>
+    <table class="mono">
+      <tr><td>simplify "f"</td><td>canonical form (rational functions reduced; exp, sin/cos, roots)</td></tr>
+      <tr><td>factor "p"</td><td>factor a polynomial over Q</td></tr>
+      <tr><td>solve "p"</td><td>roots of a polynomial: exact, radicals, or certified intervals</td></tr>
+      <tr><td>solve "f1, f2, …"</td><td>a polynomial system over C</td></tr>
+      <tr><td>differentiate "f"</td><td>derivative</td></tr>
+      <tr><td>integrate "f"</td><td>antiderivative, or a proof that none is elementary</td></tr>
+      <tr><td>integrate "f" a b</td><td>definite integral (bounds: numbers, q*pi, inf, -inf)</td></tr>
+      <tr><td>integrate "f" --assume "a &gt; 0"</td><td>with sign assumptions on parameters; --no-simplify for raw answers</td></tr>
+      <tr><td>limit "f" p [left|right]</td><td>limit at a point, inf or -inf</td></tr>
+      <tr><td>series "f" [p [n]]</td><td>Taylor / Laurent / Puiseux series to order n</td></tr>
+      <tr><td>groebner "f1, …" [--order o]</td><td>reduced Gröbner basis (lex, grlex, grevlex)</td></tr>
+      <tr><td>det | inverse | rank | rref "[[…]]"</td><td>exact linear algebra</td></tr>
+      <tr><td>solve_system "[[…]]" "[…]"</td><td>solve A·x = b</td></tr>
+    </table>
+    <p>The variable is <code>x</code>; any other single letter is a parameter (write <code>a*x</code>, not <code>ax</code>);
+       <code>e</code> and <code>i</code> are reserved. Functions: <code>exp ln sqrt sin cos tan atan asin acos asinh acosh atanh</code>.
+       Implicit multiplication works: <code>3x^2</code>, <code>(x-1)(x+1)</code>. Numbers are exact: <code>0.1</code> is 1/10.</p>
+  </details>
+
+  <footer>Each run uses a fresh instance of the engine; long integrals can take a while (Stop ends one).
+    Links to this page can carry a command: <code>#integrate "x*asin(x)"</code>.</footer>
+</main>
+
+<script>
+const EXAMPLES = {
+  integrate: ['"x^2*exp(3x)"', '"exp(x^2)"', '"1/(x^4+1)"', '"1/(x^2+a)"', '"x*asin(x)"', '"sqrt(1-x^2)" 0 1',
+              '"1/(x^4+1)" -inf inf', '"x^2*sin(x)" 0 pi', '"1/sqrt(x*(x-1)*(x-2))"', '"exp(a*x)*sin(b*x)"',
+              '"1/(2+cos(x))"', '"x^(1/3)/(1+x)"', '"(c+d*x)/(a+b*x^2)" --assume "a > 0, b > 0"', '"exp(x)/x"'],
+  limit: ['"(sin(x)-x)/x^3" 0', '"(1+1/x)^x" inf', '"x^x" 0 right', '"exp(exp(x+exp(-x)))/exp(exp(x))" inf'],
+  series: ['"sin(x)" 0 8', '"atan(x)" inf 4', '"sqrt(x)*sin(x)" 0 4'],
+  factor: ['"x^4 + 4"', '"6x^4 + 5x^3 - 38x^2 + 5x + 6"', '"x^128 - 1"'],
+  solve: ['"x^3 - 6x^2 + 11x - 6"', '"x^5 - 1"', '"x^3 + x + 1"', '"x^2 + y^2 - 1, x - y"', '"x+y+z, x*y+y*z+z*x, x*y*z-1"'],
+  simplify: ['"(x^2-1)/(x^2+2x+1)"', '"sin(x)^2 + cos(x)^2"', '"(x^2-a^2)/(x-a)"'],
+  differentiate: ['"exp(x^2)*sin(3x)"', '"(a*x+b)/(c*x+d)"'],
+  groebner: ['"x^2 + y^2 - 1, x - y"', '"x^3 - 2*x*y, x^2*y - 2*y^2 + x" --order grlex'],
+  matrices: ['det "[[1/2, 1/3], [1/4, 1/5]]"', 'inverse "[[2, 1, 1], [1, 3, 2], [1, 0, 0]]"',
+             'rref "[[2,4,-2,2],[4,9,-3,8],[-2,-3,7,10]]"', 'solve_system "[[1,2],[3,4]]" "[5,11]"'],
+};
+
+const $ = id => document.getElementById(id);
+const form = $("form"), input = $("cmd"), runBtn = $("run"), stopBtn = $("stop"), statusEl = $("status"), term = $("term");
+let worker, ready = false, running = null, nextId = 1, ticker;
+
+// split a command line like a POSIX shell: "double" and 'single' quotes, backslash escapes outside single quotes
+function shellSplit(text) {
+  const args = []; let cur = "", have = false, quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote === "'") { if (c === "'") quote = null; else cur += c; continue; }
+    if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === "\\" && i + 1 < text.length && '"\\$`'.includes(text[i + 1])) cur += text[++i];
+      else cur += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; have = true; }
+    else if (c === "\\" && i + 1 < text.length) { cur += text[++i]; have = true; }
+    else if (/\s/.test(c)) { if (have) { args.push(cur); cur = ""; have = false; } }
+    else { cur += c; have = true; }
+  }
+  if (quote) throw new Error("unclosed " + quote + " quote");
+  if (have) args.push(cur);
+  return args;
+}
+
+// the arguments as typed, minus a leading "$", "./polysolver" or "polysolver" pasted from the README
+function argsOf(text) {
+  const args = shellSplit(text.trim().replace(/^\$\s*/, ""));
+  if (args.length && /(^|\/)polysolver$/.test(args[0])) args.shift();
+  return args;
+}
+
+function startWorker() {
+  ready = false; runBtn.disabled = true;
+  worker = new Worker("worker.js");
+  worker.onmessage = ({ data }) => {
+    if (data.type === "ready") { ready = true; runBtn.disabled = false; setStatus("Ready."); maybeRunHash(); return; }
+    if (data.type === "fatal") { setStatus(data.text); return; }
+    if (!running || data.id !== running.id) return;
+    if (data.type === "line") addLine(running.el, data.text, data.stream);
+    if (data.type === "done") finish(data.code, data.ms);
+  };
+}
+
+function setStatus(text) { statusEl.textContent = text; }
+
+function addLine(entry, text, stream) {
+  const div = document.createElement("div");
+  div.className = "line" + (stream === "err" ? " err" + (/^note:/.test(text) ? " note" : "") : "");
+  div.textContent = text;
+  entry.insertBefore(div, entry.querySelector(".meta"));
+}
+
+function newEntry(text) {
+  term.querySelector(".empty")?.remove();
+  const entry = document.createElement("div");
+  entry.className = "entry";
+  const p = document.createElement("div");
+  p.className = "line prompt"; p.textContent = "$ polysolver " + text;
+  const meta = document.createElement("div"); meta.className = "meta";
+  entry.append(p, meta);
+  term.prepend(entry);
+  return entry;
+}
+
+function run(text) {
+  if (!ready || running) return;
+  let args;
+  try { args = argsOf(text); } catch (e) { setStatus("Could not read the command: " + e.message); return; }
+  if (!args.length) return;
+  const shown = text.trim().replace(/^\$\s*/, "").replace(/^(\.\/)?polysolver\s+/, "");
+  history.replaceState(null, "", "#" + encodeURIComponent(shown));
+  running = { id: nextId++, el: newEntry(shown), start: performance.now() };
+  runBtn.disabled = true; stopBtn.hidden = false;
+  ticker = setInterval(() => setStatus("Running… " + ((performance.now() - running.start) / 1000).toFixed(1) + " s"), 100);
+  worker.postMessage({ id: running.id, args });
+}
+
+function finish(code, ms, stopped) {
+  clearInterval(ticker);
+  const meta = running.el.querySelector(".meta");
+  meta.textContent = stopped ? "stopped after " + (ms / 1000).toFixed(1) + " s"
+                             : (ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(2) + " s") + (code ? " · exit " + code : "");
+  running = null; stopBtn.hidden = true; runBtn.disabled = !ready;
+  if (!stopped) setStatus("Ready.");
+}
+
+// stopping a run means discarding its worker: a WebAssembly call can't be interrupted from outside
+stopBtn.onclick = () => {
+  if (!running) return;
+  worker.terminate();
+  finish(null, performance.now() - running.start, true);
+  setStatus("Stopped. Restarting the engine…");
+  startWorker();
+};
+
+form.onsubmit = e => { e.preventDefault(); run(input.value); };
+
+function maybeRunHash() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash && !maybeRunHash.done) { maybeRunHash.done = true; input.value = hash; run(hash); }
+}
+
+// example chips: the command name is the group's, except for the matrix group, which names its own
+for (const [group, list] of Object.entries(EXAMPLES)) {
+  const row = document.createElement("div"); row.className = "group";
+  const label = document.createElement("b"); label.textContent = group; row.append(label);
+  for (const ex of list) {
+    const text = group === "matrices" ? ex : group + " " + ex;
+    const chip = document.createElement("button");
+    chip.type = "button"; chip.className = "chip mono"; chip.textContent = ex;
+    chip.onclick = () => { input.value = text; run(text); };
+    row.append(chip);
+  }
+  $("examples").append(row);
+}
+
+startWorker();
+input.focus();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <stdint.h>
 
 enum { UNREADABLE = 1 << 26, TIE_SCALE = 64 };         // an answer the parser cannot read: never preferred (10× fits an int); the cost is
                                                         // TIE_SCALE·(SymPy's nodes) + tie-break nodes (< TIE_SCALE)
@@ -407,9 +408,9 @@ enum { CACHE_SLOTS = 4096 };                             // direct-mapped; a col
 typedef struct { char* text; int cost; } CostSlot;
 static _Thread_local CostSlot cost_cache[CACHE_SLOTS];
 
-static unsigned long text_hash(const char* s) {         // FNV-1a
-    unsigned long h = 1469598103934665603UL;
-    for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211UL;
+static uint64_t text_hash(const char* s) {              // FNV-1a, 64 bits everywhere (long is 32 in wasm)
+    uint64_t h = 1469598103934665603ULL;
+    for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL;
     return h;
 }
 
